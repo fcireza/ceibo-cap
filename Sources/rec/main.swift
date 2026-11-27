@@ -72,13 +72,31 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
         return mi
     }
 
+    /// Idle: inverted badge (solid rounded block with a knocked-out dot) so it stands out
+    /// in the menu bar. Recording: red filled dot plus the running timer.
     private func setIcon(recording: Bool) {
-        let name = recording ? "record.circle.fill" : "record.circle"
-        let img = NSImage(systemSymbolName: name, accessibilityDescription: "Rec")
-        img?.isTemplate = !recording
-        item.button?.image = img
-        item.button?.contentTintColor = recording ? .systemRed : nil
-        item.button?.title = recording ? " \(elapsed())" : ""
+        let button = item.button
+        if recording {
+            let img = NSImage(systemSymbolName: "record.circle.fill", accessibilityDescription: "Rec grabando")
+            img?.isTemplate = false
+            button?.image = img
+            button?.contentTintColor = .systemRed
+            button?.title = " \(elapsed())"
+        } else {
+            let img = NSImage(size: NSSize(width: 24, height: 16), flipped: false) { rect in
+                NSColor.black.setFill()
+                NSBezierPath(roundedRect: rect, xRadius: 5, yRadius: 5).fill()
+                let dot = NSRect(x: rect.midX - 4, y: rect.midY - 4, width: 8, height: 8)
+                NSGraphicsContext.current?.compositingOperation = .destinationOut
+                NSBezierPath(ovalIn: dot).fill()
+                return true
+            }
+            img.isTemplate = true
+            img.accessibilityDescription = "Rec"
+            button?.image = img
+            button?.contentTintColor = nil
+            button?.title = ""
+        }
     }
 
     private func elapsed() -> String {
