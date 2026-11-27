@@ -8,6 +8,66 @@ func recordingsDirectory() -> URL {
     return movies.appendingPathComponent("Grabaciones", isDirectory: true)
 }
 
+/// Quality presets. SCRecordingOutput has no bitrate knob, so video quality is
+/// controlled through resolution, frame rate and codec; audio through sample rate and channels.
+enum VideoResolution: Int, CaseIterable {
+    case original = 0, p1080 = 1080, p720 = 720
+    var label: String { self == .original ? "Original" : "\(rawValue)p" }
+    var maxHeight: Int? { self == .original ? nil : rawValue }
+}
+
+enum VideoCodec: String, CaseIterable {
+    case h264, hevc
+    var label: String { self == .h264 ? "H.264 (compatible)" : "HEVC (archivos más chicos)" }
+}
+
+enum AudioQuality: String, CaseIterable {
+    case high, medium, low
+    var label: String {
+        switch self {
+        case .high: "Alta (48 kHz estéreo)"
+        case .medium: "Media (24 kHz estéreo)"
+        case .low: "Baja (16 kHz mono)"
+        }
+    }
+    var sampleRate: Int { self == .high ? 48000 : self == .medium ? 24000 : 16000 }
+    var channels: Int { self == .low ? 1 : 2 }
+}
+
+/// Persisted in UserDefaults. Defaults reproduce the previous fixed behavior.
+enum Prefs {
+    private static let d = UserDefaults.standard
+    static var resolution: VideoResolution {
+        get { VideoResolution(rawValue: d.object(forKey: "resolution") as? Int ?? 0) ?? .original }
+        set { d.set(newValue.rawValue, forKey: "resolution") }
+    }
+    static var fps: Int {
+        get { [15, 30, 60].contains(d.integer(forKey: "fps")) ? d.integer(forKey: "fps") : 30 }
+        set { d.set(newValue, forKey: "fps") }
+    }
+    static var codec: VideoCodec {
+        get { VideoCodec(rawValue: d.string(forKey: "codec") ?? "") ?? .h264 }
+        set { d.set(newValue.rawValue, forKey: "codec") }
+    }
+    static var audio: AudioQuality {
+        get { AudioQuality(rawValue: d.string(forKey: "audio") ?? "") ?? .high }
+        set { d.set(newValue.rawValue, forKey: "audio") }
+    }
+}
+
+/// Output pixel size: keep the aspect ratio, never upscale, always even numbers (encoder requirement).
+func outputSize(width: CGFloat, height: CGFloat, maxHeight: Int?) -> (Int, Int) {
+    var k: CGFloat = 1
+    if let maxHeight, height > CGFloat(maxHeight) { k = CGFloat(maxHeight) / height }
+    func even(_ v: CGFloat) -> Int { max(2, Int(v.rounded()) & ~1) }
+    return (even(width * k), even(height * k))
+}
+
+final class Choice: NSObject {
+    let apply: () -> Void
+    init(_ apply: @escaping () -> Void) { self.apply = apply }
+}
+
 @MainActor
 final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDelegate, SCRecordingOutputDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -56,6 +116,8 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
             sys.state = systemAudio ? .on : .off
             let m = add(menu, "Micrófono", #selector(toggleMic))
             m.state = mic ? .on : .off
+            menu.addItem(.separator())
+            menu.addItem(settingsItem())
         }
         menu.addItem(.separator())
         if lastFile != nil { add(menu, "Mostrar última grabación", #selector(revealLast)) }
@@ -63,6 +125,42 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
         add(menu, "Salir", #selector(quit))
         Task { await refreshSources() }
     }
+
+    private func settingsItem() -> NSMenuItem {
+        let root = NSMenuItem(title: "Ajustes", action: nil, keyEquivalent: "")
+        let menu = NSMenu()
+        menu.addItem(radio("Resolución", VideoResolution.allCases.map { r in
+            (r.label, Prefs.resolution == r, { Prefs.resolution = r })
+        }))
+        menu.addItem(radio("Fotogramas por segundo", [15, 30, 60].map { f in
+            ("\(f) fps", Prefs.fps == f, { Prefs.fps = f })
+        }))
+        menu.addItem(radio("Códec de video", VideoCodec.allCases.map { c in
+            (c.label, Prefs.codec == c, { Prefs.codec = c })
+        }))
+        menu.addItem(.separator())
+        menu.addItem(radio("Calidad de audio", AudioQuality.allCases.map { a in
+            (a.label, Prefs.audio == a, { Prefs.audio = a })
+        }))
+        root.submenu = menu
+        return root
+    }
+
+    private func radio(_ title: String, _ options: [(String, Bool, () -> Void)]) -> NSMenuItem {
+        let parent = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        let sub = NSMenu()
+        for (label, selected, apply) in options {
+            let mi = NSMenuItem(title: label, action: #selector(pick(_:)), keyEquivalent: "")
+            mi.target = self
+            mi.representedObject = Choice(apply)
+            mi.state = selected ? .on : .off
+            sub.addItem(mi)
+        }
+        parent.submenu = sub
+        return parent
+    }
+
+    @objc private func pick(_ sender: NSMenuItem) { (sender.representedObject as? Choice)?.apply() }
 
     @discardableResult
     private func add(_ menu: NSMenu, _ title: String, _ action: Selector) -> NSMenuItem {
@@ -167,9 +265,14 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
 
                 let cfg = SCStreamConfiguration()
                 let scale = CGFloat(filter.pointPixelScale)
-                cfg.width = max(2, Int(filter.contentRect.width * scale) & ~1)
-                cfg.height = max(2, Int(filter.contentRect.height * scale) & ~1)
-                cfg.minimumFrameInterval = CMTime(value: 1, timescale: 30)
+                let (w, h) = outputSize(width: filter.contentRect.width * scale,
+                                        height: filter.contentRect.height * scale,
+                                        maxHeight: Prefs.resolution.maxHeight)
+                cfg.width = w
+                cfg.height = h
+                cfg.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(Prefs.fps))
+                cfg.sampleRate = Prefs.audio.sampleRate
+                cfg.channelCount = Prefs.audio.channels
                 cfg.showsCursor = true
                 cfg.capturesAudio = systemAudio
                 cfg.excludesCurrentProcessAudio = true
@@ -178,7 +281,7 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
                 let rc = SCRecordingOutputConfiguration()
                 rc.outputURL = url
                 rc.outputFileType = .mp4
-                rc.videoCodecType = .h264
+                rc.videoCodecType = Prefs.codec == .hevc && rc.availableVideoCodecTypes.contains(.hevc) ? .hevc : .h264
                 let out = SCRecordingOutput(configuration: rc, delegate: self)
 
                 let s = SCStream(filter: filter, configuration: cfg, delegate: self)

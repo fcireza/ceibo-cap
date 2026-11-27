@@ -18,3 +18,4 @@ Simplest possible UX; saves into a subfolder of the system Videos dir.
 - L1: "bajemos a tierra un programa para mac/linux que grabe la pantalla, con o sin audio del sistem o el mic. y ademas deje seleccionar el porgrama puntual sino. es muy complejo? la.ux lo mas simple posible y lo guarda en una sub carpeta en la correspondiente a Video/ segun el sistema"
 - L2: user chose UX "App de barra de menú / bandeja" and "Mac primero, Linux después".
 - L3: stack changed from the Rust proposal to native Swift for macOS (SCRecordingOutput, macOS 15+, handles encoding + system audio + mic). Swift 6.4 / CLT available, macOS 26.7.
+- L4: user asked "agrega una seccion de Setting para configurar calidad de Audio y Video". SCRecordingOutput has no bitrate option, so settings = resolution, fps, codec (H.264/HEVC) and audio quality (sample rate/channels), persisted in UserDefaults.
