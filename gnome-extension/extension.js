@@ -128,7 +128,7 @@ export default class CeiboExtension extends Extension {
         this._resetState();
         this._gsettings = this.getSettings();
         this._cancellable = new Gio.Cancellable();
-        this._iconIdle = Gio.icon_new_for_string(`${this.path}/icons/ceibo-symbolic.svg`);
+        this._iconIdle = Gio.icon_new_for_string(`${this.path}/icons/ceibo-idle.svg`);
         this._iconRec = Gio.icon_new_for_string(`${this.path}/icons/ceibo-recording.svg`);
 
         this._indicator = new CeiboButton(() => this._toggle());
