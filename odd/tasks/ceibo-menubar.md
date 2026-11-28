@@ -23,9 +23,9 @@ Simplest possible UX; saves into a subfolder of the system Videos dir.
 - [x] T6 (commit 0e8bbc6; builds, scratch-checked pure fns, runtime unverified) (S10) Notifications: iniciada/poco espacio/archivo grande/falta de permiso + toggles persisted
 - [x] T7 (commit 0e8bbc6; runtime unverified) (S11) Launch at login (SMAppService) and global shortcut ⌥⌘R
 - [x] T8 (icon + scripts/install.sh; install not run) (S11) Install script: copy to ~/Applications, icon
-- [ ] T9 (S12,S13) rust/ workspace: ceibo-core (settings JSON, presets, quality, alert rules, paths, ffmpeg argument builder) + ceibo-cli, unit-tested on all OS
-- [ ] T10 (S12) CI matrix (ubuntu, windows, macOS) for cargo fmt/clippy/test and packaging
-- [ ] T11 (S12) linux/build.sh and windows/build.ps1 producing release files in dist/
+- [x] T9 (54 tests pass on macOS; clippy -D warnings and fmt clean; Linux/Windows compile unverified until CI) (S12,S13) rust/ workspace: ceibo-core (settings JSON, presets, quality, alert rules, paths, ffmpeg argument builder) + ceibo-cli, unit-tested on all OS
+- [x] T10 (written, not yet run on GitHub) (S12) CI matrix (ubuntu, windows, macOS) for cargo fmt/clippy/test and packaging
+- [x] T11 (linux script exercised locally on macOS for packaging mechanics; windows script unvalidated) (S12) linux/build.sh and windows/build.ps1 producing release files in dist/
 - [ ] T12 (S13) Real-machine verification on Linux and Windows (needs the user's machines)
 - [ ] T4 (S4,S5) Linux backend (later, separate decision)
 

@@ -11,8 +11,8 @@
 | Platform | File | Status |
 |---|---|---|
 | macOS (Apple Silicon, macOS 15+) | `Ceibo-<version>.dmg` | Ad-hoc signed; first open needs right click → Open |
-| Linux | `linux/build.sh` → `dist/*` | Not written yet; set repo variable `BUILD_LINUX=true` when it exists |
-| Windows | `windows/build.ps1` → `dist/*` | Not written yet; set repo variable `BUILD_WINDOWS=true` when it exists |
+| Linux | `ceibo-<version>-linux-<arch>.tar.gz` (CLI) | Script written, set repo variable `BUILD_LINUX=true` to include it; untested on a real machine |
+| Windows | `ceibo-<version>-windows-<arch>.zip` (CLI) | Script written, set repo variable `BUILD_WINDOWS=true` to include it; untested on a real machine |
 
 A new platform only needs a job that uploads an artifact named `dist-<platform>`; the publish job
 collects every `dist-*` automatically.
