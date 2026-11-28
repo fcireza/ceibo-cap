@@ -19,3 +19,4 @@ Simplest possible UX; saves into a subfolder of the system Videos dir.
 - L2: user chose UX "App de barra de menú / bandeja" and "Mac primero, Linux después".
 - L3: stack changed from the Rust proposal to native Swift for macOS (SCRecordingOutput, macOS 15+, handles encoding + system audio + mic). Swift 6.4 / CLT available, macOS 26.7.
 - L4: user asked "agrega una seccion de Setting para configurar calidad de Audio y Video". SCRecordingOutput has no bitrate option, so settings = resolution, fps, codec (H.264/HEVC) and audio quality (sample rate/channels), persisted in UserDefaults.
+- L5: user approved improvements 1 (stable signing), 2 (left click toggles, right click menu), 3 (saved notification) and 4 (remember toggles). Agent was blocked by safety policy from touching ~/Library/Keychains; scripts/setup-signing.sh must be run by the user.

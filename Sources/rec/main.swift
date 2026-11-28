@@ -1,6 +1,7 @@
 import AppKit
 import AVFoundation
 import ScreenCaptureKit
+import UserNotifications
 
 /// Where recordings go: ~/Movies/Grabaciones (macOS Movies is the system Videos folder).
 func recordingsDirectory() -> URL {
@@ -49,6 +50,19 @@ enum Prefs {
         get { VideoCodec(rawValue: d.string(forKey: "codec") ?? "") ?? .h264 }
         set { d.set(newValue.rawValue, forKey: "codec") }
     }
+    static var systemAudio: Bool {
+        get { d.object(forKey: "systemAudio") as? Bool ?? true }
+        set { d.set(newValue, forKey: "systemAudio") }
+    }
+    static var mic: Bool {
+        get { d.object(forKey: "mic") as? Bool ?? false }
+        set { d.set(newValue, forKey: "mic") }
+    }
+    /// "screen" or the bundle identifier of the last app chosen; one click repeats it.
+    static var lastTarget: String {
+        get { d.string(forKey: "lastTarget") ?? "screen" }
+        set { d.set(newValue, forKey: "lastTarget") }
+    }
     static var audio: AudioQuality {
         get { AudioQuality(rawValue: d.string(forKey: "audio") ?? "") ?? .high }
         set { d.set(newValue.rawValue, forKey: "audio") }
@@ -69,7 +83,7 @@ final class Choice: NSObject {
 }
 
 @MainActor
-final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDelegate, SCRecordingOutputDelegate {
+final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDelegate, SCRecordingOutputDelegate, UNUserNotificationCenterDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private var stream: SCStream?
     private var output: SCRecordingOutput?
@@ -78,18 +92,43 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
     private var startedAt: Date?
     private var ticker: Timer?
     private var lastFile: URL?
-    private var systemAudio = true
-    private var mic = false
+    private var systemAudio: Bool { get { Prefs.systemAudio } set { Prefs.systemAudio = newValue } }
+    private var mic: Bool { get { Prefs.mic } set { Prefs.mic = newValue } }
+    private let statusMenu = NSMenu()
     private var busy = false
 
     var isRecording: Bool { stream != nil }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let menu = NSMenu()
-        menu.delegate = self
-        item.menu = menu
+        statusMenu.delegate = self
+        item.button?.target = self
+        item.button?.action = #selector(statusClicked)
+        item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        item.button?.toolTip = "Clic: grabar o detener · Clic derecho: opciones"
         setIcon(recording: false)
+        UNUserNotificationCenter.current().delegate = self
         Task { await refreshSources() }
+    }
+
+    /// Left click toggles recording (repeating the last target); right click or ctrl-click opens the menu.
+    @objc private func statusClicked() {
+        let e = NSApp.currentEvent
+        if e?.type == .rightMouseUp || e?.modifierFlags.contains(.control) == true {
+            item.menu = statusMenu
+            item.button?.performClick(nil)
+            item.menu = nil
+        } else if isRecording {
+            stop()
+        } else {
+            Task {
+                await refreshSources()
+                if Prefs.lastTarget != "screen", let app = apps.first(where: { $0.bundleIdentifier == Prefs.lastTarget }) {
+                    begin(filterFor(app: app), target: app.bundleIdentifier)
+                } else {
+                    startScreen()
+                }
+            }
+        }
     }
 
     // MARK: Menu
@@ -99,12 +138,14 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
         if isRecording {
             add(menu, "Detener grabación  \(elapsed())", #selector(stop))
         } else {
-            add(menu, "Grabar pantalla completa", #selector(startScreen))
+            let scr = add(menu, "Grabar pantalla completa", #selector(startScreen))
+            scr.state = Prefs.lastTarget == "screen" ? .on : .off
             let sub = NSMenu()
             for app in apps {
                 let mi = NSMenuItem(title: app.applicationName, action: #selector(startApp(_:)), keyEquivalent: "")
                 mi.target = self
                 mi.representedObject = app
+                mi.state = Prefs.lastTarget == app.bundleIdentifier ? .on : .off
                 sub.addItem(mi)
             }
             let parent = NSMenuItem(title: "Grabar una app", action: nil, keyEquivalent: "")
@@ -218,12 +259,16 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
 
     @objc private func startScreen() {
         guard let display else { return alert("No se pudo leer la pantalla. ¿Diste el permiso de Grabación de pantalla?") }
-        begin(SCContentFilter(display: display, excludingApplications: [], exceptingWindows: []))
+        begin(SCContentFilter(display: display, excludingApplications: [], exceptingWindows: []), target: "screen")
+    }
+
+    private func filterFor(app: SCRunningApplication) -> SCContentFilter {
+        SCContentFilter(display: display!, including: [app], exceptingWindows: [])
     }
 
     @objc private func startApp(_ sender: NSMenuItem) {
         guard let app = sender.representedObject as? SCRunningApplication, let display else { return }
-        begin(SCContentFilter(display: display, including: [app], exceptingWindows: []))
+        begin(filterFor(app: app), target: app.bundleIdentifier)
     }
 
     @objc private func stop() {
@@ -251,7 +296,7 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
             .sorted { $0.applicationName.localizedCaseInsensitiveCompare($1.applicationName) == .orderedAscending }
     }
 
-    private func begin(_ filter: SCContentFilter) {
+    private func begin(_ filter: SCContentFilter, target: String) {
         guard !isRecording, !busy else { return }
         busy = true
         Task {
@@ -287,6 +332,8 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
                 let s = SCStream(filter: filter, configuration: cfg, delegate: self)
                 try s.addRecordingOutput(out)
                 try await s.startCapture()
+                Prefs.lastTarget = target
+                _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert])
                 stream = s; output = out; lastFile = url; startedAt = Date()
                 setIcon(recording: true)
                 ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
@@ -296,6 +343,37 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
                 alert("No se pudo iniciar la grabación:\n\(error.localizedDescription)\n\nRevisá Ajustes del Sistema → Privacidad y seguridad → Grabación de pantalla.")
             }
         }
+    }
+
+    nonisolated func recordingOutputDidFinishRecording(_ recordingOutput: SCRecordingOutput) {
+        Task { @MainActor in if let url = self.lastFile { self.notifySaved(url) } }
+    }
+
+    nonisolated func recordingOutput(_ recordingOutput: SCRecordingOutput, didFailWithError error: Error) {
+        Task { @MainActor in self.alert("Falló la grabación: \(error.localizedDescription)") }
+    }
+
+    private func notifySaved(_ url: URL) {
+        let bytes = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? 0
+        let size = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+        let c = UNMutableNotificationContent()
+        c.title = "Grabación guardada"
+        c.body = "\(url.lastPathComponent) · \(size). Clic para mostrarla."
+        c.userInfo = ["path": url.path]
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: c, trigger: nil))
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                            withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner])
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                            withCompletionHandler completionHandler: @escaping () -> Void) {
+        if let path = response.notification.request.content.userInfo["path"] as? String {
+            Task { @MainActor in NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
+        }
+        completionHandler()
     }
 
     nonisolated func stream(_ stream: SCStream, didStopWithError error: Error) {

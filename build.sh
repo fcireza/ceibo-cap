@@ -8,5 +8,12 @@ APP=build/Rec.app
 rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS"
 cp .build/release/rec "$APP/Contents/MacOS/rec"
 cp Info.plist "$APP/Contents/Info.plist"
-codesign --force --sign - "$APP"
+# Stable identity keeps macOS permissions across rebuilds (see scripts/setup-signing.sh).
+# Without REC_SIGN_IDENTITY it falls back to ad-hoc, which re-asks for permission every build.
+if [ -n "${REC_SIGN_IDENTITY:-}" ]; then
+  codesign --force --sign "$REC_SIGN_IDENTITY" ${REC_KEYCHAIN:+--keychain "$REC_KEYCHAIN"} "$APP"
+else
+  echo "warning: ad-hoc signing; macOS will ask for permissions again after this build" >&2
+  codesign --force --sign - "$APP"
+fi
 echo "Built $APP"
