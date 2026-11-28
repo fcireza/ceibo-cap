@@ -46,6 +46,12 @@
           },
           {
             "context": "secrets-scan"
+          },
+          {
+            "context": "rust (ubuntu-latest)"
+          },
+          {
+            "context": "rust (windows-2025)"
           }
         ]
       }
