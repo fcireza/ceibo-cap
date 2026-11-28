@@ -47,6 +47,31 @@ impl Timestamp {
     }
 }
 
+impl Timestamp {
+    /// Hora actual en la zona horaria local; si no se puede resolver, UTC.
+    pub fn now_local() -> Self {
+        use chrono::{Datelike, Local, TimeZone, Timelike};
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        match i64::try_from(secs)
+            .ok()
+            .and_then(|s| Local.timestamp_opt(s, 0).single())
+        {
+            Some(t) => Self {
+                year: t.year(),
+                month: t.month(),
+                day: t.day(),
+                hour: t.hour(),
+                minute: t.minute(),
+                second: t.second(),
+            },
+            None => Self::from_unix_utc(secs),
+        }
+    }
+}
+
 /// `ceibo-YYYY-MM-DD_HH-mm-ss.mp4`
 pub fn recording_file_name(t: Timestamp) -> String {
     format!(
@@ -89,6 +114,14 @@ mod tests {
             recording_file_name(Timestamp::from_unix_utc(1_795_910_399)),
             "ceibo-2026-11-28_23-59-59.mp4"
         );
+    }
+
+    #[test]
+    fn now_local_is_a_valid_civil_time() {
+        let t = Timestamp::now_local();
+        assert!(t.year >= 2024);
+        assert!((1..=12).contains(&t.month) && (1..=31).contains(&t.day));
+        assert!(t.hour < 24 && t.minute < 60 && t.second < 61);
     }
 
     #[test]

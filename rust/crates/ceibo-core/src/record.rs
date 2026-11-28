@@ -47,7 +47,30 @@ impl RecordRequest {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RecordError {
     MicDeviceRequired,
-    SystemAudioUnsupported,
+}
+
+/// Aviso no fatal: la grabación sigue, pero con una limitación.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecordWarning {
+    /// Windows: se graba sin el audio del sistema.
+    SystemAudioUnavailable,
+}
+
+impl fmt::Display for RecordWarning {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::SystemAudioUnavailable => f.write_str(
+                "El audio del sistema todavía no está disponible en Windows; se graba sin él.",
+            ),
+        }
+    }
+}
+
+/// Argumentos de ffmpeg más los avisos que el llamador debe mostrar.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecordPlan {
+    pub args: Vec<String>,
+    pub warnings: Vec<RecordWarning>,
 }
 
 impl fmt::Display for RecordError {
@@ -56,10 +79,6 @@ impl fmt::Display for RecordError {
             Self::MicDeviceRequired => {
                 f.write_str("En Windows hace falta indicar el micrófono con --mic-device NOMBRE.")
             }
-            Self::SystemAudioUnsupported => f.write_str(
-                "El audio del sistema todavía no está disponible en Windows. \
-                 Desactívalo con `ceibo settings set system-audio off`.",
-            ),
         }
     }
 }
@@ -70,9 +89,15 @@ fn push(args: &mut Vec<String>, items: &[&str]) {
     args.extend(items.iter().map(|s| (*s).to_string()));
 }
 
+/// Solo los argumentos (descarta los avisos).
 pub fn build_ffmpeg_args(req: &RecordRequest, os: TargetOs) -> Result<Vec<String>, RecordError> {
+    build_record_plan(req, os).map(|p| p.args)
+}
+
+pub fn build_record_plan(req: &RecordRequest, os: TargetOs) -> Result<RecordPlan, RecordError> {
     let s = &req.settings;
     let mut args = Vec::new();
+    let mut warnings = Vec::new();
     let mut audio_inputs = 0;
 
     match os {
@@ -96,7 +121,7 @@ pub fn build_ffmpeg_args(req: &RecordRequest, os: TargetOs) -> Result<Vec<String
         }
         TargetOs::Windows => {
             if s.system_audio {
-                return Err(RecordError::SystemAudioUnsupported);
+                warnings.push(RecordWarning::SystemAudioUnavailable);
             }
             let mic = match (s.mic, &req.mic_device) {
                 (true, None) => return Err(RecordError::MicDeviceRequired),
@@ -183,7 +208,7 @@ pub fn build_ffmpeg_args(req: &RecordRequest, os: TargetOs) -> Result<Vec<String
         ],
     );
     args.push(req.output.to_string_lossy().into_owned());
-    Ok(args)
+    Ok(RecordPlan { args, warnings })
 }
 
 #[cfg(test)]
@@ -443,12 +468,21 @@ mod tests {
     }
 
     #[test]
-    fn windows_system_audio_is_unsupported() {
+    fn windows_system_audio_records_without_it_and_warns() {
         let r = req(|r| r.settings.system_audio = true);
-        assert_eq!(
-            build_ffmpeg_args(&r, TargetOs::Windows),
-            Err(RecordError::SystemAudioUnsupported)
-        );
+        let plan = build_record_plan(&r, TargetOs::Windows).expect("plan");
+        assert_eq!(plan.warnings, vec![RecordWarning::SystemAudioUnavailable]);
+        let without = build_record_plan(&req(|_| {}), TargetOs::Windows).expect("plan");
+        assert_eq!(plan.args, without.args);
+        assert!(plan.args.contains(&"-an".to_string()));
+        assert!(without.warnings.is_empty());
+    }
+
+    #[test]
+    fn linux_system_audio_has_no_warning() {
+        let r = req(|r| r.settings.system_audio = true);
+        let plan = build_record_plan(&r, TargetOs::Linux).expect("plan");
+        assert!(plan.warnings.is_empty());
     }
 
     #[test]
@@ -468,8 +502,9 @@ mod tests {
         assert!(RecordError::MicDeviceRequired
             .to_string()
             .contains("--mic-device"));
-        assert!(RecordError::SystemAudioUnsupported
-            .to_string()
-            .contains("audio del sistema"));
+        assert_eq!(
+            RecordWarning::SystemAudioUnavailable.to_string(),
+            "El audio del sistema todavía no está disponible en Windows; se graba sin él."
+        );
     }
 }

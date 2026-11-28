@@ -1,22 +1,19 @@
 mod cli;
-mod process;
+mod process_wait;
 
 use ceibo_core::paths::{recording_file_name, recordings_dir, Timestamp};
-use ceibo_core::record::{build_ffmpeg_args, RecordRequest, Target, TargetOs};
-use ceibo_core::settings::{default_settings_path, Settings};
+use ceibo_core::process;
+use ceibo_core::record::{build_record_plan, RecordRequest, Target, TargetOs};
+use ceibo_core::settings::{resolve_settings_path, Settings};
 use cli::{Command, RecordOpts};
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 const EXIT_RUNTIME: u8 = 1;
 const EXIT_INVALID: u8 = 2;
 
 fn settings_path() -> Result<PathBuf, String> {
-    if let Some(p) = std::env::var_os("CEIBO_SETTINGS_PATH") {
-        return Ok(PathBuf::from(p));
-    }
-    default_settings_path().ok_or_else(|| "No se encontró la carpeta de configuración.".to_string())
+    resolve_settings_path().ok_or_else(|| "No se encontró la carpeta de configuración.".to_string())
 }
 
 fn host_os() -> Result<TargetOs, String> {
@@ -29,13 +26,9 @@ fn host_os() -> Result<TargetOs, String> {
     }
 }
 
-/// El nombre usa la hora UTC (sin dependencias de zona horaria).
+/// El nombre usa la hora local (UTC si no se puede resolver la zona).
 fn default_output() -> PathBuf {
-    let secs = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    recordings_dir().join(recording_file_name(Timestamp::from_unix_utc(secs)))
+    recordings_dir().join(recording_file_name(Timestamp::now_local()))
 }
 
 struct Plan {
@@ -61,8 +54,14 @@ fn plan(opts: &RecordOpts) -> Result<Plan, Failure> {
     let mut req = RecordRequest::new(target, settings, output.clone());
     req.display = opts.display.clone();
     req.mic_device = opts.mic_device.clone();
-    let args = build_ffmpeg_args(&req, os).map_err(|e| Failure::Invalid(e.to_string()))?;
-    Ok(Plan { args, output })
+    let rp = build_record_plan(&req, os).map_err(|e| Failure::Invalid(e.to_string()))?;
+    for w in &rp.warnings {
+        eprintln!("Aviso: {w}");
+    }
+    Ok(Plan {
+        args: rp.args,
+        output,
+    })
 }
 
 fn quote(arg: &str) -> String {
@@ -91,7 +90,7 @@ fn record(opts: &RecordOpts) -> Result<(), Failure> {
         Failure::Runtime(format!("No se pudo iniciar ffmpeg (¿está instalado?): {e}"))
     })?;
     println!("Grabando… presiona Enter para detener.");
-    let waited = process::wait_for_stop(&mut child, opts.seconds);
+    let waited = process_wait::wait_for_stop(&mut child, opts.seconds);
     let stopped = waited.and_then(|()| process::stop_gracefully(&mut child));
     match stopped {
         Ok(true) => {

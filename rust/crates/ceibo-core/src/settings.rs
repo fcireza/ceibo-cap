@@ -146,6 +146,14 @@ pub fn default_settings_path() -> Option<PathBuf> {
     dirs::config_dir().map(|d| d.join("ceibo").join("settings.json"))
 }
 
+/// Ruta de ajustes efectiva: `CEIBO_SETTINGS_PATH` si existe; si no, la del sistema.
+/// La comparten el CLI y la app para leer y escribir el mismo archivo.
+pub fn resolve_settings_path() -> Option<PathBuf> {
+    std::env::var_os("CEIBO_SETTINGS_PATH")
+        .map(PathBuf::from)
+        .or_else(default_settings_path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

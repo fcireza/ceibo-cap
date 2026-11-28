@@ -81,13 +81,16 @@ fn dry_run_linux_prints_command() {
 }
 
 #[test]
-fn dry_run_windows_system_audio_is_a_clear_input_error() {
+fn dry_run_windows_system_audio_warns_and_continues() {
     let dir = tempfile::tempdir().expect("tmp");
     let s = dir.path().join("s.json");
-    let o = run(&s, &["dry-run", "--os", "windows"]);
-    assert_eq!(o.status.code(), Some(2));
-    assert!(err(&o).contains("audio del sistema"));
-    assert_eq!(out(&o), "");
+    let o = run(&s, &["dry-run", "--os", "windows", "--output", "o.mp4"]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert!(err(&o).contains(
+        "Aviso: El audio del sistema todavía no está disponible en Windows; se graba sin él."
+    ));
+    assert!(out(&o).starts_with("ffmpeg -f gdigrab "));
+    assert!(out(&o).contains(" -an "));
 }
 
 #[test]

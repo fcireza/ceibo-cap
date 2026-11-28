@@ -3,6 +3,7 @@
 
 pub mod alerts;
 pub mod paths;
+pub mod process;
 pub mod quality;
 pub mod record;
 pub mod settings;
