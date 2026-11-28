@@ -31,3 +31,9 @@ Layout: `linux/` and `windows/`, each with a build script that writes release fi
 - Not done: the window list ("Grabar una ventana" shows no windows; X11 and Windows listers are TODO stubs),
   Wayland capture, WASAPI system audio, and any run of the tray/window/plugins or a real ffmpeg on real
   Linux/Windows machines (only built and unit-tested on macOS).
+- `gnome-extension/` (GNOME Shell 46–50, ESM): native top-bar indicator for GNOME, where classic tray icons are
+  hidden. Left click starts/stops recording through the `ceibo` CLI, right click opens the Mac menu; the
+  `Ctrl+Alt+R` keybinding goes through GSettings. "Ajustes…" runs `ceibo-app --settings`, a settings-only mode
+  (no tray, no shortcut, exits when the window closes; it always opens its own window, even if a tray instance
+  runs). Install with `gnome-extension/install.sh`. Wayland sessions show a notification because the CLI cannot
+  capture there yet. Written without a GNOME session: untested on a real desktop.

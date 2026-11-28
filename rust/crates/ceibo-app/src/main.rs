@@ -3,6 +3,7 @@
 mod commands;
 mod format;
 mod icon;
+mod launch_mode;
 mod menu_model;
 mod monitor;
 mod notify;
@@ -31,6 +32,10 @@ fn main() {
         eprintln!("ceibo: no se encontró la carpeta de configuración.");
         std::process::exit(1);
     };
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    // Modo --settings: siempre una ventana propia, sin segunda bandeja ni atajo
+    // (lo más simple y seguro; Guardar escribe el mismo JSON que lee la app de bandeja).
+    let settings_only = launch_mode::parse(&args) == launch_mode::LaunchMode::SettingsOnly;
     let shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyR);
 
     let built = tauri::Builder::default()
@@ -64,6 +69,10 @@ fn main() {
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
+            if settings_only {
+                settings_window::show(&handle);
+                return Ok(());
+            }
             tray::create(&handle)?;
             // Si falla (por ejemplo en Wayland) se registra y se sigue sin atajo.
             if let Err(e) = app.global_shortcut().register(shortcut) {
@@ -78,10 +87,10 @@ fn main() {
         .build(tauri::generate_context!());
 
     match built {
-        Ok(app) => app.run(|_app, event| {
+        Ok(app) => app.run(move |_app, event| {
             // La app vive en la bandeja: cerrar Ajustes no la termina.
             if let RunEvent::ExitRequested { api, code, .. } = event {
-                if code.is_none() {
+                if code.is_none() && !settings_only {
                     api.prevent_exit();
                 }
             }
