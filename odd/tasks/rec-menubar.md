@@ -18,7 +18,7 @@ Simplest possible UX; saves into a subfolder of the system Videos dir.
 - [x] T1 (S3,S5) SwiftPM menu-bar app skeleton + .app bundling script, builds
 - [~] T2 (code written, builds; not yet verified recording) (S1,S2,S4) ScreenCaptureKit recording: screen or app, system audio/mic toggles, saves to ~/Movies/Grabaciones
 - [ ] T3 (S1-S4) Verify on this Mac (permissions, file plays, audio tracks)
-- [ ] T5 (S6,S7,S8,S9) Settings window (SwiftUI/AppKit) with sections + Guardar/Cancelar, simplified menu (Ajustes… always, no Mostrar última, Salir), window excluded from capture, Salir stops+saves
+- [x] T5 (commit 3f4ab4a; builds, runtime unverified) (S6,S7,S8,S9) Settings window (SwiftUI/AppKit) with sections + Guardar/Cancelar, simplified menu (Ajustes… always, no Mostrar última, Salir), window excluded from capture, Salir stops+saves
 - [ ] T6 (S10) Notifications: iniciada/poco espacio/archivo grande/falta de permiso + toggles persisted
 - [ ] T7 (S11) Launch at login (SMAppService) and global shortcut ⌥⌘R
 - [ ] T8 (S11) Install script: copy to ~/Applications, icon
