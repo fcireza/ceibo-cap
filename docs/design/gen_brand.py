@@ -42,14 +42,14 @@ MARKS = {
 <path class="pet2" transform="scale(1.08)" d="M0 0C-12 -10 -14 -36 -1 -66C11 -40 14 -16 0 0Z"/>
 <path class="pet2" transform="rotate(40)" d="M0 0C-12 -10 -14 -34 -3 -62C8 -42 14 -18 0 0Z"/></g>
 <circle class="dot" cx="50" cy="64" r="8"/>'''),
- "c-ramo-a": dict(file="14-logo-c-ramo-a.html", title="Ramo de C en abanico", concept="Varias C, una tras otra, que nacen del mismo punto inferior y se abren en abanico como un ramo de ceibo; el punto de grabar queda en la base.",
-   tradeoff="Dinámica y muy propia (parece movimiento y racimo a la vez); con cinco pétalos se carga a 16 px, en la barra conviene reducirlo a tres",
+ "c-ramo-a": dict(file="14-logo-c-ramo-a.html", title="Ramo de C en abanico", concept="Varias C casi pegadas, como sombras que se arrastran una tras otra desde el mismo punto inferior, formando un ramo de ceibo; el punto de grabar queda en la base.",
+   tradeoff="Más compacta y con efecto de estela o sombra; las transparencias se mezclan en las zonas que se superponen, y en gris pierden contraste entre capas",
    svg='''<g transform="translate(50 90)">
-<path class="pet" transform="rotate(-62) scale(0.82)" d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z"/>
-<path class="pet2" transform="rotate(-31) scale(0.92)" d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z"/>
-<path class="pet" transform="rotate(0) scale(1)" d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z"/>
-<path class="pet2" transform="rotate(31) scale(0.92)" d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z"/>
-<path class="pet" transform="rotate(62) scale(0.82)" d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z"/>
+<path class="pet" fill-opacity="0.35" transform="rotate(22)" d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z"/>
+<path class="pet" fill-opacity="0.5" transform="rotate(11)" d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z"/>
+<path class="pet2" fill-opacity="0.65" transform="rotate(0)" d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z"/>
+<path class="pet" fill-opacity="0.8" transform="rotate(-11)" d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z"/>
+<path class="pet2" fill-opacity="1" transform="rotate(-22)" d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z"/>
 <circle class="dot" r="5" cy="-1"/></g>'''),
  "c-ramo-b": dict(file="15-logo-c-ramo-b.html", title="Ramo de C simétrico", concept="Las C se abren a ambos lados desde el punto inferior, espejadas, como un ramo o una flor abierta; el punto de grabar queda en la base.",
    tradeoff="Más equilibrada y estable (parece flor/tulipán); pierde el movimiento de la versión en abanico",

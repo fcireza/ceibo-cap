@@ -59,3 +59,4 @@ Simplest possible UX; saves into a subfolder of the system Videos dir.
 - L17: user: "como quedaria el C con racimo?". Two hybrids added: 12 (C with the cluster inside) and 13 (C opened upward as a calyx holding the cluster).
 - L18: user: "y varias C una tras otra formando un ramo, naciendo desde el mismo punto inferior". Added 14 (fan of five C-shaped petals from one base point) and 15 (symmetric bouquet).
 - L19: user: "me gusta el f pero achicaria el icono de rec". Direction F (14-logo-c-ramo-a) chosen; record dot radius reduced from 8 to 5 (of 100). Next: export final assets (app icon, menu-bar icons idle/recording, banner) and wire them into the apps.
+- L20: user: "junta mas las C como si fuera sombras, semipegadas". Logo F rebuilt: five C petals only 11 degrees apart with decreasing opacity (35-100 percent), like trailing shadows from one base point.
