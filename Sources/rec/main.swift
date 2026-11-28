@@ -90,6 +90,30 @@ enum Prefs {
         get { AudioQuality(rawValue: d.string(forKey: "audio") ?? "") ?? .high }
         set { d.set(newValue.rawValue, forKey: "audio") }
     }
+    static var notifySaved: Bool {
+        get { d.object(forKey: "notifySaved") as? Bool ?? true }
+        set { d.set(newValue, forKey: "notifySaved") }
+    }
+    static var notifyStart: Bool {
+        get { d.object(forKey: "notifyStart") as? Bool ?? false }
+        set { d.set(newValue, forKey: "notifyStart") }
+    }
+    static var notifyDisk: Bool {
+        get { d.object(forKey: "notifyDisk") as? Bool ?? true }
+        set { d.set(newValue, forKey: "notifyDisk") }
+    }
+    static var notifyBig: Bool {
+        get { d.object(forKey: "notifyBig") as? Bool ?? true }
+        set { d.set(newValue, forKey: "notifyBig") }
+    }
+    static var notifyBigGB: Int {
+        get { [2, 5, 10].contains(d.integer(forKey: "notifyBigGB")) ? d.integer(forKey: "notifyBigGB") : 5 }
+        set { d.set(newValue, forKey: "notifyBigGB") }
+    }
+    static var launchAtLogin: Bool {
+        get { d.object(forKey: "launchAtLogin") as? Bool ?? false }
+        set { d.set(newValue, forKey: "launchAtLogin") }
+    }
 }
 
 /// Output pixel size: keep the aspect ratio, never upscale, always even numbers (encoder requirement).
@@ -100,17 +124,16 @@ func outputSize(width: CGFloat, height: CGFloat, maxHeight: Int?) -> (Int, Int) 
     return (even(width * k), even(height * k))
 }
 
-final class Choice: NSObject {
-    let apply: () -> Void
-    init(_ apply: @escaping () -> Void) { self.apply = apply }
-}
-
 @MainActor
 final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDelegate, SCRecordingOutputDelegate, UNUserNotificationCenterDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private var stream: SCStream?
     private var output: SCRecordingOutput?
     private var apps: [SCRunningApplication] = []
+    private var windows: [SCWindow] = []
+    private let settings = SettingsWindow()
+    private var recordingFinished = false
+    private var finishWaiter: (() -> Void)?
     private var display: SCDisplay?
     private var startedAt: Date?
     private var ticker: Timer?
@@ -143,14 +166,7 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
         } else if isRecording {
             stop()
         } else {
-            Task {
-                await refreshSources()
-                if Prefs.lastTarget != "screen", let app = apps.first(where: { $0.bundleIdentifier == Prefs.lastTarget }) {
-                    begin(filterFor(app: app), target: app.bundleIdentifier)
-                } else {
-                    startScreen()
-                }
-            }
+            begin(target: Prefs.lastTarget)
         }
     }
 
@@ -180,65 +196,19 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
             sys.state = systemAudio ? .on : .off
             let m = add(menu, "Micrófono", #selector(toggleMic))
             m.state = mic ? .on : .off
-            menu.addItem(.separator())
-            menu.addItem(settingsItem())
         }
         menu.addItem(.separator())
-        if lastFile != nil { add(menu, "Mostrar última grabación", #selector(revealLast)) }
+        add(menu, "Ajustes…", #selector(showSettings), key: ",")
+        menu.addItem(.separator())
         add(menu, "Abrir carpeta de grabaciones", #selector(openFolder))
-        add(menu, "Salir", #selector(quit))
+        menu.addItem(.separator())
+        add(menu, "Salir", #selector(quit), key: "q")
         Task { await refreshSources() }
     }
 
-    private func settingsItem() -> NSMenuItem {
-        let root = NSMenuItem(title: "Ajustes", action: nil, keyEquivalent: "")
-        let menu = NSMenu()
-        let current = QualityPreset.matching(resolution: Prefs.resolution, fps: Prefs.fps, codec: Prefs.codec, audio: Prefs.audio)
-        menu.addItem(radio("Calidad", QualityPreset.allCases.map { q in
-            (q.label, current == q, {
-                Prefs.resolution = q.resolution; Prefs.fps = q.fps; Prefs.codec = q.codec; Prefs.audio = q.audio
-            })
-        }))
-        let advanced = NSMenuItem(title: current == nil ? "Avanzado (personalizado)" : "Avanzado", action: nil, keyEquivalent: "")
-        let adv = NSMenu()
-        advanced.submenu = adv
-        menu.addItem(advanced)
-        adv.addItem(radio("Resolución", VideoResolution.allCases.map { r in
-            (r.label, Prefs.resolution == r, { Prefs.resolution = r })
-        }))
-        adv.addItem(radio("Fotogramas por segundo", [15, 30, 60].map { f in
-            ("\(f) fps", Prefs.fps == f, { Prefs.fps = f })
-        }))
-        adv.addItem(radio("Códec de video", VideoCodec.allCases.map { c in
-            (c.label, Prefs.codec == c, { Prefs.codec = c })
-        }))
-        adv.addItem(.separator())
-        adv.addItem(radio("Calidad de audio", AudioQuality.allCases.map { a in
-            (a.label, Prefs.audio == a, { Prefs.audio = a })
-        }))
-        root.submenu = menu
-        return root
-    }
-
-    private func radio(_ title: String, _ options: [(String, Bool, () -> Void)]) -> NSMenuItem {
-        let parent = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-        let sub = NSMenu()
-        for (label, selected, apply) in options {
-            let mi = NSMenuItem(title: label, action: #selector(pick(_:)), keyEquivalent: "")
-            mi.target = self
-            mi.representedObject = Choice(apply)
-            mi.state = selected ? .on : .off
-            sub.addItem(mi)
-        }
-        parent.submenu = sub
-        return parent
-    }
-
-    @objc private func pick(_ sender: NSMenuItem) { (sender.representedObject as? Choice)?.apply() }
-
     @discardableResult
-    private func add(_ menu: NSMenu, _ title: String, _ action: Selector) -> NSMenuItem {
-        let mi = NSMenuItem(title: title, action: action, keyEquivalent: "")
+    private func add(_ menu: NSMenu, _ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
+        let mi = NSMenuItem(title: title, action: action, keyEquivalent: key)
         mi.target = self
         menu.addItem(mi)
         return mi
@@ -281,27 +251,44 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
     @objc private func toggleSystem() { systemAudio.toggle() }
     @objc private func toggleMic() { mic.toggle() }
     @objc private func quit() { NSApp.terminate(nil) }
+
+    /// While recording, stop the stream first so the file is finalized and the saved notification fires.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let stream else { return .terminateNow }
+        Task {
+            try? await stream.stopCapture()
+            await waitForRecordingFinish()
+            NSApp.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
+    /// Waits for the recording output's finish callback, giving up after 3 seconds.
+    private func waitForRecordingFinish() async {
+        guard !recordingFinished else { return }
+        await withCheckedContinuation { cont in
+            finishWaiter = { [weak self] in
+                self?.finishWaiter = nil
+                cont.resume()
+            }
+            Task {
+                try? await Task.sleep(for: .seconds(3))
+                self.finishWaiter?()
+            }
+        }
+    }
     @objc private func openFolder() {
         let dir = recordingsDirectory()
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         NSWorkspace.shared.open(dir)
     }
-    @objc private func revealLast() {
-        if let f = lastFile { NSWorkspace.shared.activateFileViewerSelecting([f]) }
-    }
+    @objc private func showSettings() { settings.show() }
 
-    @objc private func startScreen() {
-        guard let display else { return alert("No se pudo leer la pantalla. ¿Diste el permiso de Grabación de pantalla?") }
-        begin(SCContentFilter(display: display, excludingApplications: [], exceptingWindows: []), target: "screen")
-    }
-
-    private func filterFor(app: SCRunningApplication) -> SCContentFilter {
-        SCContentFilter(display: display!, including: [app], exceptingWindows: [])
-    }
+    @objc private func startScreen() { begin(target: "screen") }
 
     @objc private func startApp(_ sender: NSMenuItem) {
-        guard let app = sender.representedObject as? SCRunningApplication, let display else { return }
-        begin(filterFor(app: app), target: app.bundleIdentifier)
+        guard let app = sender.representedObject as? SCRunningApplication else { return }
+        begin(target: app.bundleIdentifier)
     }
 
     @objc private func stop() {
@@ -322,6 +309,7 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
     private func refreshSources() async {
         guard let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true) else { return }
         display = content.displays.first
+        windows = content.windows
         let me = Bundle.main.bundleIdentifier
         var seen = Set<String>()
         apps = content.applications
@@ -329,12 +317,24 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
             .sorted { $0.applicationName.localizedCaseInsensitiveCompare($1.applicationName) == .orderedAscending }
     }
 
-    private func begin(_ filter: SCContentFilter, target: String) {
+    /// Display filter that leaves the settings window out of the recording.
+    private func makeFilter(display: SCDisplay, app: SCRunningApplication?) -> SCContentFilter {
+        let mine = windows.filter { Int($0.windowID) == settings.windowNumber }
+        if let app { return SCContentFilter(display: display, including: [app], exceptingWindows: mine) }
+        return SCContentFilter(display: display, excludingWindows: mine)
+    }
+
+    /// Starts recording "screen" or the app with this bundle id (falls back to the screen if it is gone).
+    private func begin(target: String) {
         guard !isRecording, !busy else { return }
         busy = true
         Task {
             defer { busy = false }
             do {
+                await refreshSources()
+                guard let display else { return alert("No se pudo leer la pantalla. ¿Diste el permiso de Grabación de pantalla?") }
+                let app = target == "screen" ? nil : apps.first { $0.bundleIdentifier == target }
+                let filter = makeFilter(display: display, app: app)
                 if mic { _ = await AVCaptureDevice.requestAccess(for: .audio) }
                 let dir = recordingsDirectory()
                 try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -365,9 +365,9 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
                 let s = SCStream(filter: filter, configuration: cfg, delegate: self)
                 try s.addRecordingOutput(out)
                 try await s.startCapture()
-                Prefs.lastTarget = target
+                Prefs.lastTarget = app?.bundleIdentifier ?? "screen"
                 _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert])
-                stream = s; output = out; lastFile = url; startedAt = Date()
+                stream = s; output = out; lastFile = url; recordingFinished = false; startedAt = Date()
                 setIcon(recording: true)
                 ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
                     MainActor.assumeIsolated { self?.setIcon(recording: true) }
@@ -379,7 +379,11 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
     }
 
     nonisolated func recordingOutputDidFinishRecording(_ recordingOutput: SCRecordingOutput) {
-        Task { @MainActor in if let url = self.lastFile { self.notifySaved(url) } }
+        Task { @MainActor in 
+            if let url = self.lastFile, Prefs.notifySaved { self.notifySaved(url) }
+            self.recordingFinished = true
+            self.finishWaiter?()
+        }
     }
 
     nonisolated func recordingOutput(_ recordingOutput: SCRecordingOutput, didFailWithError error: Error) {

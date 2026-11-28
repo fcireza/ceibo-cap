@@ -1,0 +1,221 @@
+import AppKit
+import SwiftUI
+
+/// Every value the settings window edits. Compared against the saved copy to know if there are pending changes.
+struct SettingsDraft: Equatable {
+    var resolution: VideoResolution
+    var fps: Int
+    var codec: VideoCodec
+    var audio: AudioQuality
+    var systemAudio: Bool
+    var mic: Bool
+    var notifySaved: Bool
+    var notifyStart: Bool
+    var notifyDisk: Bool
+    var notifyBig: Bool
+    var notifyBigGB: Int
+    var launchAtLogin: Bool
+
+    static func load() -> SettingsDraft {
+        SettingsDraft(resolution: Prefs.resolution, fps: Prefs.fps, codec: Prefs.codec, audio: Prefs.audio,
+                      systemAudio: Prefs.systemAudio, mic: Prefs.mic,
+                      notifySaved: Prefs.notifySaved, notifyStart: Prefs.notifyStart, notifyDisk: Prefs.notifyDisk,
+                      notifyBig: Prefs.notifyBig, notifyBigGB: Prefs.notifyBigGB, launchAtLogin: Prefs.launchAtLogin)
+    }
+
+    func store() {
+        Prefs.resolution = resolution; Prefs.fps = fps; Prefs.codec = codec; Prefs.audio = audio
+        Prefs.systemAudio = systemAudio; Prefs.mic = mic
+        Prefs.notifySaved = notifySaved; Prefs.notifyStart = notifyStart; Prefs.notifyDisk = notifyDisk
+        Prefs.notifyBig = notifyBig; Prefs.notifyBigGB = notifyBigGB; Prefs.launchAtLogin = launchAtLogin
+    }
+
+    /// The preset matching the four quality values, nil when customized.
+    var preset: QualityPreset? {
+        get { QualityPreset.matching(resolution: resolution, fps: fps, codec: codec, audio: audio) }
+        set {
+            guard let p = newValue else { return }
+            resolution = p.resolution; fps = p.fps; codec = p.codec; audio = p.audio
+        }
+    }
+}
+
+@MainActor
+final class SettingsModel: ObservableObject {
+    @Published var draft = SettingsDraft.load()
+    @Published private(set) var saved = SettingsDraft.load()
+    @Published private(set) var justSaved = false
+
+    var isDirty: Bool { draft != saved }
+
+    func reload() {
+        saved = .load(); draft = saved; justSaved = false
+    }
+
+    func save() {
+        draft.store(); saved = draft; justSaved = true
+    }
+
+    func cancel() {
+        draft = saved; justSaved = false
+    }
+}
+
+private extension QualityPreset {
+    var shortName: String { self == .small ? "Pequeña" : self == .normal ? "Normal" : "Alta" }
+    var hint: String {
+        let fpsText = "\(fps) fps"
+        return "\(resolution.label) · \(fpsText) · \(codec == .hevc ? "HEVC" : "H.264") · audio \(audio.sampleRate / 1000) kHz \(audio.channels == 1 ? "mono" : "estéreo")"
+    }
+}
+
+private struct Caption: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View { Text(text).font(.caption).foregroundStyle(.secondary) }
+}
+
+struct SettingsView: View {
+    @ObservedObject var model: SettingsModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Form {
+                quality
+                video
+                sound
+                notices
+                general
+            }
+            .formStyle(.grouped)
+            Divider()
+            footer
+        }
+        .frame(width: 540, height: 700)
+    }
+
+    private var quality: some View {
+        Section {
+            Picker("Calidad", selection: $model.draft.preset) {
+                ForEach(QualityPreset.allCases, id: \.self) { Text($0.shortName).tag(Optional($0)) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            Caption(model.draft.preset?.hint ?? "Personalizada: elegiste valores de video o audio a mano.")
+        } header: { Text("Calidad") }
+    }
+
+    private var video: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 2) {
+                Picker("Resolución", selection: $model.draft.resolution) {
+                    ForEach(VideoResolution.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+                Caption("Más baja = archivos más chicos")
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Picker("Fotogramas por segundo", selection: $model.draft.fps) {
+                    ForEach([15, 30, 60], id: \.self) { Text("\($0) fps").tag($0) }
+                }
+                Caption("Más fotogramas = movimiento más fluido")
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Picker("Códec", selection: $model.draft.codec) {
+                    Text("H.264").tag(VideoCodec.h264)
+                    Text("HEVC").tag(VideoCodec.hevc)
+                }
+                Caption("H.264 es el más compatible; HEVC genera archivos más chicos")
+            }
+        } header: { Text("Video") }
+    }
+
+    private var sound: some View {
+        Section {
+            Toggle("Audio del sistema", isOn: $model.draft.systemAudio)
+            Toggle("Micrófono", isOn: $model.draft.mic)
+            VStack(alignment: .leading, spacing: 2) {
+                Picker("Calidad de audio", selection: $model.draft.audio) {
+                    ForEach(AudioQuality.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+                Caption("Menor calidad = archivos más chicos")
+            }
+        } header: { Text("Sonido") }
+    }
+
+    private var notices: some View {
+        Section {
+            Toggle("Grabación guardada", isOn: $model.draft.notifySaved)
+            Toggle("Grabación iniciada", isOn: $model.draft.notifyStart)
+            VStack(alignment: .leading, spacing: 2) {
+                Toggle("Poco espacio en disco", isOn: $model.draft.notifyDisk)
+                Caption("Avisa cuando queden menos de 10 GB libres")
+            }
+            HStack {
+                Toggle("Archivo muy grande", isOn: $model.draft.notifyBig)
+                Spacer()
+                Picker("Tamaño", selection: $model.draft.notifyBigGB) {
+                    ForEach([2, 5, 10], id: \.self) { Text("\($0) GB").tag($0) }
+                }
+                .labelsHidden()
+                .fixedSize()
+                .disabled(!model.draft.notifyBig)
+            }
+            LabeledContent("Falta un permiso", value: "Siempre")
+        } header: { Text("Avisos") }
+    }
+
+    private var general: some View {
+        Section {
+            LabeledContent("Atajo", value: "⌥⌘R")
+            Toggle("Abrir Rec al iniciar sesión", isOn: $model.draft.launchAtLogin)
+            LabeledContent("Guardar en", value: "~/Movies/Grabaciones")
+        } header: { Text("General") }
+    }
+
+    private var footer: some View {
+        HStack {
+            Circle().fill(statusColor).frame(width: 8, height: 8)
+            Text(statusText).font(.callout).foregroundStyle(.secondary)
+            Spacer()
+            Button("Cancelar") { model.cancel() }
+                .disabled(!model.isDirty)
+            Button("Guardar") { model.save() }
+                .keyboardShortcut(.defaultAction)
+                .disabled(!model.isDirty)
+        }
+        .padding(12)
+    }
+
+    private var statusColor: Color {
+        model.isDirty ? .orange : model.justSaved ? .green : Color(nsColor: .tertiaryLabelColor)
+    }
+
+    private var statusText: String {
+        model.isDirty ? "Cambios sin guardar" : model.justSaved ? "Guardado. Se aplica en la próxima grabación." : "Sin cambios"
+    }
+}
+
+/// Owns the single settings window; reopens it if it was closed.
+@MainActor
+final class SettingsWindow {
+    private let model = SettingsModel()
+    private var window: NSWindow?
+
+    /// CGWindowID of the window while it exists, so the capture filter can exclude it.
+    var windowNumber: Int? { window?.windowNumber }
+
+    func show() {
+        model.reload()
+        if window == nil {
+            let w = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            w.title = "Rec — Ajustes"
+            w.isReleasedWhenClosed = false
+            w.sharingType = .none
+            w.contentView = NSHostingView(rootView: SettingsView(model: model))
+            w.center()
+            window = w
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        window?.makeKeyAndOrderFront(nil)
+    }
+}
