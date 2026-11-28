@@ -35,6 +35,29 @@ enum AudioQuality: String, CaseIterable {
     var channels: Int { self == .low ? 1 : 2 }
 }
 
+// MARK: preset-begin
+/// One-tap bundles of the four fine settings. Alta equals the app defaults.
+enum QualityPreset: CaseIterable {
+    case small, normal, high
+    var label: String {
+        switch self {
+        case .small: "Pequeña (720p, 15 fps, HEVC)"
+        case .normal: "Normal (1080p, 30 fps)"
+        case .high: "Alta (resolución original)"
+        }
+    }
+    var resolution: VideoResolution { self == .small ? .p720 : self == .normal ? .p1080 : .original }
+    var fps: Int { self == .small ? 15 : 30 }
+    var codec: VideoCodec { self == .small ? .hevc : .h264 }
+    var audio: AudioQuality { self == .small ? .medium : .high }
+
+    /// The preset whose four values equal the given ones, or nil when customized.
+    static func matching(resolution: VideoResolution, fps: Int, codec: VideoCodec, audio: AudioQuality) -> QualityPreset? {
+        allCases.first { $0.resolution == resolution && $0.fps == fps && $0.codec == codec && $0.audio == audio }
+    }
+}
+// MARK: preset-end
+
 /// Persisted in UserDefaults. Defaults reproduce the previous fixed behavior.
 enum Prefs {
     private static let d = UserDefaults.standard
@@ -170,17 +193,27 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
     private func settingsItem() -> NSMenuItem {
         let root = NSMenuItem(title: "Ajustes", action: nil, keyEquivalent: "")
         let menu = NSMenu()
-        menu.addItem(radio("Resolución", VideoResolution.allCases.map { r in
+        let current = QualityPreset.matching(resolution: Prefs.resolution, fps: Prefs.fps, codec: Prefs.codec, audio: Prefs.audio)
+        menu.addItem(radio("Calidad", QualityPreset.allCases.map { q in
+            (q.label, current == q, {
+                Prefs.resolution = q.resolution; Prefs.fps = q.fps; Prefs.codec = q.codec; Prefs.audio = q.audio
+            })
+        }))
+        let advanced = NSMenuItem(title: current == nil ? "Avanzado (personalizado)" : "Avanzado", action: nil, keyEquivalent: "")
+        let adv = NSMenu()
+        advanced.submenu = adv
+        menu.addItem(advanced)
+        adv.addItem(radio("Resolución", VideoResolution.allCases.map { r in
             (r.label, Prefs.resolution == r, { Prefs.resolution = r })
         }))
-        menu.addItem(radio("Fotogramas por segundo", [15, 30, 60].map { f in
+        adv.addItem(radio("Fotogramas por segundo", [15, 30, 60].map { f in
             ("\(f) fps", Prefs.fps == f, { Prefs.fps = f })
         }))
-        menu.addItem(radio("Códec de video", VideoCodec.allCases.map { c in
+        adv.addItem(radio("Códec de video", VideoCodec.allCases.map { c in
             (c.label, Prefs.codec == c, { Prefs.codec = c })
         }))
-        menu.addItem(.separator())
-        menu.addItem(radio("Calidad de audio", AudioQuality.allCases.map { a in
+        adv.addItem(.separator())
+        adv.addItem(radio("Calidad de audio", AudioQuality.allCases.map { a in
             (a.label, Prefs.audio == a, { Prefs.audio = a })
         }))
         root.submenu = menu
