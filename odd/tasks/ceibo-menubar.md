@@ -18,6 +18,7 @@ Simplest possible UX; saves into a subfolder of the system Videos dir.
 - S14: "soluciona esos problemas, como se ve las setting en esos sistemas? la idea es mantener algo similar siempre. ademas de sus barras de herramientas" (Linux/Windows get a tray/toolbar icon with the same menu items and order as the Mac app, and the SAME Settings window content; design in docs/design/05-plataformas.html, Settings body from docs/design/02-una-pagina.html)
 - S15: Stack decision (from the intent "algo similar siempre"): Tauri 2 app crate `rust/crates/ceibo-app` reusing the approved HTML Settings design, official Tauri plugins for notifications, autostart and global shortcut; the Mac app stays native Swift.
 - S16: Fix the listed Linux/Windows limitations: timestamps in local time; Windows records without system audio instead of failing (with a warning) until WASAPI loopback exists; tray UI, notifications, launch at login and global shortcut. Hardware-dependent items (Wayland portal capture, Windows WASAPI loopback) need real machines and come after.
+- S17: "me interesa una extension para gnome" (GNOME Shell extension: native top-bar indicator that, unlike a tray icon, can tell left click from right click; same menu items and order as the Mac app; recording through the `ceibo` CLI; keybinding through GSettings so it also works on Wayland; Settings opened in the shared Tauri window)
 
 ## Tasks
 - [x] T1 (S3,S5) SwiftPM menu-bar app skeleton + .app bundling script, builds
@@ -32,6 +33,7 @@ Simplest possible UX; saves into a subfolder of the system Videos dir.
 - [x] T11 (linux script exercised locally on macOS for packaging mechanics; windows script unvalidated) (S12) linux/build.sh and windows/build.ps1 producing release files in dist/
 - [x] T13 (commit daf2e62; tests, clippy, fmt green on macOS) (S16) ceibo-core fixes: local-time file names, RecordPlan with warnings (Windows degrades instead of failing)
 - [x] T14 (builds on macOS; 19 app tests + UI logic check; tray, window, plugins untested on any OS) (S14,S15,S16) ceibo-app (Tauri 2): tray with the Mac menu, Settings window from the approved design with Guardar/Cancelar, notifications, autostart, global shortcut
+- [ ] T17 (S17) gnome-extension/: GNOME Shell extension (ESM, shell 46-50) + `ceibo-app --settings` mode + pack/install scripts; needs a real GNOME session to verify
 - [ ] T15 (S16) Windows WASAPI loopback system audio (needs a Windows machine)
 - [ ] T16 (S16) Wayland capture through xdg-desktop-portal + PipeWire (needs a Linux machine)
 - [ ] T12 (S13) Real-machine verification on Linux and Windows (needs the user's machines)
@@ -48,3 +50,4 @@ Simplest possible UX; saves into a subfolder of the system Videos dir.
 - L8: settings design 02 chosen with sections; "Avanzado" renamed to Personalizado then replaced by Video/Sonido sections; Guardar/Cancelar added; menu simplified to one "Ajustes…" entry; Avisos section added (guardada, iniciada[off], poco espacio <10GB, archivo grande 2/5/10GB, falta de permiso siempre). Implementation in Swift still pending.
 - L9: user: "genera uma rama para linux y windows y trabaja ahi". Branch feat/linux-windows created from main (1b41011). Cannot run Linux/Windows here: logic is unit-tested on macOS and verified on GitHub runners via CI once pushed.
 - L10: user: "soluciona esos problemas, como se ve las setting en esos sistemas? la idea es mantener algo similar siempre. ademas de sus barras de herramientas". Mockup docs/design/05-plataformas.html (also in the design canvas, rec-settings/05).
+- L11: user: "bien, traeme el design de MacOs imolementado (todos). y tambien los demas sistema, me interesa una extension para gnome." Implemented-design captures in ~/design/rec-settings/implemented (macOS via `ceibo --snapshot`, Windows/Linux via the Tauri UI in headless Chrome).
