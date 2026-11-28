@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import SwiftUI
 
 /// Every value the settings window edits. Compared against the saved copy to know if there are pending changes.
@@ -20,7 +21,8 @@ struct SettingsDraft: Equatable {
         SettingsDraft(resolution: Prefs.resolution, fps: Prefs.fps, codec: Prefs.codec, audio: Prefs.audio,
                       systemAudio: Prefs.systemAudio, mic: Prefs.mic,
                       notifySaved: Prefs.notifySaved, notifyStart: Prefs.notifyStart, notifyDisk: Prefs.notifyDisk,
-                      notifyBig: Prefs.notifyBig, notifyBigGB: Prefs.notifyBigGB, launchAtLogin: Prefs.launchAtLogin)
+                      notifyBig: Prefs.notifyBig, notifyBigGB: Prefs.notifyBigGB,
+                      launchAtLogin: SMAppService.mainApp.status == .enabled)
     }
 
     func store() {
@@ -53,6 +55,16 @@ final class SettingsModel: ObservableObject {
     }
 
     func save() {
+        do {
+            let service = SMAppService.mainApp
+            if draft.launchAtLogin, service.status != .enabled { try service.register() }
+            else if !draft.launchAtLogin, service.status == .enabled { try service.unregister() }
+        } catch {
+            draft.launchAtLogin = SMAppService.mainApp.status == .enabled
+            let a = NSAlert(); a.messageText = "Rec"
+            a.informativeText = "No se pudo cambiar «Abrir Rec al iniciar sesión»:\n\(error.localizedDescription)"
+            a.runModal()
+        }
         draft.store(); saved = draft; justSaved = true
     }
 

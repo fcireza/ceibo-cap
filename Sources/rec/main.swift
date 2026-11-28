@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import Carbon.HIToolbox
 import ScreenCaptureKit
 import UserNotifications
 
@@ -138,6 +139,10 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
     private var startedAt: Date?
     private var ticker: Timer?
     private var lastFile: URL?
+    private var monitor: Timer?
+    private var warnedDisk = false
+    private var warnedBig = false
+    private var hotKey: EventHotKeyRef?
     private var systemAudio: Bool { get { Prefs.systemAudio } set { Prefs.systemAudio = newValue } }
     private var mic: Bool { get { Prefs.mic } set { Prefs.mic = newValue } }
     private let statusMenu = NSMenu()
@@ -152,8 +157,39 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         item.button?.toolTip = "Clic: grabar o detener · Clic derecho: opciones"
         setIcon(recording: false)
-        UNUserNotificationCenter.current().delegate = self
-        Task { await refreshSources() }
+        let center = UNUserNotificationCenter.current()
+        center.delegate = self
+        let openSettings = UNNotificationAction(identifier: NoticeCategory.openSettingsAction, title: "Abrir Ajustes del Sistema", options: [.foreground])
+        center.setNotificationCategories([UNNotificationCategory(identifier: NoticeCategory.missingPermission, actions: [openSettings], intentIdentifiers: [])])
+        Task {
+            _ = try? await center.requestAuthorization(options: [.alert])
+            await refreshSources()
+        }
+        registerHotKey()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        if let hotKey { UnregisterEventHotKey(hotKey) }
+    }
+
+    /// Global ⌥⌘R via Carbon (no Accessibility permission). Acts like a left click on the status item.
+    private func registerHotKey() {
+        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        let handler: EventHandlerUPP = { _, _, userData in
+            guard let userData else { return noErr }
+            let me = Unmanaged<RecApp>.fromOpaque(userData).takeUnretainedValue()
+            MainActor.assumeIsolated { me.toggleRecording() }
+            return noErr
+        }
+        InstallEventHandler(GetApplicationEventTarget(), handler, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), nil)
+        let id = EventHotKeyID(signature: OSType(0x72656321), id: 1)
+        let status = RegisterEventHotKey(UInt32(kVK_ANSI_R), UInt32(cmdKey | optionKey), id, GetApplicationEventTarget(), 0, &hotKey)
+        if status != noErr { NSLog("rec: no se pudo registrar el atajo ⌥⌘R (OSStatus \(status))") }
+    }
+
+    /// Starts with the last target, or stops when recording.
+    func toggleRecording() {
+        if isRecording { stop() } else { begin(target: Prefs.lastTarget) }
     }
 
     /// Left click toggles recording (repeating the last target); right click or ctrl-click opens the menu.
@@ -163,10 +199,8 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
             item.menu = statusMenu
             item.button?.performClick(nil)
             item.menu = nil
-        } else if isRecording {
-            stop()
         } else {
-            begin(target: Prefs.lastTarget)
+            toggleRecording()
         }
     }
 
@@ -299,6 +333,7 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
             self.stream = nil
             self.output = nil
             self.ticker?.invalidate()
+            self.monitor?.invalidate()
             self.setIcon(recording: false)
             self.busy = false
         }
@@ -332,7 +367,7 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
             defer { busy = false }
             do {
                 await refreshSources()
-                guard let display else { return alert("No se pudo leer la pantalla. ¿Diste el permiso de Grabación de pantalla?") }
+                guard let display else { return notifyMissingPermission() }
                 let app = target == "screen" ? nil : apps.first { $0.bundleIdentifier == target }
                 let filter = makeFilter(display: display, app: app)
                 if mic { _ = await AVCaptureDevice.requestAccess(for: .audio) }
@@ -366,13 +401,18 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
                 try s.addRecordingOutput(out)
                 try await s.startCapture()
                 Prefs.lastTarget = app?.bundleIdentifier ?? "screen"
-                _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert])
                 stream = s; output = out; lastFile = url; recordingFinished = false; startedAt = Date()
+                warnedDisk = false; warnedBig = false
                 setIcon(recording: true)
+                if Prefs.notifyStart { post("Grabando", body: app.map { "App: \($0.applicationName)" } ?? "Pantalla completa") }
+                monitor = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.checkLimits() }
+                }
                 ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
                     MainActor.assumeIsolated { self?.setIcon(recording: true) }
                 }
             } catch {
+                if (error as? SCStreamError)?.code == .userDeclined { return notifyMissingPermission() }
                 alert("No se pudo iniciar la grabación:\n\(error.localizedDescription)\n\nRevisá Ajustes del Sistema → Privacidad y seguridad → Grabación de pantalla.")
             }
         }
@@ -388,6 +428,33 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
 
     nonisolated func recordingOutput(_ recordingOutput: SCRecordingOutput, didFailWithError error: Error) {
         Task { @MainActor in self.alert("Falló la grabación: \(error.localizedDescription)") }
+    }
+
+    private func post(_ title: String, body: String, category: String? = nil, userInfo: [String: Any] = [:]) {
+        let c = UNMutableNotificationContent()
+        c.title = title
+        c.body = body
+        c.userInfo = userInfo
+        if let category { c.categoryIdentifier = category }
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: c, trigger: nil))
+    }
+
+    private func notifyMissingPermission() {
+        post("Falta un permiso", body: "Rec necesita el permiso de Grabación de pantalla.", category: NoticeCategory.missingPermission)
+    }
+
+    /// Runs every 30 s while recording: low disk space and oversized file warnings, once each per recording.
+    private func checkLimits() {
+        let free = try? recordingsDirectory().resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage
+        if Prefs.notifyDisk, let free, shouldWarnLowDisk(freeBytes: free, thresholdBytes: lowDiskThresholdBytes, alreadyWarned: warnedDisk) {
+            warnedDisk = true
+            post("Poco espacio en disco", body: "Quedan \(ByteCountFormatter.string(fromByteCount: free, countStyle: .file)) libres.")
+        }
+        guard Prefs.notifyBig, let url = lastFile,
+              let bytes = try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64,
+              shouldWarnBigFile(bytes: bytes, limitGB: Prefs.notifyBigGB, alreadyWarned: warnedBig) else { return }
+        warnedBig = true
+        post("Archivo muy grande", body: "La grabación pesa \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)).")
     }
 
     private func notifySaved(_ url: URL) {
@@ -407,7 +474,9 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                             withCompletionHandler completionHandler: @escaping () -> Void) {
-        if let path = response.notification.request.content.userInfo["path"] as? String {
+        if response.actionIdentifier == NoticeCategory.openSettingsAction, let url = URL(string: NoticeCategory.screenCaptureSettingsURL) {
+            Task { @MainActor in NSWorkspace.shared.open(url) }
+        } else if let path = response.notification.request.content.userInfo["path"] as? String {
             Task { @MainActor in NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
         }
         completionHandler()
@@ -416,7 +485,7 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
     nonisolated func stream(_ stream: SCStream, didStopWithError error: Error) {
         Task { @MainActor in
             self.stream = nil; self.output = nil
-            self.ticker?.invalidate(); self.setIcon(recording: false)
+            self.ticker?.invalidate(); self.monitor?.invalidate(); self.setIcon(recording: false)
             self.alert("La grabación se detuvo: \(error.localizedDescription)")
         }
     }
