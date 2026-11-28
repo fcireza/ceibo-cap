@@ -19,3 +19,8 @@ Requires macOS 15 or later on Apple Silicon. Swift, no third-party dependencies.
 
 Signing, permissions and releases: see `scripts/setup-signing.sh` and `docs/RELEASING.md`.
 Linux and Windows are planned (see `docs/PLATFORMS.md`).
+
+## Design snapshots
+
+`.build/release/ceibo --snapshot <dir>` renders the real Settings view to `macos-claro.png` and
+`macos-oscuro.png` without opening a window on screen (used to review the implemented design).

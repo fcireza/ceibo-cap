@@ -498,6 +498,15 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
 }
 
 let app = NSApplication.shared
+if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLine.arguments.count {
+    do {
+        try MainActor.assumeIsolated { try renderSettingsSnapshots(to: URL(fileURLWithPath: CommandLine.arguments[i + 1])) }
+        exit(0)
+    } catch {
+        FileHandle.standardError.write(Data("snapshot failed: \(error)\n".utf8))
+        exit(1)
+    }
+}
 let delegate = MainActor.assumeIsolated { RecApp() }
 app.delegate = delegate
 app.setActivationPolicy(.accessory)

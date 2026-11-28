@@ -89,6 +89,8 @@ private struct Caption: View {
 
 struct SettingsView: View {
     @ObservedObject var model: SettingsModel
+    /// The window shows 700 pt and scrolls; snapshots pass a taller value to capture every section.
+    var height: CGFloat = 700
 
     var body: some View {
         VStack(spacing: 0) {
@@ -103,7 +105,7 @@ struct SettingsView: View {
             Divider()
             footer
         }
-        .frame(width: 540, height: 700)
+        .frame(width: 540, height: height)
     }
 
     private var quality: some View {
