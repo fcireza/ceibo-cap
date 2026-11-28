@@ -16,13 +16,16 @@ struct SettingsDraft: Equatable {
     var notifyBig: Bool
     var notifyBigGB: Int
     var launchAtLogin: Bool
+    /// Custom recordings folder; empty means the default ~/Movies/Grabaciones.
+    var recordingsPath: String
 
     static func load() -> SettingsDraft {
         SettingsDraft(resolution: Prefs.resolution, fps: Prefs.fps, codec: Prefs.codec, audio: Prefs.audio,
                       systemAudio: Prefs.systemAudio, mic: Prefs.mic,
                       notifySaved: Prefs.notifySaved, notifyStart: Prefs.notifyStart, notifyDisk: Prefs.notifyDisk,
                       notifyBig: Prefs.notifyBig, notifyBigGB: Prefs.notifyBigGB,
-                      launchAtLogin: SMAppService.mainApp.status == .enabled)
+                      launchAtLogin: SMAppService.mainApp.status == .enabled,
+                      recordingsPath: Prefs.recordingsPath)
     }
 
     func store() {
@@ -30,6 +33,7 @@ struct SettingsDraft: Equatable {
         Prefs.systemAudio = systemAudio; Prefs.mic = mic
         Prefs.notifySaved = notifySaved; Prefs.notifyStart = notifyStart; Prefs.notifyDisk = notifyDisk
         Prefs.notifyBig = notifyBig; Prefs.notifyBigGB = notifyBigGB; Prefs.launchAtLogin = launchAtLogin
+        Prefs.recordingsPath = recordingsPath
     }
 
     /// The preset matching the four quality values, nil when customized.
@@ -71,13 +75,33 @@ final class SettingsModel: ObservableObject {
     func cancel() {
         draft = saved; justSaved = false
     }
+
+    /// Folder shown in "Guardar en": the draft's custom folder or the default one.
+    var recordingsDisplayPath: String {
+        let url = draft.recordingsPath.isEmpty ? defaultRecordingsDirectory() : URL(fileURLWithPath: draft.recordingsPath)
+        return (url.path as NSString).abbreviatingWithTildeInPath
+    }
+
+    func chooseRecordingsFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Elegir"
+        panel.message = "Elegí dónde guardar las grabaciones"
+        panel.directoryURL = draft.recordingsPath.isEmpty ? defaultRecordingsDirectory() : URL(fileURLWithPath: draft.recordingsPath)
+        if panel.runModal() == .OK, let url = panel.url { draft.recordingsPath = url.path }
+    }
 }
 
 private extension QualityPreset {
     var shortName: String { self == .small ? "Pequeña" : self == .normal ? "Normal" : "Alta" }
     var hint: String {
-        let fpsText = "\(fps) fps"
-        return "\(resolution.label) · \(fpsText) · \(codec == .hevc ? "HEVC" : "H.264") · audio \(audio.sampleRate / 1000) kHz \(audio.channels == 1 ? "mono" : "estéreo")"
+        switch self {
+        case .small: "720p · 15 fps · HEVC · audio medio. El más liviano."
+        case .normal: "1080p · 30 fps · H.264 · audio alto. Equilibrado."
+        case .high: "Resolución original · 30 fps · H.264. ≈10 GB por hora (medido en tu Mac)."
+        }
     }
 }
 
@@ -125,47 +149,59 @@ struct SettingsView: View {
                 Picker("Resolución", selection: $model.draft.resolution) {
                     ForEach(VideoResolution.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
-                Caption("Más baja = archivos más chicos")
+                Caption("Original es la de tu pantalla")
             }
             VStack(alignment: .leading, spacing: 2) {
                 Picker("Fotogramas por segundo", selection: $model.draft.fps) {
                     ForEach([15, 30, 60], id: \.self) { Text("\($0) fps").tag($0) }
                 }
-                Caption("Más fotogramas = movimiento más fluido")
+                Caption("Más fps, más fluido y más pesado")
             }
             VStack(alignment: .leading, spacing: 2) {
                 Picker("Códec", selection: $model.draft.codec) {
                     Text("H.264").tag(VideoCodec.h264)
                     Text("HEVC").tag(VideoCodec.hevc)
                 }
-                Caption("H.264 es el más compatible; HEVC genera archivos más chicos")
+                Caption("HEVC pesa menos; H.264 abre en todos lados")
             }
         } header: { Text("Video") }
     }
 
     private var sound: some View {
         Section {
-            Toggle("Audio del sistema", isOn: $model.draft.systemAudio)
-            Toggle("Micrófono", isOn: $model.draft.mic)
             VStack(alignment: .leading, spacing: 2) {
-                Picker("Calidad de audio", selection: $model.draft.audio) {
-                    ForEach(AudioQuality.allCases, id: \.self) { Text($0.label).tag($0) }
-                }
-                Caption("Menor calidad = archivos más chicos")
+                Toggle("Audio del sistema", isOn: $model.draft.systemAudio)
+                Caption("Lo que suena en la Mac (reuniones, videos)")
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Toggle("Micrófono", isOn: $model.draft.mic)
+                Caption("Tu voz")
+            }
+            Picker("Calidad de audio", selection: $model.draft.audio) {
+                ForEach(AudioQuality.allCases, id: \.self) { Text($0.label).tag($0) }
             }
         } header: { Text("Sonido") }
     }
 
     private var notices: some View {
         Section {
-            Toggle("Grabación guardada", isOn: $model.draft.notifySaved)
-            Toggle("Grabación iniciada", isOn: $model.draft.notifyStart)
+            VStack(alignment: .leading, spacing: 2) {
+                Toggle("Grabación guardada", isOn: $model.draft.notifySaved)
+                Caption("Con el peso del archivo; un clic lo muestra")
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Toggle("Grabación iniciada", isOn: $model.draft.notifyStart)
+                Caption("Útil si grabás con el atajo sin mirar el ícono")
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Toggle("Poco espacio en disco", isOn: $model.draft.notifyDisk)
                 Caption("Avisa cuando queden menos de 10 GB libres")
             }
             HStack {
-                Toggle("Archivo muy grande", isOn: $model.draft.notifyBig)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Archivo muy grande")
+                    Caption("Avisa una vez cuando la grabación pasa de…")
+                }
                 Spacer()
                 Picker("Tamaño", selection: $model.draft.notifyBigGB) {
                     ForEach([2, 5, 10], id: \.self) { Text("\($0) GB").tag($0) }
@@ -173,16 +209,39 @@ struct SettingsView: View {
                 .labelsHidden()
                 .fixedSize()
                 .disabled(!model.draft.notifyBig)
+                Toggle("Archivo muy grande", isOn: $model.draft.notifyBig)
+                    .labelsHidden()
             }
-            LabeledContent("Falta un permiso", value: "Siempre")
+            LabeledContent {
+                Text("Siempre").foregroundStyle(.secondary)
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Falta un permiso")
+                    Caption("Siempre se avisa, con un botón para abrir Ajustes del Sistema")
+                }
+            }
         } header: { Text("Avisos") }
     }
 
     private var general: some View {
         Section {
-            LabeledContent("Atajo", value: "⌥⌘R")
+            LabeledContent {
+                Text("⌥⌘R").foregroundStyle(.secondary)
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Atajo")
+                    Caption("Iniciar o detener la grabación")
+                }
+            }
             Toggle("Abrir Ceibo al iniciar sesión", isOn: $model.draft.launchAtLogin)
-            LabeledContent("Guardar en", value: "~/Movies/Grabaciones")
+            LabeledContent {
+                Button("Cambiar…") { model.chooseRecordingsFolder() }
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Guardar en")
+                    Caption(model.recordingsDisplayPath)
+                }
+            }
         } header: { Text("General") }
     }
 

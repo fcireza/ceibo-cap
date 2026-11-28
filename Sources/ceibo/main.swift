@@ -5,9 +5,15 @@ import ScreenCaptureKit
 import UserNotifications
 
 /// Where recordings go: ~/Movies/Grabaciones (macOS Movies is the system Videos folder).
-func recordingsDirectory() -> URL {
+func defaultRecordingsDirectory() -> URL {
     let movies = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask)[0]
     return movies.appendingPathComponent("Grabaciones", isDirectory: true)
+}
+
+/// The folder chosen in Ajustes → General → Guardar en, or the default one.
+func recordingsDirectory() -> URL {
+    let custom = Prefs.recordingsPath
+    return custom.isEmpty ? defaultRecordingsDirectory() : URL(fileURLWithPath: custom, isDirectory: true)
 }
 
 /// Quality presets. SCRecordingOutput has no bitrate knob, so video quality is
@@ -73,6 +79,11 @@ enum Prefs {
     static var codec: VideoCodec {
         get { VideoCodec(rawValue: d.string(forKey: "codec") ?? "") ?? .h264 }
         set { d.set(newValue.rawValue, forKey: "codec") }
+    }
+    /// Empty = default folder (~/Movies/Grabaciones).
+    static var recordingsPath: String {
+        get { d.string(forKey: "recordingsPath") ?? "" }
+        set { d.set(newValue, forKey: "recordingsPath") }
     }
     static var systemAudio: Bool {
         get { d.object(forKey: "systemAudio") as? Bool ?? true }
