@@ -26,6 +26,22 @@ MARKS = {
    tradeoff="La más sobria y la que mejor funciona a 16 px y en gris; parece menos «flor» a primera vista",
    svg='''<path class="pet" d="M70 14C42 6 14 26 14 52C14 76 36 94 62 88C44 86 30 72 30 52C30 36 46 22 70 14Z"/>
 <circle class="dot" cx="64" cy="52" r="11"/>'''),
+ "c-racimo-a": dict(file="12-logo-c-racimo-a.html", title="C con racimo adentro", concept="La C del pétalo abraza un racimo de tres llamas que nace del punto de grabar: Ceibo y racimo en una sola marca.",
+   tradeoff="Une lo mejor de B y C; a 16 px el racimo interior se vuelve una mancha, así que en la barra conviene una versión simplificada",
+   svg='''<path class="pet" d="M70 14C42 6 14 26 14 52C14 76 36 94 62 88C44 86 30 72 30 52C30 36 46 22 70 14Z"/>
+<g transform="translate(60 73) scale(.5)">
+<path class="pet2" transform="rotate(-38)" d="M0 0C-12 -10 -14 -34 -3 -62C8 -42 14 -18 0 0Z"/>
+<path class="pet2" transform="scale(1.05)" d="M0 0C-12 -10 -14 -36 -1 -66C11 -40 14 -16 0 0Z"/>
+<path class="pet2" transform="rotate(38)" d="M0 0C-12 -10 -14 -34 -3 -62C8 -42 14 -18 0 0Z"/></g>
+<circle class="dot" cx="60" cy="72" r="7.5"/>'''),
+ "c-racimo-b": dict(file="13-logo-c-racimo-b.html", title="C abierta en racimo", concept="La C gira y se abre hacia arriba como un cáliz: de ella sale el racimo de tres llamas, con el punto de grabar en el centro.",
+   tradeoff="Se lee como flor completa (cáliz + racimo) y es la más distintiva; es la más compleja de dibujar y de simplificar a 16 px",
+   svg='''<g transform="rotate(-90 50 50) translate(0 6)"><path class="pet" d="M70 14C42 6 14 26 14 52C14 76 36 94 62 88C44 86 30 72 30 52C30 36 46 22 70 14Z"/></g>
+<g transform="translate(50 62) scale(.62)">
+<path class="pet2" transform="rotate(-40)" d="M0 0C-12 -10 -14 -34 -3 -62C8 -42 14 -18 0 0Z"/>
+<path class="pet2" transform="scale(1.08)" d="M0 0C-12 -10 -14 -36 -1 -66C11 -40 14 -16 0 0Z"/>
+<path class="pet2" transform="rotate(40)" d="M0 0C-12 -10 -14 -34 -3 -62C8 -42 14 -18 0 0Z"/></g>
+<circle class="dot" cx="50" cy="64" r="8"/>'''),
 }
 
 CSS = r"""
@@ -40,8 +56,9 @@ h1{margin:0;font-size:22px}p.lead{margin:2px 0 18px;color:var(--muted);max-width
 .row{display:flex;gap:22px;align-items:flex-end;flex-wrap:wrap}
 figure{margin:0;text-align:center}figcaption{margin-top:6px;font-size:12px;color:var(--muted)}
 .big svg{width:150px;height:150px}.mid svg{width:88px;height:88px}
-.state-idle .pet,.state-idle .dot{fill:var(--gray)}
+.state-idle .pet,.state-idle .pet2,.state-idle .dot{fill:var(--gray)}
 .state-rec .pet{fill:url(#ceibo)}
+.state-rec .pet2{fill:url(#ceibo2)}
 .state-rec .dot{fill:#d4121a;stroke:#fff;stroke-width:2.2}
 .state-idle .dot{stroke:none}
 .bar{display:flex;align-items:center;justify-content:flex-end;gap:14px;height:30px;border-radius:8px;padding:0 12px;background:var(--bar);border:1px solid var(--line);font-weight:500}
@@ -51,14 +68,14 @@ figure{margin:0;text-align:center}figcaption{margin-top:6px;font-size:12px;color
 .zoomrow{display:flex;gap:26px;align-items:center;margin-top:10px}
 .zoomrow figure svg{width:84px;height:84px;display:block;margin:auto}
 .tile{width:128px;height:128px;border-radius:29px;background:linear-gradient(160deg,#2c2f3b,#12141a);display:grid;place-items:center;box-shadow:0 10px 26px rgba(0,0,0,.35)}
-.tile svg{width:92px;height:92px}.tile .pet{fill:url(#ceibo)}.tile .dot{fill:#d4121a;stroke:#fff;stroke-width:2.2}
+.tile svg{width:92px;height:92px}.tile .pet{fill:url(#ceibo)}.tile .pet2{fill:url(#ceibo2)}.tile .dot{fill:#d4121a;stroke:#fff;stroke-width:2.2}
 .small{display:flex;gap:14px;align-items:flex-end}.small svg{display:block}
 .banner{border-radius:18px;overflow:hidden;background:linear-gradient(120deg,#14161d,#2a1514 70%,#3a1b12);color:#fff;display:flex;align-items:center;gap:32px;padding:34px 44px;min-height:200px;position:relative}
-.banner svg.mk{width:150px;height:150px;flex:none}.banner .pet{fill:url(#ceibo)}.banner .dot{fill:#d4121a;stroke:#fff;stroke-width:2.2}
+.banner svg.mk{width:150px;height:150px;flex:none}.banner .pet{fill:url(#ceibo)}.banner .pet2{fill:url(#ceibo2)}.banner .dot{fill:#d4121a;stroke:#fff;stroke-width:2.2}
 .banner h3{margin:0;font:800 76px/1 ui-rounded,"SF Pro Rounded","Nunito","Segoe UI",system-ui,sans-serif;letter-spacing:-.02em}
 .banner p{margin:10px 0 0;font-size:22px;color:#e9d6cf}
 .banner .tags{margin-top:16px;display:flex;gap:10px;flex-wrap:wrap}.banner .tags span{border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:3px 12px;font-size:13px;color:#f4e3dc}
-.banner .ghost{position:absolute;right:-30px;bottom:-40px;width:260px;opacity:.12}.banner .ghost .pet{fill:#fff}.banner .ghost .dot{display:none}
+.banner .ghost{position:absolute;right:-30px;bottom:-40px;width:260px;opacity:.12}.banner .ghost .pet,.banner .ghost .pet2{fill:#fff}.banner .ghost .dot{display:none}
 .pal{display:flex;gap:10px;margin-top:6px}.sw{width:54px}.sw i{display:block;height:36px;border-radius:8px;border:1px solid var(--line)}.sw span{font-size:11px;color:var(--muted)}
 @media (max-width:640px){.banner{flex-direction:column;align-items:flex-start;padding:24px}.banner h3{font-size:52px}}
 """
@@ -66,6 +83,7 @@ figure{margin:0;text-align:center}figcaption{margin-top:6px;font-size:12px;color
 PAGE = r"""<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ceibo — logo: @@TITLE@@</title>
 <style>@@CSS@@</style></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<linearGradient id="ceibo2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb04a"/><stop offset=".6" stop-color="#ff6a2c"/><stop offset="1" stop-color="#e8351e"/></linearGradient>
 <linearGradient id="ceibo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7a3a"/><stop offset=".55" stop-color="#ec3a22"/><stop offset="1" stop-color="#b8161c"/></linearGradient></defs></svg>
 <h1>Ceibo · @@TITLE@@</h1>
 <p class="lead">@@CONCEPT@@ <b>Barra:</b> gris cuando no graba; a color con el punto rojo cuando graba.</p>
