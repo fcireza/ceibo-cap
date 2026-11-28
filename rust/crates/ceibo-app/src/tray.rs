@@ -8,7 +8,6 @@ use crate::{icon, recorder, settings_window, AppState};
 use ceibo_core::paths::recordings_dir;
 use ceibo_core::record::Target;
 use ceibo_core::settings::Settings;
-use tauri::image::Image;
 use tauri::menu::{
     CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu,
 };
@@ -66,8 +65,11 @@ fn idle_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     build_menu(app, &idle_entries(&settings, &state.lister.list()))
 }
 
-fn set_menu(app: &AppHandle, menu: Menu<Wry>, tip: &str) {
+fn set_menu(app: &AppHandle, menu: Menu<Wry>, tip: &str, recording: bool) {
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        if let Some(image) = icon::tray_image(recording) {
+            let _ = tray.set_icon(Some(image));
+        }
         if let Err(e) = tray.set_menu(Some(menu)) {
             eprintln!("ceibo: no se pudo cambiar el menú: {e}");
         }
@@ -81,7 +83,7 @@ pub fn refresh_idle_menu(app: &AppHandle) {
         return;
     }
     match idle_menu(app) {
-        Ok(m) => set_menu(app, m, &tooltip(None)),
+        Ok(m) => set_menu(app, m, &tooltip(None), false),
         Err(e) => eprintln!("ceibo: no se pudo construir el menú: {e}"),
     }
 }
@@ -96,7 +98,7 @@ pub fn show_recording(app: &AppHandle, secs: u64) {
             if let Ok(mut slot) = app.state::<AppState>().recording_menu.lock() {
                 *slot = Some(m.clone());
             }
-            set_menu(app, m, &tooltip(Some(secs)));
+            set_menu(app, m, &tooltip(Some(secs)), true);
         }
         Err(e) => eprintln!("ceibo: no se pudo construir el menú: {e}"),
     }
@@ -166,12 +168,14 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
 
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let menu = idle_menu(app)?;
-    let image = Image::new_owned(icon::dot_rgba(icon::SIZE), icon::SIZE, icon::SIZE);
     // Windows entrega clics al ícono: el izquierdo graba y el menú va con el derecho.
     // En Linux el sistema no los entrega: el clic abre el menú y su primer ítem graba.
     let left_click_opens_menu = !cfg!(any(windows, target_os = "macos"));
-    TrayIconBuilder::with_id(TRAY_ID)
-        .icon(image)
+    let mut builder = TrayIconBuilder::with_id(TRAY_ID);
+    if let Some(image) = icon::tray_image(false) {
+        builder = builder.icon(image);
+    }
+    builder
         .tooltip(tooltip(None))
         .menu(&menu)
         .show_menu_on_left_click(left_click_opens_menu)
