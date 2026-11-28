@@ -102,7 +102,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Tools
-        run: sudo apt-get install -y --no-install-recommends libglib2.0-dev-bin zip
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libglib2.0-dev-bin zip
       - name: Validate (syntax, schema, scripts)
         run: |
           cp gnome-extension/extension.js "$RUNNER_TEMP/extension.mjs"

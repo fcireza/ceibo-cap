@@ -97,6 +97,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Linux system libraries (Tauri) and zip
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf libglib2.0-dev-bin zip
+      - name: Toolchain
+        run: rustup toolchain install stable --profile minimal
       - name: Build (expects ./linux/build.sh to write the packages into ./dist)
         env:
           CEIBO_VERSION: ${{ needs.prepare.outputs.version }}
@@ -118,6 +124,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Toolchain
+        run: rustup toolchain install stable --profile minimal
       - name: Build (expects ./windows/build.ps1 to write the installer into ./dist)
         shell: pwsh
         env:

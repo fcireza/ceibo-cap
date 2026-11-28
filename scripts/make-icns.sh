@@ -3,7 +3,8 @@
 # Regenerate the assets first with: python3 brand/gen_assets.py (needs Google Chrome).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-P=brand/png; I=$(mktemp -d)/AppIcon.iconset; mkdir -p "$I"
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+P=brand/png; I="$T/AppIcon.iconset"; mkdir -p "$I"
 cp $P/app-icon-16.png "$I/icon_16x16.png";   cp $P/app-icon-32.png "$I/icon_16x16@2x.png"
 cp $P/app-icon-32.png "$I/icon_32x32.png";   cp $P/app-icon-64.png "$I/icon_32x32@2x.png"
 cp $P/app-icon-128.png "$I/icon_128x128.png"; cp $P/app-icon-256.png "$I/icon_128x128@2x.png"

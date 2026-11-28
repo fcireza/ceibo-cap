@@ -19,7 +19,9 @@ fi
 # Stable identity keeps macOS permissions across rebuilds (see scripts/setup-signing.sh).
 # Without CEIBO_SIGN_IDENTITY it falls back to ad-hoc, which re-asks for permission every build.
 if [ -n "${CEIBO_SIGN_IDENTITY:-}" ]; then
-  codesign --force --sign "$CEIBO_SIGN_IDENTITY" ${CEIBO_KEYCHAIN:+--keychain "$CEIBO_KEYCHAIN"} "$APP"
+  keychain_args=()
+  [ -n "${CEIBO_KEYCHAIN:-}" ] && keychain_args=(--keychain "$CEIBO_KEYCHAIN")
+  codesign --force --sign "$CEIBO_SIGN_IDENTITY" "${keychain_args[@]}" "$APP"
 else
   echo "warning: ad-hoc signing; macOS will ask for permissions again after this build" >&2
   codesign --force --sign - "$APP"

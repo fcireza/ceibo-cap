@@ -3,6 +3,7 @@
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
 $version = if ($env:CEIBO_VERSION) { $env:CEIBO_VERSION } else { '0.0.0-dev' }
+if ($version -notmatch '^[0-9A-Za-z._-]+$') { throw "Invalid CEIBO_VERSION: $version" }
 $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x86_64' }
 $name = "ceibo-$version-windows-$arch"
 
@@ -29,6 +30,10 @@ name (--mic-device, or CEIBO_MIC_DEVICE for the tray app).
 $zip = Join-Path 'dist' "$name.zip"
 if (Test-Path $zip) { Remove-Item $zip }
 Compress-Archive -Path $pkg -DestinationPath $zip
-& (Join-Path $pkg 'ceibo.exe') version
-Remove-Item -Recurse -Force $stage
+try {
+  & (Join-Path $pkg 'ceibo.exe') version
+  if ($LASTEXITCODE -ne 0) { throw 'ceibo.exe version failed' }
+} finally {
+  Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
+}
 Write-Host "Built $zip"

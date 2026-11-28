@@ -4,6 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION="${CEIBO_VERSION:-0.0.0-dev}"
+[[ "$VERSION" =~ ^[0-9A-Za-z._-]+$ ]] || { echo "Invalid CEIBO_VERSION: $VERSION" >&2; exit 1; }
 ARCH="$(uname -m)"
 NAME="ceibo-${VERSION}-linux-${ARCH}"
 
