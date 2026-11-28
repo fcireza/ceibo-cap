@@ -50,7 +50,7 @@ MARKS = {
 <path class="pet" transform="rotate(0) scale(1)" d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z"/>
 <path class="pet2" transform="rotate(31) scale(0.92)" d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z"/>
 <path class="pet" transform="rotate(62) scale(0.82)" d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z"/>
-<circle class="dot" r="8" cy="-2"/></g>'''),
+<circle class="dot" r="5" cy="-1"/></g>'''),
  "c-ramo-b": dict(file="15-logo-c-ramo-b.html", title="Ramo de C simétrico", concept="Las C se abren a ambos lados desde el punto inferior, espejadas, como un ramo o una flor abierta; el punto de grabar queda en la base.",
    tradeoff="Más equilibrada y estable (parece flor/tulipán); pierde el movimiento de la versión en abanico",
    svg='''<g transform="translate(50 90)">
