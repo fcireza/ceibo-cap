@@ -1,0 +1,188 @@
+//! Capa de comandos de Ajustes: funciones puras sobre un archivo (probadas) y
+//! los comandos de Tauri que las envuelven.
+
+use crate::AppState;
+use ceibo_core::paths::recordings_dir;
+use ceibo_core::quality::QualityPreset;
+use ceibo_core::settings::Settings;
+use serde::Serialize;
+use std::io;
+use std::path::Path;
+use tauri::{AppHandle, State};
+use tauri_plugin_autostart::ManagerExt;
+
+/// Guarda los valores editados en Ajustes. `last_target` lo maneja el menú,
+/// así que se conserva el del disco (la ventana puede llevar uno viejo).
+pub fn store_settings(path: &Path, mut incoming: Settings) -> io::Result<Settings> {
+    incoming.last_target = Settings::load(path).last_target;
+    incoming.save(path)?;
+    Ok(incoming)
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PresetInfo {
+    pub id: &'static str,
+    pub resolution: ceibo_core::quality::VideoResolution,
+    pub fps: u32,
+    pub codec: ceibo_core::quality::VideoCodec,
+    pub audio: ceibo_core::quality::AudioQuality,
+}
+
+/// Los presets salen del núcleo para que la ventana no duplique los valores.
+pub fn preset_infos() -> Vec<PresetInfo> {
+    QualityPreset::ALL
+        .into_iter()
+        .map(|p| PresetInfo {
+            id: match p {
+                QualityPreset::Small => "small",
+                QualityPreset::Normal => "normal",
+                QualityPreset::High => "high",
+            },
+            resolution: p.resolution(),
+            fps: p.fps(),
+            codec: p.codec(),
+            audio: p.audio(),
+        })
+        .collect()
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveResult {
+    pub settings: Settings,
+    /// Mensaje si no se pudo cambiar «abrir al iniciar sesión».
+    pub warning: Option<String>,
+}
+
+#[tauri::command]
+pub fn get_settings(state: State<'_, AppState>) -> Settings {
+    Settings::load(&state.settings_path)
+}
+
+#[tauri::command]
+pub fn get_launch_at_login(app: AppHandle) -> bool {
+    app.autolaunch().is_enabled().unwrap_or(false)
+}
+
+#[tauri::command]
+pub fn get_platform() -> &'static str {
+    std::env::consts::OS
+}
+
+#[tauri::command]
+pub fn get_presets() -> Vec<PresetInfo> {
+    preset_infos()
+}
+
+#[tauri::command]
+pub fn get_recordings_dir() -> String {
+    recordings_dir().display().to_string()
+}
+
+#[tauri::command]
+pub fn save_settings(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    mut settings: Settings,
+) -> Result<SaveResult, String> {
+    let wanted = settings.launch_at_login;
+    let manager = app.autolaunch();
+    let current = manager.is_enabled().unwrap_or(false);
+    let mut warning = None;
+    if wanted != current {
+        let r = if wanted {
+            manager.enable()
+        } else {
+            manager.disable()
+        };
+        if let Err(e) = r {
+            warning = Some(format!(
+                "No se pudo cambiar «Abrir Ceibo al iniciar sesión»: {e}"
+            ));
+            settings.launch_at_login = current;
+        }
+    }
+    let stored = store_settings(&state.settings_path, settings)
+        .map_err(|e| format!("No se pudieron guardar los ajustes: {e}"))?;
+    crate::tray::refresh_idle_menu(&app);
+    Ok(SaveResult {
+        settings: stored,
+        warning,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ceibo_core::quality::{AudioQuality, VideoCodec, VideoResolution};
+
+    #[test]
+    fn get_save_round_trip_on_a_temp_path() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let path = dir.path().join("x").join("settings.json");
+        assert_eq!(Settings::load(&path), Settings::default());
+        let s = Settings {
+            resolution: VideoResolution::P720,
+            fps: 15,
+            codec: VideoCodec::Hevc,
+            audio: AudioQuality::Medium,
+            mic: true,
+            notify_start: true,
+            notify_big_gb: 10,
+            ..Settings::default()
+        };
+        let stored = store_settings(&path, s.clone()).expect("store");
+        assert_eq!(stored, s);
+        assert_eq!(Settings::load(&path), s);
+        assert_eq!(s.preset(), Some(QualityPreset::Small));
+    }
+
+    #[test]
+    fn saving_keeps_the_last_target_chosen_from_the_menu() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let path = dir.path().join("settings.json");
+        let on_disk = Settings {
+            last_target: "0xabc".into(),
+            ..Settings::default()
+        };
+        on_disk.save(&path).expect("save");
+        let edited = Settings {
+            last_target: "screen".into(),
+            mic: true,
+            ..Settings::default()
+        };
+        let stored = store_settings(&path, edited).expect("store");
+        assert_eq!(stored.last_target, "0xabc");
+        assert!(Settings::load(&path).mic);
+    }
+
+    #[test]
+    fn window_json_shape_matches_the_cli_file() {
+        let json = serde_json::json!({
+            "resolution": "p1080", "fps": 60, "codec": "hevc", "audio": "low",
+            "systemAudio": false, "mic": true, "lastTarget": "screen",
+            "notifySaved": false, "notifyStart": true, "notifyDisk": false,
+            "notifyBig": false, "notifyBigGb": 2, "launchAtLogin": true
+        });
+        let s: Settings = serde_json::from_value(json).expect("parse");
+        assert_eq!(s.resolution, VideoResolution::P1080);
+        assert_eq!((s.fps, s.notify_big_gb), (60, 2));
+        assert!(!s.system_audio && s.mic && s.launch_at_login);
+    }
+
+    #[test]
+    fn presets_come_from_the_core() {
+        let p = preset_infos();
+        let ids: Vec<_> = p.iter().map(|x| x.id).collect();
+        assert_eq!(ids, ["small", "normal", "high"]);
+        assert_eq!(p[0].resolution, VideoResolution::P720);
+        assert_eq!(p[0].fps, 15);
+        assert_eq!(p[0].codec, VideoCodec::Hevc);
+        assert_eq!(p[2].resolution, VideoResolution::Original);
+        let v = serde_json::to_value(&p[0]).expect("json");
+        assert_eq!(v["resolution"], "p720");
+        assert_eq!(v["codec"], "hevc");
+        assert_eq!(v["audio"], "medium");
+    }
+}

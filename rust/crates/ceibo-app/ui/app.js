@@ -1,0 +1,91 @@
+// Ventana de Ajustes: une los controles con los comandos de Tauri. La lógica está en logic.js.
+(function () {
+  'use strict';
+  const L = window.CeiboLogic;
+  const invoke = window.__TAURI__.core.invoke;
+  const f = document.getElementById('f');
+  const status = document.getElementById('status');
+  const msg = document.getElementById('msg');
+  const save = document.getElementById('save');
+  const cancel = document.getElementById('cancel');
+  const hint = document.getElementById('hint');
+  const controls = Array.from(f.querySelectorAll('[data-key]'));
+  const radios = Array.from(f.elements.q);
+
+  let presets = [];
+  let saved = null; // lo guardado en disco
+  let draft = null; // lo que muestran los controles
+  let justSaved = false;
+
+  function keyOf(c) { return c.getAttribute('data-key'); }
+
+  function render() {
+    controls.forEach((c) => {
+      const v = draft[keyOf(c)];
+      if (c.type === 'checkbox') c.checked = !!v; else c.value = String(v);
+    });
+    const preset = L.matchPreset(draft, presets);
+    radios.forEach((r) => { r.checked = r.value === preset; });
+    hint.textContent = L.hintFor(preset);
+    const dirty = L.isDirty(draft, saved);
+    const s = L.statusFor(dirty, justSaved);
+    status.className = 'status ' + s.cls;
+    msg.textContent = s.text;
+    save.disabled = cancel.disabled = !dirty;
+  }
+
+  async function load() {
+    const [settings, login] = await Promise.all([invoke('get_settings'), invoke('get_launch_at_login')]);
+    saved = Object.assign({}, settings, { launchAtLogin: login });
+    draft = Object.assign({}, saved);
+    justSaved = false;
+    render();
+  }
+
+  f.addEventListener('change', (e) => {
+    const t = e.target;
+    justSaved = false;
+    if (t.name === 'q') {
+      draft = L.applyPreset(draft, presets.find((p) => p.id === t.value));
+    } else if (t.hasAttribute('data-key')) {
+      draft[keyOf(t)] = t.type === 'checkbox' ? t.checked
+        : t.getAttribute('data-type') === 'number' ? Number(t.value) : t.value;
+    }
+    render();
+  });
+
+  save.addEventListener('click', async () => {
+    try {
+      const r = await invoke('save_settings', { settings: draft });
+      saved = Object.assign({}, r.settings);
+      draft = Object.assign({}, saved);
+      justSaved = true;
+      render();
+      if (r.warning) msg.textContent = r.warning;
+    } catch (err) {
+      msg.textContent = String(err);
+    }
+  });
+
+  cancel.addEventListener('click', () => {
+    draft = Object.assign({}, saved);
+    justSaved = false;
+    render();
+  });
+
+  // Si el menú cambió Audio del sistema o Micrófono con la ventana abierta y no hay
+  // cambios pendientes, vuelve a leer al recuperar el foco.
+  window.addEventListener('focus', () => {
+    if (saved && !L.isDirty(draft, saved)) load().catch(() => {});
+  });
+
+  (async function init() {
+    const [p, platform, dir] = await Promise.all([
+      invoke('get_presets'), invoke('get_platform'), invoke('get_recordings_dir'),
+    ]);
+    presets = p;
+    document.getElementById('dir').textContent = dir;
+    document.getElementById('sys-note').hidden = platform !== 'windows';
+    await load();
+  })().catch((err) => { msg.textContent = String(err); });
+})();

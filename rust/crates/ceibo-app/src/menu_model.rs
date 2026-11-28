@@ -1,0 +1,255 @@
+//! Modelo puro del menú de la bandeja (el orden y los textos se prueban aquí;
+//! `tray.rs` lo convierte en un menú real de Tauri).
+
+use crate::format::format_elapsed;
+use crate::window_list::WindowEntry;
+use ceibo_core::settings::Settings;
+
+pub const ID_RECORD_SCREEN: &str = "record_screen";
+pub const ID_WINDOWS: &str = "windows";
+pub const ID_WINDOW_PREFIX: &str = "window:";
+pub const ID_NO_WINDOWS: &str = "no_windows";
+pub const ID_SYSTEM_AUDIO: &str = "system_audio";
+pub const ID_MIC: &str = "mic";
+pub const ID_SETTINGS: &str = "settings";
+pub const ID_OPEN_FOLDER: &str = "open_folder";
+pub const ID_QUIT: &str = "quit";
+pub const ID_STOP: &str = "stop";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Entry {
+    Item {
+        id: String,
+        text: String,
+        checked: Option<bool>,
+        enabled: bool,
+    },
+    Submenu {
+        id: String,
+        text: String,
+        items: Vec<Entry>,
+    },
+    Separator,
+}
+
+fn item(id: &str, text: &str) -> Entry {
+    Entry::Item {
+        id: id.into(),
+        text: text.into(),
+        checked: None,
+        enabled: true,
+    }
+}
+
+fn check(id: &str, text: &str, checked: bool) -> Entry {
+    Entry::Item {
+        id: id.into(),
+        text: text.into(),
+        checked: Some(checked),
+        enabled: true,
+    }
+}
+
+pub fn stop_label(elapsed_secs: u64) -> String {
+    format!("Detener grabación  {}", format_elapsed(elapsed_secs))
+}
+
+pub fn tooltip(recording: Option<u64>) -> String {
+    match recording {
+        Some(secs) => format!("Ceibo — Grabando {}", format_elapsed(secs)),
+        None => "Ceibo".into(),
+    }
+}
+
+/// Menú en reposo, en el orden exacto del diseño.
+pub fn idle_entries(settings: &Settings, windows: &[WindowEntry]) -> Vec<Entry> {
+    let window_items = if windows.is_empty() {
+        vec![Entry::Item {
+            id: ID_NO_WINDOWS.into(),
+            text: "No hay ventanas disponibles".into(),
+            checked: None,
+            enabled: false,
+        }]
+    } else {
+        windows
+            .iter()
+            .map(|w| {
+                check(
+                    &format!("{ID_WINDOW_PREFIX}{}", w.id),
+                    &w.title,
+                    settings.last_target == w.id,
+                )
+            })
+            .collect()
+    };
+    vec![
+        check(
+            ID_RECORD_SCREEN,
+            "Grabar pantalla completa",
+            settings.last_target == "screen",
+        ),
+        Entry::Submenu {
+            id: ID_WINDOWS.into(),
+            text: "Grabar una ventana".into(),
+            items: window_items,
+        },
+        Entry::Separator,
+        check(ID_SYSTEM_AUDIO, "Audio del sistema", settings.system_audio),
+        check(ID_MIC, "Micrófono", settings.mic),
+        Entry::Separator,
+        item(ID_SETTINGS, "Ajustes…"),
+        Entry::Separator,
+        item(ID_OPEN_FOLDER, "Abrir carpeta de grabaciones"),
+        Entry::Separator,
+        item(ID_QUIT, "Salir"),
+    ]
+}
+
+/// Menú mientras se graba: «Detener grabación» reemplaza los ítems de grabar.
+pub fn recording_entries(elapsed_secs: u64) -> Vec<Entry> {
+    vec![
+        item(ID_STOP, &stop_label(elapsed_secs)),
+        Entry::Separator,
+        item(ID_SETTINGS, "Ajustes…"),
+        Entry::Separator,
+        item(ID_OPEN_FOLDER, "Abrir carpeta de grabaciones"),
+        Entry::Separator,
+        item(ID_QUIT, "Salir"),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn texts(entries: &[Entry]) -> Vec<String> {
+        entries
+            .iter()
+            .map(|e| match e {
+                Entry::Item { text, .. } | Entry::Submenu { text, .. } => text.clone(),
+                Entry::Separator => "---".into(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn idle_menu_has_exact_order_and_texts() {
+        let e = idle_entries(&Settings::default(), &[]);
+        assert_eq!(
+            texts(&e),
+            [
+                "Grabar pantalla completa",
+                "Grabar una ventana",
+                "---",
+                "Audio del sistema",
+                "Micrófono",
+                "---",
+                "Ajustes…",
+                "---",
+                "Abrir carpeta de grabaciones",
+                "---",
+                "Salir"
+            ]
+        );
+    }
+
+    #[test]
+    fn recording_menu_replaces_record_items_and_keeps_the_rest() {
+        let e = recording_entries(42);
+        assert_eq!(
+            texts(&e),
+            [
+                "Detener grabación  00:42",
+                "---",
+                "Ajustes…",
+                "---",
+                "Abrir carpeta de grabaciones",
+                "---",
+                "Salir"
+            ]
+        );
+    }
+
+    #[test]
+    fn check_items_follow_settings() {
+        let s = Settings {
+            system_audio: false,
+            mic: true,
+            last_target: "0x1".into(),
+            ..Settings::default()
+        };
+        let e = idle_entries(&s, &[]);
+        let checked = |i: usize| match &e[i] {
+            Entry::Item { checked, .. } => *checked,
+            _ => None,
+        };
+        assert_eq!(checked(0), Some(false));
+        assert_eq!(checked(3), Some(false));
+        assert_eq!(checked(4), Some(true));
+        let e = idle_entries(&Settings::default(), &[]);
+        assert!(matches!(
+            &e[0],
+            Entry::Item {
+                checked: Some(true),
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn empty_window_list_shows_one_disabled_item() {
+        let e = idle_entries(&Settings::default(), &[]);
+        match &e[1] {
+            Entry::Submenu { items, .. } => {
+                assert_eq!(items.len(), 1);
+                assert!(matches!(&items[0], Entry::Item { enabled: false, .. }));
+            }
+            other => panic!("inesperado: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn windows_become_items_with_prefixed_ids_and_mark_last_target() {
+        let s = Settings {
+            last_target: "0x2".into(),
+            ..Settings::default()
+        };
+        let w = [
+            WindowEntry {
+                id: "0x1".into(),
+                title: "Uno".into(),
+            },
+            WindowEntry {
+                id: "0x2".into(),
+                title: "Dos".into(),
+            },
+        ];
+        match &idle_entries(&s, &w)[1] {
+            Entry::Submenu { items, .. } => {
+                assert_eq!(
+                    items[1],
+                    Entry::Item {
+                        id: "window:0x2".into(),
+                        text: "Dos".into(),
+                        checked: Some(true),
+                        enabled: true
+                    }
+                );
+                assert!(matches!(
+                    &items[0],
+                    Entry::Item {
+                        checked: Some(false),
+                        ..
+                    }
+                ));
+            }
+            other => panic!("inesperado: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn tooltip_shows_timer_only_while_recording() {
+        assert_eq!(tooltip(None), "Ceibo");
+        assert_eq!(tooltip(Some(75)), "Ceibo — Grabando 01:15");
+    }
+}

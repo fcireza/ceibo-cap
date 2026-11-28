@@ -54,8 +54,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Linux system libraries (Tauri)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
       - name: Toolchain
         run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+      - name: UI logic check
+        run: node rust/crates/ceibo-app/ui/logic.test.js
       - name: Format
         working-directory: rust
         run: cargo fmt --all --check

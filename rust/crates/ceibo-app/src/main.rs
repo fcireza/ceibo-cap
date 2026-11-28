@@ -1,0 +1,94 @@
+//! Ceibo para Linux y Windows: ícono de bandeja y ventana de Ajustes (Tauri 2).
+
+mod commands;
+mod format;
+mod icon;
+mod menu_model;
+mod monitor;
+mod notify;
+mod recorder;
+mod settings_window;
+mod tray;
+mod window_list;
+
+use ceibo_core::settings::resolve_settings_path;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::time::Duration;
+use tauri::menu::Menu;
+use tauri::{RunEvent, Wry};
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+
+pub struct AppState {
+    pub settings_path: PathBuf,
+    pub recorder: Mutex<Option<recorder::Active>>,
+    pub recording_menu: Mutex<Option<Menu<Wry>>>,
+    pub lister: Box<dyn window_list::WindowLister>,
+}
+
+fn main() {
+    let Some(settings_path) = resolve_settings_path() else {
+        eprintln!("ceibo: no se encontró la carpeta de configuración.");
+        std::process::exit(1);
+    };
+    let shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyR);
+
+    let built = tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(move |app, pressed, event| {
+                    if *pressed == shortcut && event.state() == ShortcutState::Pressed {
+                        recorder::toggle(app);
+                    }
+                })
+                .build(),
+        )
+        .manage(AppState {
+            settings_path,
+            recorder: Mutex::new(None),
+            recording_menu: Mutex::new(None),
+            lister: window_list::default_lister(),
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::get_settings,
+            commands::save_settings,
+            commands::get_launch_at_login,
+            commands::get_platform,
+            commands::get_presets,
+            commands::get_recordings_dir,
+        ])
+        .setup(move |app| {
+            let handle = app.handle().clone();
+            tray::create(&handle)?;
+            // Si falla (por ejemplo en Wayland) se registra y se sigue sin atajo.
+            if let Err(e) = app.global_shortcut().register(shortcut) {
+                eprintln!("ceibo: no se pudo registrar Ctrl+Alt+R: {e}");
+            }
+            std::thread::spawn(move || loop {
+                std::thread::sleep(Duration::from_secs(1));
+                recorder::tick(&handle);
+            });
+            Ok(())
+        })
+        .build(tauri::generate_context!());
+
+    match built {
+        Ok(app) => app.run(|_app, event| {
+            // La app vive en la bandeja: cerrar Ajustes no la termina.
+            if let RunEvent::ExitRequested { api, code, .. } = event {
+                if code.is_none() {
+                    api.prevent_exit();
+                }
+            }
+        }),
+        Err(e) => {
+            eprintln!("ceibo: no se pudo iniciar la app: {e}");
+            std::process::exit(1);
+        }
+    }
+}

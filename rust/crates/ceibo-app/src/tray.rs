@@ -1,0 +1,194 @@
+//! Bandeja del sistema: construye los menús reales a partir de `menu_model`.
+
+use crate::menu_model::{
+    idle_entries, recording_entries, tooltip, Entry, ID_MIC, ID_OPEN_FOLDER, ID_QUIT,
+    ID_RECORD_SCREEN, ID_SETTINGS, ID_STOP, ID_SYSTEM_AUDIO, ID_WINDOW_PREFIX,
+};
+use crate::{icon, recorder, settings_window, AppState};
+use ceibo_core::paths::recordings_dir;
+use ceibo_core::record::Target;
+use ceibo_core::settings::Settings;
+use tauri::image::Image;
+use tauri::menu::{
+    CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu,
+};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Manager, Wry};
+
+const TRAY_ID: &str = "main";
+
+fn append_all(
+    app: &AppHandle,
+    entries: &[Entry],
+    add: &mut dyn FnMut(&dyn IsMenuItem<Wry>) -> tauri::Result<()>,
+) -> tauri::Result<()> {
+    for e in entries {
+        match e {
+            Entry::Separator => add(&PredefinedMenuItem::separator(app)?)?,
+            Entry::Item {
+                id,
+                text,
+                checked: None,
+                enabled,
+            } => add(&MenuItem::with_id(app, id, text, *enabled, None::<&str>)?)?,
+            Entry::Item {
+                id,
+                text,
+                checked: Some(c),
+                enabled,
+            } => add(&CheckMenuItem::with_id(
+                app,
+                id,
+                text,
+                *enabled,
+                *c,
+                None::<&str>,
+            )?)?,
+            Entry::Submenu { id, text, items } => {
+                let sub = Submenu::with_id(app, id, text, true)?;
+                append_all(app, items, &mut |i| sub.append(i))?;
+                add(&sub)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn build_menu(app: &AppHandle, entries: &[Entry]) -> tauri::Result<Menu<Wry>> {
+    let menu = Menu::new(app)?;
+    append_all(app, entries, &mut |i| menu.append(i))?;
+    Ok(menu)
+}
+
+fn idle_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
+    let state = app.state::<AppState>();
+    let settings = Settings::load(&state.settings_path);
+    build_menu(app, &idle_entries(&settings, &state.lister.list()))
+}
+
+fn set_menu(app: &AppHandle, menu: Menu<Wry>, tip: &str) {
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        if let Err(e) = tray.set_menu(Some(menu)) {
+            eprintln!("ceibo: no se pudo cambiar el menú: {e}");
+        }
+        let _ = tray.set_tooltip(Some(tip));
+    }
+}
+
+/// Reconstruye el menú en reposo (tras cambiar ajustes); no toca el de grabación.
+pub fn refresh_idle_menu(app: &AppHandle) {
+    if recorder::is_recording(app) {
+        return;
+    }
+    match idle_menu(app) {
+        Ok(m) => set_menu(app, m, &tooltip(None)),
+        Err(e) => eprintln!("ceibo: no se pudo construir el menú: {e}"),
+    }
+}
+
+pub fn show_idle(app: &AppHandle) {
+    refresh_idle_menu(app);
+}
+
+pub fn show_recording(app: &AppHandle, secs: u64) {
+    match build_menu(app, &recording_entries(secs)) {
+        Ok(m) => {
+            if let Ok(mut slot) = app.state::<AppState>().recording_menu.lock() {
+                *slot = Some(m.clone());
+            }
+            set_menu(app, m, &tooltip(Some(secs)));
+        }
+        Err(e) => eprintln!("ceibo: no se pudo construir el menú: {e}"),
+    }
+}
+
+/// Actualiza el texto «Detener grabación  mm:ss» y el tooltip sin rehacer el menú.
+pub fn update_timer(app: &AppHandle, secs: u64, tip: &str) {
+    if let Ok(slot) = app.state::<AppState>().recording_menu.lock() {
+        if let Some(MenuItemKind::MenuItem(i)) = slot.as_ref().and_then(|m| m.get(ID_STOP)) {
+            let _ = i.set_text(crate::menu_model::stop_label(secs));
+        }
+    }
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        let _ = tray.set_tooltip(Some(tip));
+    }
+}
+
+fn toggle_setting(app: &AppHandle, f: impl FnOnce(&mut Settings)) {
+    let path = app.state::<AppState>().settings_path.clone();
+    let mut s = Settings::load(&path);
+    f(&mut s);
+    if let Err(e) = s.save(&path) {
+        eprintln!("ceibo: no se pudieron guardar los ajustes: {e}");
+    }
+    refresh_idle_menu(app);
+}
+
+fn open_folder(app: &AppHandle) {
+    let dir = recordings_dir();
+    if let Err(e) = std::fs::create_dir_all(&dir) {
+        crate::notify::error(app, &format!("No se pudo crear la carpeta: {e}"));
+        return;
+    }
+    let opener = if cfg!(target_os = "windows") {
+        "explorer"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    if let Err(e) = std::process::Command::new(opener).arg(&dir).spawn() {
+        crate::notify::error(app, &format!("No se pudo abrir la carpeta: {e}"));
+    }
+}
+
+fn on_menu_event(app: &AppHandle, event: MenuEvent) {
+    let id = event.id().as_ref();
+    match id {
+        ID_RECORD_SCREEN => recorder::start(app, Target::Screen),
+        ID_STOP => recorder::stop_async(app),
+        ID_SYSTEM_AUDIO => toggle_setting(app, |s| s.system_audio = !s.system_audio),
+        ID_MIC => toggle_setting(app, |s| s.mic = !s.mic),
+        ID_SETTINGS => settings_window::show(app),
+        ID_OPEN_FOLDER => open_folder(app),
+        ID_QUIT => recorder::quit(app),
+        other => {
+            if let Some(window) = other.strip_prefix(ID_WINDOW_PREFIX) {
+                recorder::start(app, Target::Window(window.to_string()));
+            }
+        }
+    }
+    // Los ítems con casilla cambian solos al hacer clic: vuelve a reflejar los ajustes.
+    if !recorder::is_recording(app) {
+        refresh_idle_menu(app);
+    }
+}
+
+pub fn create(app: &AppHandle) -> tauri::Result<()> {
+    let menu = idle_menu(app)?;
+    let image = Image::new_owned(icon::dot_rgba(icon::SIZE), icon::SIZE, icon::SIZE);
+    // Windows entrega clics al ícono: el izquierdo graba y el menú va con el derecho.
+    // En Linux el sistema no los entrega: el clic abre el menú y su primer ítem graba.
+    let left_click_opens_menu = !cfg!(any(windows, target_os = "macos"));
+    TrayIconBuilder::with_id(TRAY_ID)
+        .icon(image)
+        .tooltip(tooltip(None))
+        .menu(&menu)
+        .show_menu_on_left_click(left_click_opens_menu)
+        .on_menu_event(on_menu_event)
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                if !cfg!(any(windows, target_os = "macos")) {
+                    return;
+                }
+                recorder::toggle(tray.app_handle());
+            }
+        })
+        .build(app)?;
+    Ok(())
+}

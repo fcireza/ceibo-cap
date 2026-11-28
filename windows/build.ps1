@@ -7,23 +7,24 @@ $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x86_64'
 $name = "ceibo-$version-windows-$arch"
 
 Push-Location rust
-cargo build --release --locked -p ceibo-cli
+cargo build --release --locked -p ceibo-cli -p ceibo-app
 if ($LASTEXITCODE -ne 0) { throw 'cargo build failed' }
 Pop-Location
 
 $stage = Join-Path ([System.IO.Path]::GetTempPath()) ([System.Guid]::NewGuid().ToString())
 $pkg = Join-Path $stage $name
 New-Item -ItemType Directory -Path $pkg, 'dist' -Force | Out-Null
-Copy-Item 'rust\target\release\ceibo.exe' $pkg
+Copy-Item 'rust\target\release\ceibo.exe', 'rust\target\release\ceibo-app.exe' $pkg
 @"
-Ceibo $version (Windows, command line)
+Ceibo $version (Windows)
 
-Requires ffmpeg on the PATH. System audio capture is not supported yet
-(WASAPI loopback is planned); microphone capture needs --mic-device.
+  ceibo-app.exe    tray icon + Settings window (needs the WebView2 runtime,
+                   already included in Windows 11)
+  ceibo.exe        command line: settings, record, dry-run
 
-  .\ceibo.exe settings
-  .\ceibo.exe record --seconds 10
-  .\ceibo.exe --help
+Requires ffmpeg on the PATH. System audio is not captured yet (WASAPI loopback
+is planned): recordings are made without it. Microphone capture needs a device
+name (--mic-device, or CEIBO_MIC_DEVICE for the tray app).
 "@ | Set-Content -Path (Join-Path $pkg 'README.txt') -Encoding utf8
 $zip = Join-Path 'dist' "$name.zip"
 if (Test-Path $zip) { Remove-Item $zip }

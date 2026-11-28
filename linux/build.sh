@@ -7,20 +7,21 @@ VERSION="${CEIBO_VERSION:-0.0.0-dev}"
 ARCH="$(uname -m)"
 NAME="ceibo-${VERSION}-linux-${ARCH}"
 
-( cd rust && cargo build --release --locked -p ceibo-cli )
+( cd rust && cargo build --release --locked -p ceibo-cli -p ceibo-app )
 
 STAGE="$(mktemp -d)"; trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/$NAME" dist
-cp rust/target/release/ceibo "$STAGE/$NAME/ceibo"
+cp rust/target/release/ceibo rust/target/release/ceibo-app "$STAGE/$NAME/"
 cat > "$STAGE/$NAME/README.txt" <<TXT
-Ceibo ${VERSION} (Linux, command line)
+Ceibo ${VERSION} (Linux)
+
+  ./ceibo-app               tray icon + Settings window (needs libwebkit2gtk-4.1
+                            and libayatana-appindicator; GNOME needs the
+                            "AppIndicator" shell extension to show the icon)
+  ./ceibo                   command line: settings, record, dry-run
 
 Requires ffmpeg and a PulseAudio/PipeWire-pulse session. X11 capture for now
 (Wayland capture through the desktop portal is planned).
-
-  ./ceibo settings          show the saved settings
-  ./ceibo record --seconds 10
-  ./ceibo --help
 TXT
 tar -C "$STAGE" -czf "dist/${NAME}.tar.gz" "$NAME"
 "$STAGE/$NAME/ceibo" version

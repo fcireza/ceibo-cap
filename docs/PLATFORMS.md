@@ -19,6 +19,15 @@ Layout: `linux/` and `windows/`, each with a build script that writes release fi
 - `rust/crates/ceibo-cli`: the `ceibo` command (`settings`, `record`, `dry-run`, `version`).
   `ceibo dry-run --os linux|windows` prints the exact ffmpeg command without running anything.
 - Linux backend: X11 (`x11grab`) with PulseAudio/PipeWire-pulse audio. Wayland is not supported yet.
-- Windows backend: `gdigrab`; microphone through `dshow` (`--mic-device`); system audio is not supported
-  yet, so run `ceibo settings set system-audio off` first.
-- Not done: tray UI, launch at login, notifications, and any run against a real ffmpeg (needs real machines).
+- Windows backend: `gdigrab`; microphone through `dshow` (`--mic-device`, or `CEIBO_MIC_DEVICE` in the app).
+  System audio is not available yet: ceibo records without it and warns ("El audio del sistema todavía no
+  está disponible en Windows; se graba sin él."). File names use the local time zone.
+- `rust/crates/ceibo-app` (Tauri 2, binary `ceibo-app`): tray icon with the Mac menu (record screen, window
+  submenu, system audio, microphone, Ajustes…, open folder, Salir; "Detener grabación mm:ss" while recording),
+  the Ajustes window (plain HTML in `ui/`, same sections and Guardar/Cancelar as the approved design), saved /
+  started / low-disk / big-file / missing-ffmpeg notifications, launch at login (autostart plugin) and the
+  Ctrl+Alt+R global shortcut. Settings are the same JSON file as the CLI. Linux build needs
+  libwebkit2gtk-4.1-dev, libayatana-appindicator3-dev, librsvg2-dev and patchelf.
+- Not done: the window list ("Grabar una ventana" shows no windows; X11 and Windows listers are TODO stubs),
+  Wayland capture, WASAPI system audio, and any run of the tray/window/plugins or a real ffmpeg on real
+  Linux/Windows machines (only built and unit-tested on macOS).
