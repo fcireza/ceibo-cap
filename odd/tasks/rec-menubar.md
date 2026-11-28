@@ -7,11 +7,21 @@ Simplest possible UX; saves into a subfolder of the system Videos dir.
 - S3: "la ux lo mas simple posible" (menu-bar app, one click to start/stop)
 - S4: "lo guarda en una sub carpeta en la correspondiente a Video/ segun el sistema" (macOS: ~/Movies/Grabaciones; Linux: $XDG_VIDEOS_DIR/Grabaciones)
 - S5: Decision: UX = menu-bar/tray app; platform order = Mac first, Linux after.
+- S6: "agrega una seccion de Setting para configurar calidad de Audio y Video" and "falta un save para guardar las config" (Settings window with explicit Guardar / Cancelar)
+- S7: "vamos c9n la dos, pero dividido em secciones" (design/rec-settings 02-una-pagina.html: sections Calidad, Video, Sonido, Avisos, General; at ~/design/rec-settings/02-una-pagina.html)
+- S8: "quita de la barra la seccion de Mostrar ulyima grabacion. y que los Ajustes figuren siempre, y si se levanta la Setting no queda en la grabacion" (no "Mostrar última grabación" in the menu; "Ajustes…" always present, also while recording; the Settings window must not appear in the recording)
+- S9: "Que diga Salir, solamente" (menu item text is exactly "Salir"; quitting while recording stops and saves first)
+- S10: notifications: guardada (on), iniciada (off by default), poco espacio (<10 GB free, on), archivo grande (2/5/10 GB, default 5, on), falta de permiso (always, with button to open System Settings)
+- S11: "agrega un Salir"/"listo para un install cotidiano": launch at login, global shortcut ⌥⌘R, one-click left click, right click menu (menu design: ~/design/rec-settings/04-menu-barra.html)
 
 ## Tasks
 - [x] T1 (S3,S5) SwiftPM menu-bar app skeleton + .app bundling script, builds
 - [~] T2 (code written, builds; not yet verified recording) (S1,S2,S4) ScreenCaptureKit recording: screen or app, system audio/mic toggles, saves to ~/Movies/Grabaciones
 - [ ] T3 (S1-S4) Verify on this Mac (permissions, file plays, audio tracks)
+- [ ] T5 (S6,S7,S8,S9) Settings window (SwiftUI/AppKit) with sections + Guardar/Cancelar, simplified menu (Ajustes… always, no Mostrar última, Salir), window excluded from capture, Salir stops+saves
+- [ ] T6 (S10) Notifications: iniciada/poco espacio/archivo grande/falta de permiso + toggles persisted
+- [ ] T7 (S11) Launch at login (SMAppService) and global shortcut ⌥⌘R
+- [ ] T8 (S11) Install script: copy to ~/Applications, icon
 - [ ] T4 (S4,S5) Linux backend (later, separate decision)
 
 ## Log
