@@ -259,28 +259,27 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
         return mi
     }
 
-    /// Idle: inverted badge (solid rounded block with a knocked-out dot) so it stands out
-    /// in the menu bar. Recording: red filled dot plus the running timer.
+    /// Menu-bar icon from the brand assets (Resources/MenuBar*.png, 18 pt, @2x included):
+    /// idle = gray petals, recording = full color with the red dot, plus the running timer.
+    private func menuBarImage(_ name: String) -> NSImage? {
+        guard let img = NSImage(named: name) else { return nil }
+        img.size = NSSize(width: 18, height: 18)
+        img.isTemplate = false
+        return img
+    }
+
     private func setIcon(recording: Bool) {
         let button = item.button
         if recording {
-            let img = NSImage(systemSymbolName: "record.circle.fill", accessibilityDescription: "Ceibo grabando")
-            img?.isTemplate = false
-            button?.image = img
-            button?.contentTintColor = .systemRed
+            button?.image = menuBarImage("MenuBarRecording")
+                ?? NSImage(systemSymbolName: "record.circle.fill", accessibilityDescription: "Ceibo grabando")
+            button?.image?.accessibilityDescription = "Ceibo grabando"
+            button?.contentTintColor = nil
             button?.title = " \(elapsed())"
         } else {
-            let img = NSImage(size: NSSize(width: 24, height: 16), flipped: false) { rect in
-                NSColor.black.setFill()
-                NSBezierPath(roundedRect: rect, xRadius: 5, yRadius: 5).fill()
-                let dot = NSRect(x: rect.midX - 4, y: rect.midY - 4, width: 8, height: 8)
-                NSGraphicsContext.current?.compositingOperation = .destinationOut
-                NSBezierPath(ovalIn: dot).fill()
-                return true
-            }
-            img.isTemplate = true
-            img.accessibilityDescription = "Ceibo"
-            button?.image = img
+            button?.image = menuBarImage("MenuBarIdle")
+                ?? NSImage(systemSymbolName: "record.circle", accessibilityDescription: "Ceibo")
+            button?.image?.accessibilityDescription = "Ceibo"
             button?.contentTintColor = nil
             button?.title = ""
         }
