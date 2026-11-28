@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: macos
+    runs-on: macos-15
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Script syntax
+        run: |
+          zsh -n build.sh
+          for f in scripts/*.sh; do zsh -n "$f"; done
+          plutil -lint Info.plist
+      - name: Build
+        run: swift build -c release
+      - name: Bundle and package
+        run: |
+          ./build.sh
+          ./scripts/make-dmg.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rec-macos-dmg
+          path: build/Rec.dmg
+          retention-days: 7
+          if-no-files-found: error
+
+  workflows-lint:
+    name: workflows-lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: zizmor (workflow security audit)
+        run: pipx run zizmor==1.33.1 --offline .github/workflows

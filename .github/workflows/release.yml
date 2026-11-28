@@ -1,0 +1,159 @@
+name: Release
+
+# Two ways to cut a release:
+#   1. Run this workflow manually (Actions → Release → Run workflow) with a version like 1.2.3:
+#      builds every platform and creates a DRAFT release v1.2.3 targeting the current main commit.
+#   2. Push an annotated tag v1.2.3 yourself: same pipeline, the draft attaches to that tag.
+# The release stays a draft until a human reviews and publishes it.
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version without the v (for example 1.2.3 or 1.2.3-rc.1)"
+        required: true
+        type: string
+      prerelease:
+        description: "Mark the release as a pre-release"
+        required: false
+        default: false
+        type: boolean
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - id: v
+        name: Validate and derive the version
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            [ "$REF" = "refs/heads/main" ] || { echo "Run releases from main only." >&2; exit 1; }
+            version="$INPUT_VERSION"
+          else
+            version="${REF_NAME#v}"
+          fi
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "Invalid version: $version" >&2; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+
+  build-macos:
+    needs: prepare
+    runs-on: macos-15
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build Rec.app and the dmg
+        env:
+          REC_VERSION: ${{ needs.prepare.outputs.version }}
+          REC_BUILD: ${{ github.run_number }}
+        run: |
+          ./build.sh
+          ./scripts/make-dmg.sh
+          mkdir -p dist
+          mv "build/Rec-${REC_VERSION}.dmg" dist/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-macos
+          path: dist/*
+          if-no-files-found: error
+
+  # Contract for future platforms: a job that uploads an artifact named dist-<platform>
+  # containing the files to attach to the release. The publish job picks up every dist-*.
+  # Enable one by setting the repository variable BUILD_LINUX / BUILD_WINDOWS to "true".
+  build-linux:
+    if: ${{ vars.BUILD_LINUX == 'true' }}
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build (expects ./linux/build.sh to write the packages into ./dist)
+        env:
+          REC_VERSION: ${{ needs.prepare.outputs.version }}
+        run: ./linux/build.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-linux
+          path: dist/*
+          if-no-files-found: error
+
+  build-windows:
+    if: ${{ vars.BUILD_WINDOWS == 'true' }}
+    needs: prepare
+    runs-on: windows-2025
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build (expects ./windows/build.ps1 to write the installer into ./dist)
+        shell: pwsh
+        env:
+          REC_VERSION: ${{ needs.prepare.outputs.version }}
+        run: ./windows/build.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-windows
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    needs: [prepare, build-macos, build-linux, build-windows]
+    if: ${{ !cancelled() && needs.build-macos.result == 'success' && !contains(needs.*.result, 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
+      - name: Checksums
+        working-directory: dist
+        run: shasum -a 256 -- * > SHA256SUMS && cat SHA256SUMS
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          TARGET: ${{ github.sha }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          set -euo pipefail
+          args=(--draft --generate-notes --target "$TARGET" --title "$TAG")
+          [ "$PRERELEASE" = "true" ] && args+=(--prerelease)
+          gh release create "$TAG" dist/* "${args[@]}"

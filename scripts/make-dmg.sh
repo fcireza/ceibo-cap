@@ -7,7 +7,8 @@ cd "$(dirname "$0")/.."
 STAGE=$(mktemp -d); trap 'rm -rf "$STAGE"' EXIT
 cp -R build/Rec.app "$STAGE/Rec.app"
 ln -s /Applications "$STAGE/Applications"
-rm -f build/Rec.dmg
-hdiutil create -volname "Rec" -srcfolder "$STAGE" -ov -format UDZO build/Rec.dmg >/dev/null
-hdiutil verify build/Rec.dmg >/dev/null
-echo "Built build/Rec.dmg ($(du -h build/Rec.dmg | cut -f1))"
+DMG="build/Rec${REC_VERSION:+-$REC_VERSION}.dmg"
+rm -f "$DMG"
+hdiutil create -volname "Rec" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
+hdiutil verify "$DMG" >/dev/null
+echo "Built $DMG ($(du -h "$DMG" | cut -f1))"
