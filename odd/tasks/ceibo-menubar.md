@@ -33,7 +33,7 @@ Simplest possible UX; saves into a subfolder of the system Videos dir.
 - [x] T11 (linux script exercised locally on macOS for packaging mechanics; windows script unvalidated) (S12) linux/build.sh and windows/build.ps1 producing release files in dist/
 - [x] T13 (commit daf2e62; tests, clippy, fmt green on macOS) (S16) ceibo-core fixes: local-time file names, RecordPlan with warnings (Windows degrades instead of failing)
 - [x] T14 (builds on macOS; 19 app tests + UI logic check; tray, window, plugins untested on any OS) (S14,S15,S16) ceibo-app (Tauri 2): tray with the Mac menu, Settings window from the approved design with Guardar/Cancelar, notifications, autostart, global shortcut
-- [ ] T17 (S17) gnome-extension/: GNOME Shell extension (ESM, shell 46-50) + `ceibo-app --settings` mode + pack/install scripts; needs a real GNOME session to verify
+- [~] T17 (code written, JS syntax + schema strict compile + scripts checked; untested on a real GNOME Shell) (S17) gnome-extension/: GNOME Shell extension (ESM, shell 46-50) + `ceibo-app --settings` mode + pack/install scripts; needs a real GNOME session to verify
 - [ ] T15 (S16) Windows WASAPI loopback system audio (needs a Windows machine)
 - [ ] T16 (S16) Wayland capture through xdg-desktop-portal + PipeWire (needs a Linux machine)
 - [ ] T12 (S13) Real-machine verification on Linux and Windows (needs the user's machines)
