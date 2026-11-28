@@ -1,0 +1,278 @@
+#!/usr/bin/env python3
+"""Generates the three functional demos (macOS, Windows, Linux/GNOME) from design 02.
+
+Usage: python3 docs/design/gen_demos.py <out-dir>
+Each demo is one self-contained HTML file: top bar or taskbar with the Ceibo icon,
+a working menu (right click or the caret), a recording timer, notifications and the
+Settings window (design 02) with working Guardar / Cancelar.
+"""
+import re, sys, pathlib
+
+here = pathlib.Path(__file__).resolve().parent
+src = (here / "02-una-pagina.html").read_text()
+form = re.search(r'(<form id="f".*?</form>)', src, re.S).group(1)
+base_css = re.search(r"<style>(.*?)</style>", src, re.S).group(1)
+# Keep the shared tokens and component rules of design 02, drop the page/window frame rules.
+drop = (r"^body\{", r"^\.win\{", r"^\.titlebar", r"^\.dots", r"^\.title\{", r"^form\{")
+base_css = "\n".join(l for l in base_css.splitlines() if not any(re.match(d, l) for d in drop))
+
+OS = {
+ "macos": dict(label="macOS", short="Mac", kbd="⌥⌘R", folder="~/Movies/Grabaciones", prefs="⌘,", quit="⌘Q",
+   font='-apple-system,"SF Pro Text",system-ui,sans-serif'),
+ "windows": dict(label="Windows 11", short="el equipo", kbd="Ctrl+Alt+R", folder="C:\\\\Users\\\\federico\\\\Videos\\\\Grabaciones", prefs="", quit="",
+   font='"Segoe UI Variable","Segoe UI",system-ui,sans-serif'),
+ "linux": dict(label="Linux · GNOME", short="el equipo", kbd="Ctrl+Alt+R", folder="/home/federico/Videos/Grabaciones", prefs="", quit="",
+   font='Cantarell,"Adwaita Sans",system-ui,sans-serif'),
+}
+
+CSS = r"""
+html,body{height:100%}
+[hidden]{display:none!important}
+body{margin:0;overflow:hidden;font:13px/1.45 @@FONT@@;color:var(--text);background:#2b3a55}
+.desktop{position:relative;height:100vh;min-height:640px;background:linear-gradient(150deg,#5f86c0,#26385e 70%)}
+.os-windows .desktop{background:linear-gradient(150deg,#3a78c9,#13294e 70%)}
+.os-linux .desktop{background:linear-gradient(150deg,#7a4a8e,#2a1a3f 70%)}
+.bar{position:absolute;left:0;right:0;display:flex;align-items:center;gap:12px;padding:0 10px;color:#fff;user-select:none}
+.os-macos .bar{top:0;height:28px;background:rgba(255,255,255,.28);backdrop-filter:blur(14px);color:#10131a;justify-content:flex-end}
+.os-linux .bar{top:0;height:30px;background:#0e0e10;justify-content:space-between}
+.os-windows .bar{bottom:0;height:46px;background:rgba(24,26,30,.92);justify-content:flex-end;padding:0 14px}
+.bar .grow{flex:1}
+.tray{display:flex;align-items:center;gap:2px;background:none;border:0;border-radius:6px;padding:3px 6px;cursor:pointer;color:inherit;font:inherit}
+.tray:hover{background:rgba(255,255,255,.2)}
+.tray:focus-visible{outline:2px solid #fff;outline-offset:1px}
+.badge{display:inline-block;width:22px;height:15px;border-radius:5px;background:currentColor;position:relative}
+.badge::after{content:"";position:absolute;left:7px;top:3.5px;width:8px;height:8px;border-radius:50%;background:#fff}
+.os-macos .badge::after{background:#e8e8e8}.os-macos .badge{background:#111}
+.os-windows .badge::after,.os-linux .badge::after{background:#222}
+.rec .badge{background:#d92d20}.rec .badge::after,.os-windows.rec .badge::after,.os-linux.rec .badge::after{background:#fff}
+.timer{font-variant-numeric:tabular-nums;font-weight:600;margin-left:6px}
+.caret{background:none;border:0;color:inherit;cursor:pointer;padding:3px 5px;border-radius:5px;opacity:.85}
+.caret:hover{background:rgba(255,255,255,.2)}
+.menu{position:absolute;z-index:30;min-width:268px;background:var(--win);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:5px;box-shadow:0 14px 40px rgba(0,0,0,.45);list-style:none;margin:0}
+.os-macos .menu{top:30px;right:60px;background:var(--menu,var(--win))}
+.os-linux .menu{top:34px;right:8px;border-radius:14px}
+.os-windows .menu{bottom:52px;right:10px;border-radius:8px}
+.menu li{display:flex;align-items:center;gap:8px;padding:6px 10px 6px 24px;border-radius:6px;cursor:default;position:relative}
+.menu li:hover,.menu li:focus-visible{background:var(--accent);color:var(--on-accent);outline:none}
+.menu li.on::before{content:"✓";position:absolute;left:8px}
+.menu li.head{font-weight:700}.menu li .k{margin-left:auto;color:var(--muted)}.menu li:hover .k{color:inherit}
+.menu li.sub::after{content:"›";margin-left:auto;font-size:16px}
+.menu hr{border:0;border-top:1px solid var(--line);margin:5px 4px}
+.menu li[aria-disabled=true]{opacity:.5}
+.submenu{position:absolute;left:-190px;top:-4px;width:180px;background:var(--win);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:5px;box-shadow:0 14px 40px rgba(0,0,0,.45);display:none;list-style:none;margin:0}
+li.sub:hover>.submenu,li.sub:focus-within>.submenu{display:block}
+.submenu li{padding-left:24px}
+.window{position:absolute;z-index:20;top:70px;left:50%;transform:translateX(-50%);width:540px;max-height:calc(100vh - 140px);display:flex;flex-direction:column;background:var(--win);color:var(--text);border:1px solid var(--line);border-radius:12px;box-shadow:0 24px 70px rgba(0,0,0,.5);overflow:hidden}
+.os-windows .window{border-radius:8px;top:40px}
+.chrome{display:flex;align-items:center;padding:10px 12px;gap:8px;border-bottom:1px solid var(--line);font-weight:600;flex:none}
+.chrome .t{flex:1;text-align:center}
+.os-macos .chrome .t{margin-right:52px}
+.lights{display:flex;gap:8px}.lights button{width:12px;height:12px;border-radius:50%;border:0;padding:0}
+.lights .c{background:#ff5f57}.lights .m{background:#febc2e}.lights .z{background:#28c840}
+.wctl{display:flex;gap:2px}.wctl button{width:40px;height:28px;background:none;border:0;border-radius:6px;cursor:pointer;color:var(--text)}
+.wctl button:hover{background:var(--line)}.wctl .x:hover{background:#c42b1c;color:#fff}
+.gx{width:24px;height:24px;border-radius:50%;border:0;background:var(--line);cursor:pointer;color:var(--text)}
+.os-windows .chrome{padding:4px 4px 4px 12px}.os-linux .chrome{justify-content:center;position:relative}.os-linux .chrome .gx{position:absolute;right:10px}
+form{overflow:auto;display:grid;gap:18px;padding:12px 22px 14px}
+section{display:grid;gap:6px}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:3px;gap:3px}
+.seg label{text-align:center;padding:8px 6px;border-radius:7px;cursor:pointer;position:relative}
+.seg input{position:absolute;opacity:0}
+.seg label:has(input:checked){background:var(--panel);box-shadow:0 1px 3px rgba(0,0,0,.25);font-weight:600}
+.seg label:has(input:focus-visible){outline:3px solid var(--accent)}
+.foot{display:flex;align-items:center;gap:10px;padding:10px 16px;border-top:1px solid var(--line);flex:none}
+.status{flex:1;display:flex;align-items:center;gap:8px;color:var(--muted)}
+.status .dot{width:8px;height:8px;border-radius:50%;border:1px solid var(--line)}
+.status.dirty .dot{background:#d98a00;border-color:#d98a00}.status.saved .dot{background:#1f8a3b;border-color:#1f8a3b}
+.btn{background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:5px 12px;cursor:pointer}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+.btn:disabled{opacity:.45;cursor:default}
+.toasts{position:absolute;z-index:40;display:grid;gap:8px;width:330px}
+.os-macos .toasts,.os-linux .toasts{top:40px;right:12px}
+.os-windows .toasts{bottom:58px;right:292px}
+.toast{background:var(--win);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:10px 12px;box-shadow:0 10px 30px rgba(0,0,0,.4);cursor:pointer}
+.toast b{display:block}.toast small{color:var(--muted)}
+.toast.warn{border-left:4px solid #d98a00}
+.panel{position:absolute;z-index:10;left:14px;bottom:14px;max-width:360px;background:rgba(0,0,0,.45);color:#fff;border-radius:12px;padding:12px 14px;backdrop-filter:blur(8px)}
+.os-windows .panel{bottom:60px}
+.panel h3{margin:0 0 6px;font-size:13px}.panel ul{margin:0 0 8px;padding-left:18px}
+.panel .ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.panel button,.panel select{background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:7px;padding:4px 10px;cursor:pointer}
+.panel select option{color:#000}
+.gone{position:absolute;inset:0;display:none;place-items:center;z-index:50;background:rgba(0,0,0,.35);color:#fff}
+.gone.on{display:grid}.gone button{margin-top:10px}
+.sr{position:absolute;left:-9999px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+"""
+
+SHELL = r"""<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ceibo — demo funcional (@@LABEL@@)</title>
+<style>@@BASE@@
+@@CSS@@</style></head><body class="os-@@OS@@">
+<div class="desktop" id="desktop">
+ @@BAR@@
+ <ul class="menu" id="menu" role="menu" hidden aria-label="Ceibo"></ul>
+ <div class="window" id="win" role="dialog" aria-label="Ceibo — Ajustes" hidden>
+  @@CHROME@@
+  @@FORM@@
+  <div class="foot"><div class="status" id="status" role="status" aria-live="polite"><span class="dot" aria-hidden="true"></span><span id="msg">Sin cambios</span></div>
+   <button type="button" class="btn" id="cancel" disabled>Cancelar</button><button type="button" class="btn primary" id="save" disabled>Guardar</button></div>
+ </div>
+ <div class="toasts" id="toasts" aria-live="polite"></div>
+ <aside class="panel"><h3>Demo funcional · @@LABEL@@</h3>
+  <ul><li>Clic en el ícono: graba o detiene</li><li>Clic derecho (o la flecha ▾): menú</li><li>Menú → Ajustes…, o <b>@@KBD@@</b></li></ul>
+  <div class="ctl"><button id="skip" type="button">⏩ +30 min</button>@@SESSION@@<button id="reset" type="button">Reiniciar demo</button></div>
+  <small id="est" style="display:block;margin-top:6px;opacity:.8">Pesos simulados (estimación de la demo, no medidos salvo «Alta» ≈10 GB/h). Disco libre simulado: 12 GB.</small></aside>
+ <div class="gone" id="gone"><div>Ceibo está cerrado<br><button class="btn" id="reopen" type="button">Abrir Ceibo</button></div></div>
+</div>
+<script>
+const OS='@@OS@@',KBD='@@KBD@@',FOLDER='@@FOLDER@@';
+const vis=e=>getComputedStyle(e).display!=='none';
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const DEF={q:'high',res:'orig',fps:'30',codec:'H.264',aq:'Alta (48 kHz)',sys:true,mic:false,n_saved:true,n_start:false,n_disk:true,n_big:true,n_big_gb:'5 GB',login:false,folder:FOLDER};
+const PRESETS={small:{res:'720',fps:'15',codec:'HEVC',aq:'Media (24 kHz)'},normal:{res:'1080',fps:'30',codec:'H.264',aq:'Alta (48 kHz)'},high:{res:'orig',fps:'30',codec:'H.264',aq:'Alta (48 kHz)'}};
+const HINTS={small:'720p · 15 fps · HEVC · audio medio. El más liviano.',normal:'1080p · 30 fps · H.264 · audio alto. Equilibrado.',high:'Resolución original · 30 fps · H.264. ≈10 GB por hora (medido en tu Mac).',custom:'Personalizada: elegiste valores de video o audio a mano.'};
+const KEY='ceibo-demo-'+OS;
+let S=Object.assign({},DEF,JSON.parse(localStorage.getItem(KEY)||'{}'));
+let target=localStorage.getItem(KEY+'-t')||'screen';
+let rec=null,quit=false,session='x11';
+const persist=()=>{localStorage.setItem(KEY,JSON.stringify(S));localStorage.setItem(KEY+'-t',target)};
+const f=$('#f'),save=$('#save'),cancel=$('#cancel'),st=$('#status'),msg=$('#msg');
+/* ---------- toasts ---------- */
+function toast(title,body,opts={}){const d=document.createElement('div');d.className='toast'+(opts.warn?' warn':'');d.innerHTML='<b></b><small></small>';d.firstChild.textContent=title;d.lastChild.textContent=body||'';
+ d.onclick=()=>{d.remove();if(opts.open)toast('Abriendo carpeta',FOLDER)};$('#toasts').appendChild(d);setTimeout(()=>d.remove(),opts.ms||6000);return d}
+/* ---------- recording ---------- */
+const fmt=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+const MBS=()=>{const r={orig:1,'1080':.5,'720':.25}[S.res]||1;return 2.8*r*(Number(S.fps)/30)*(S.codec==='HEVC'?.6:1)};
+const elapsed=()=>rec?Math.floor((Date.now()-rec.t0)/1000)+rec.skip:0;
+const sizeGB=()=>MBS()*elapsed()/1000;
+function stamp(){const d=new Date(),p=n=>String(n).padStart(2,'0');return `ceibo-${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}.mp4`}
+function startRec(){
+ if(OS==='linux'&&session==='wayland'){toast('Ceibo','La captura en Wayland todavía no está disponible; iniciá sesión con X11 o esperá la próxima versión.',{warn:1});return}
+ rec={t0:Date.now(),skip:0,file:stamp(),warnedDisk:false,warnedBig:false};document.body.classList.add('rec');
+ if(OS==='windows'&&S.sys)toast('Aviso','El audio del sistema todavía no está disponible en Windows; se graba sin él.',{warn:1});
+ if(S.n_start)toast('Grabando',target==='screen'?'Pantalla completa':'App: '+target);
+ draw()}
+function stopRec(){if(!rec)return;const gb=sizeGB(),file=rec.file;rec=null;document.body.classList.remove('rec');draw();
+ if(S.n_saved)toast('Grabación guardada',file+' · '+(gb>=1?gb.toFixed(1)+' GB':Math.max(1,Math.round(gb*1000))+' MB')+'. Clic para mostrarla.',{open:1})}
+const toggleRec=()=>rec?stopRec():startRec();
+setInterval(()=>{if(!rec)return;draw(true);
+ if(S.n_disk&&!rec.warnedDisk&&12-sizeGB()<10){rec.warnedDisk=true;toast('Poco espacio en disco','Quedan '+(12-sizeGB()).toFixed(1)+' GB libres (simulado).',{warn:1})}
+ const lim=parseInt(S.n_big_gb);if(S.n_big&&!rec.warnedBig&&sizeGB()>=lim){rec.warnedBig=true;toast('Archivo muy grande','La grabación ya pesa '+sizeGB().toFixed(1)+' GB.',{warn:1})}},1000);
+$('#skip').onclick=()=>{if(!rec){toast('Demo','Primero empezá a grabar.');return}rec.skip+=1800;draw(true)};
+/* ---------- bar ---------- */
+const tray=$('#tray'),tm=$('#timer');
+function draw(light){tm.textContent=rec?fmt(elapsed()):'';tray.setAttribute('aria-label',rec?'Ceibo grabando '+fmt(elapsed()):'Ceibo');if(!light&&!$('#menu').hidden)buildMenu()}
+tray.addEventListener('click',e=>{closeMenu();toggleRec()});
+tray.addEventListener('contextmenu',e=>{e.preventDefault();openMenu()});
+$('#caret').addEventListener('click',e=>{e.stopPropagation();$('#menu').hidden?openMenu():closeMenu()});
+/* ---------- menu ---------- */
+const menu=$('#menu');
+function item(label,o={}){const li=document.createElement('li');li.setAttribute('role',o.role||'menuitem');li.tabIndex=0;li.textContent=label;if(o.on)li.classList.add('on');if(o.head)li.classList.add('head');if(o.k){const k=document.createElement('span');k.className='k';k.textContent=o.k;li.appendChild(k)}
+ if(o.fn){li.onclick=()=>{closeMenu();o.fn()};li.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();li.click()}}}return li}
+const hr=()=>document.createElement('hr');
+function buildMenu(){menu.innerHTML='';
+ if(rec){menu.append(item('Detener grabación  '+fmt(elapsed()),{head:1,fn:stopRec}))}
+ else{menu.append(item('Grabar pantalla completa',{head:1,on:target==='screen',fn:()=>{target='screen';persist();startRec()}}));
+  const sub=item('Grabar '+(OS==='macos'?'una app':'una ventana'),{});sub.classList.add('sub');const ul=document.createElement('ul');ul.className='submenu';
+  ['Google Chrome','Zoom','Terminal'].forEach(a=>ul.append(item(a,{on:target===a,fn:()=>{target=a;persist();startRec()}})));sub.append(ul);menu.append(sub);
+  menu.append(hr(),item('Audio del sistema',{on:S.sys,fn:()=>{S.sys=!S.sys;persist();syncForm();toast('Audio del sistema',S.sys?'Activado':'Desactivado')}}),item('Micrófono',{on:S.mic,fn:()=>{S.mic=!S.mic;persist();syncForm();toast('Micrófono',S.mic?'Activado':'Desactivado')}}))}
+ menu.append(hr(),item('Ajustes…',{k:'@@PREFS@@',fn:openWin}),hr(),item('Abrir carpeta de grabaciones',{fn:()=>toast('Abriendo carpeta',S.folder)}),hr(),item('Salir',{k:'@@QUIT@@',fn:()=>{if(rec)stopRec();quit=true;$('#gone').classList.add('on');$('#desktop').classList.add('quit')}}))}
+function openMenu(){buildMenu();menu.hidden=false;menu.querySelector('li').focus()}
+function closeMenu(){menu.hidden=true}
+document.addEventListener('mousedown',e=>{if(!menu.hidden&&!menu.contains(e.target)&&!e.target.closest('.tray,.caret'))closeMenu()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu();
+ if(e.code==='KeyR'&&e.ctrlKey===(OS!=='macos')&&e.altKey&&e.metaKey===(OS==='macos')&&!quit){e.preventDefault();toggleRec()}
+ if(OS==='macos'&&e.metaKey&&e.key===','){e.preventDefault();openWin()}});
+$('#reopen').onclick=()=>{quit=false;$('#gone').classList.remove('on')};
+/* ---------- settings window ---------- */
+const win=$('#win');let draft=null;
+const KEYS=['sys','mic','login','n_saved','n_start','n_disk','n_big'];
+function matchPreset(d){return Object.keys(PRESETS).find(k=>Object.entries(PRESETS[k]).every(([n,x])=>d[n]===x))}
+function readForm(){const d=Object.assign({},S);for(const c of f.querySelectorAll('[name]')){if(c.name==='q')continue;if(c.type==='checkbox')d[c.name]=c.checked;else d[c.name]=c.value}return d}
+function writeForm(d){for(const c of f.querySelectorAll('[name]')){if(c.name==='q')continue;if(c.type==='checkbox')c.checked=!!d[c.name];else if(d[c.name]!==undefined)c.value=d[c.name]}
+ const m=matchPreset(d);[...f.elements.q].forEach(r=>r.checked=r.value===m);$('#hint').textContent=HINTS[m||'custom'];$('#dir').textContent=d.folder}
+const dirty=()=>JSON.stringify(draft)!==JSON.stringify(S);
+function refresh(justSaved){const d=dirty();st.className='status '+(d?'dirty':justSaved?'saved':'');msg.textContent=d?'Cambios sin guardar':justSaved?'Guardado. Se aplica en la próxima grabación.':'Sin cambios';save.disabled=cancel.disabled=!d}
+function syncForm(){if(win.hidden)return;draft=Object.assign({},S);writeForm(draft);refresh()}
+function openWin(){win.hidden=false;draft=Object.assign({},S);writeForm(draft);refresh();win.querySelector('input,select,button').focus()}
+function closeWin(){win.hidden=true}
+f.addEventListener('change',e=>{if(e.target.name==='q'){Object.assign(draft,PRESETS[e.target.value])}else draft=Object.assign(draft,readForm());writeForm(draft);refresh()});
+save.onclick=()=>{S=Object.assign({},draft);persist();refresh(true)};
+cancel.onclick=()=>{draft=Object.assign({},S);writeForm(draft);refresh()};
+$('#choose').onclick=()=>{const v=prompt('Carpeta donde guardar las grabaciones',draft.folder);if(v){draft.folder=v;writeForm(draft);refresh()}};
+@@WINBTNS@@
+$('#reset').onclick=()=>{localStorage.removeItem(KEY);localStorage.removeItem(KEY+'-t');location.reload()};
+/* ---------- OS specific ---------- */
+@@SESSIONJS@@
+if(OS==='windows'){$('#sysnote').hidden=false}
+const clk=()=>{const d=new Date();return d.toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'})};$$('.clock').forEach(e=>e.textContent=clk());
+draw();
+/* ---------- preset states for screenshots and self test ---------- */
+const hash=location.hash.slice(1);
+if(hash==='menu')openMenu();
+if(hash==='settings')openWin();
+if(hash==='recording'){startRec();rec.skip=125;draw()}
+if(hash==='recording-menu'){startRec();rec.skip=125;draw();openMenu()}
+if(hash==='selftest'){(async()=>{const out=[],ok=(c,m)=>out.push((c?'ok ':'FAIL ')+m);
+ try{ok(!vis(win)&&!vis(menu),'window and menu start hidden');tray.click();ok(!!rec,'click on the icon starts recording');ok(document.body.classList.contains('rec'),'icon turns red');
+  rec.skip=3600*3;draw();ok(sizeGB()>1,'size grows with time');stopRec();ok(!rec,'click stops recording');
+  ok($$('#toasts .toast').some(t=>/guardada/.test(t.textContent)),'saved notification');
+  tray.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}));ok(vis(menu),'right click opens the menu');
+  const labels=[...menu.children].filter(x=>x.tagName==='LI').map(x=>x.firstChild.textContent.trim());
+  ok(labels[0]==='Grabar pantalla completa'&&labels.includes('Ajustes…')&&labels.at(-1)==='Salir'&&labels.includes('Abrir carpeta de grabaciones'),'menu items: '+labels.join(' | '));
+  [...menu.children].find(x=>x.textContent.startsWith('Ajustes')).click();ok(vis(win),'Ajustes… opens the window');
+  ok(save.disabled,'Guardar disabled without changes');
+  const r=f.querySelector('input[name=q][value=small]');r.checked=true;r.dispatchEvent(new Event('change',{bubbles:true}));
+  ok(!save.disabled&&/sin guardar/.test(msg.textContent),'change enables Guardar');ok(f.elements.res.value==='720'&&f.elements.codec.value==='HEVC','Pequeña sets video values');
+  f.elements.fps.value='60';f.elements.fps.dispatchEvent(new Event('change',{bubbles:true}));ok(/Personalizada/.test($('#hint').textContent),'manual value marks Personalizada');
+  cancel.click();ok(S.res==='orig'&&f.elements.res.value==='orig','Cancelar reverts');
+  r.checked=true;r.dispatchEvent(new Event('change',{bubbles:true}));save.click();ok(S.res==='720'&&/Guardado/.test(msg.textContent),'Guardar persists');
+  ok(JSON.parse(localStorage.getItem(KEY)).res==='720','saved to storage');
+  closeWin();ok(!vis(win),'window closes');
+  if(OS==='windows'){tray.click();ok($$('#toasts .toast').some(t=>/no está disponible en Windows/.test(t.textContent)),'Windows warns about system audio');stopRec()}
+  if(OS==='linux'){session='wayland';tray.click();ok(!rec&&$$('#toasts .toast').some(t=>/Wayland/.test(t.textContent)),'Wayland blocks recording with a clear message');session='x11'}
+ }catch(e){ok(false,'exception '+e)}
+ localStorage.removeItem(KEY);localStorage.removeItem(KEY+'-t');document.body.dataset.selftest=out.join('\n');})()}
+</script></body></html>
+"""
+
+def build(os_id):
+    c = OS[os_id]
+    if os_id == "macos":
+        bar = '<header class="bar"><span aria-hidden="true">Ceibo</span><span class="grow"></span><button class="tray" id="tray" aria-label="Ceibo" type="button"><span class="badge"></span><span class="timer" id="timer"></span></button><button class="caret" id="caret" aria-label="Abrir menú" aria-haspopup="menu" type="button">▾</button><span class="clock" aria-hidden="true"></span></header>'
+        chrome = '<div class="chrome"><div class="lights"><button class="c" id="wc" aria-label="Cerrar" type="button"></button><button class="m" aria-label="Minimizar" type="button"></button><button class="z" aria-label="Zoom" type="button"></button></div><div class="t">Ceibo — Ajustes</div></div>'
+        winbtns = "$('#wc').onclick=closeWin;"
+    elif os_id == "windows":
+        bar = '<header class="bar"><span aria-hidden="true">⌃</span><button class="tray" id="tray" aria-label="Ceibo" type="button"><span class="badge"></span><span class="timer" id="timer"></span></button><button class="caret" id="caret" aria-label="Abrir menú" aria-haspopup="menu" type="button">▴</button><span class="clock" aria-hidden="true"></span></header>'
+        chrome = '<div class="chrome"><div class="t" style="text-align:left">Ceibo — Ajustes</div><div class="wctl"><button aria-label="Minimizar" type="button">–</button><button aria-label="Maximizar" type="button">□</button><button class="x" id="wc" aria-label="Cerrar" type="button">✕</button></div></div>'
+        winbtns = "$('#wc').onclick=closeWin;"
+    else:
+        bar = '<header class="bar"><span aria-hidden="true">Actividades</span><span class="clock" aria-hidden="true"></span><span style="display:flex;gap:6px;align-items:center"><button class="tray" id="tray" aria-label="Ceibo" type="button"><span class="badge"></span><span class="timer" id="timer"></span></button><button class="caret" id="caret" aria-label="Abrir menú" aria-haspopup="menu" type="button">▾</button><span aria-hidden="true">⏻</span></span></header>'
+        chrome = '<div class="chrome"><div class="t">Ceibo — Ajustes</div><button class="gx" id="wc" aria-label="Cerrar" type="button">✕</button></div>'
+        winbtns = "$('#wc').onclick=closeWin;"
+    f2 = form
+    f2 = f2.replace('Lo que suena en la Mac (reuniones, videos)', 'Lo que suena en la Mac (reuniones, videos)' if os_id == 'macos' else 'Lo que suena en el equipo (reuniones, videos)')
+    f2 = re.sub(r'<kbd>[^<]*</kbd>', '<kbd>' + c['kbd'] + '</kbd>', f2)
+    f2 = f2.replace('<small>~/Movies/Grabaciones</small>', '<small id="dir"></small>')
+    f2 = f2.replace('<button type="button" class="btn">Cambiar…</button>', '<button type="button" class="btn" id="choose">Cambiar…</button>')
+    f2 = f2.replace('<p class="muted" id="hint"></p>', '<p class="muted" id="hint"></p>')
+    f2 = f2.replace('<span>Audio del sistema<small>', '<span>Audio del sistema <em id="sysnote" hidden class="muted" style="font-style:normal">· No disponible todavía en Windows</em><small>') if os_id == 'windows' else f2.replace('<span>Audio del sistema<small>', '<span>Audio del sistema<em id="sysnote" hidden></em><small>')
+    f2 = f2.replace(' autocomplete="off"', ' autocomplete="off" onsubmit="return false"')
+    if os_id == "linux":
+        session = '<label style="display:flex;gap:6px;align-items:center">Sesión <select id="sess"><option value="x11">X11</option><option value="wayland">Wayland</option></select></label>'
+        sessjs = "$('#sess').onchange=e=>{session=e.target.value;toast('Sesión',session==='wayland'?'Wayland: la captura todavía no está disponible':'X11: la captura funciona')};"
+    else:
+        session, sessjs = "", ""
+    html = SHELL
+    for k, v in {"@@BASE@@": base_css, "@@CSS@@": CSS.replace("@@FONT@@", c["font"]), "@@OS@@": os_id, "@@LABEL@@": c["label"],
+                 "@@BAR@@": bar, "@@CHROME@@": chrome, "@@FORM@@": f2, "@@KBD@@": c["kbd"], "@@FOLDER@@": c["folder"],
+                 "@@PREFS@@": c["prefs"], "@@QUIT@@": c["quit"], "@@SESSION@@": session, "@@SESSIONJS@@": sessjs, "@@WINBTNS@@": winbtns}.items():
+        html = html.replace(k, v)
+    return html
+
+out = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".")
+out.mkdir(parents=True, exist_ok=True)
+for n, os_id in (("06-demo-macos.html", "macos"), ("07-demo-windows.html", "windows"), ("08-demo-linux.html", "linux")):
+    (out / n).write_text(build(os_id))
+    print("wrote", out / n)
