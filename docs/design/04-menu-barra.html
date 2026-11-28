@@ -1,0 +1,57 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rec — Menú de la barra</title>
+<style>
+:root{--text:#1d1d1f;--muted:#5c5c63;--line:#cfcfd4;--menu:rgba(246,246,248,.96);--hover:#0a60d0;--rec:#c8261b;--bar:rgba(255,255,255,.55)}
+@media (prefers-color-scheme:dark){:root{--text:#f2f2f4;--muted:#b4b4bb;--line:#4a4a50;--menu:rgba(44,44,48,.96);--hover:#2f7bf0;--bar:rgba(30,30,34,.6)}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:linear-gradient(150deg,#5f86c0,#26385e);color:var(--text);font:13px/1.4 -apple-system,"SF Pro Text",system-ui,sans-serif;padding:28px;display:flex;gap:40px;justify-content:center;flex-wrap:wrap}
+figure{margin:0;width:330px}
+figcaption{color:#fff;font-weight:600;margin:0 0 10px;text-shadow:0 1px 2px rgba(0,0,0,.4)}
+.bar{height:26px;border-radius:6px;background:var(--bar);backdrop-filter:blur(10px);display:flex;justify-content:flex-end;align-items:center;gap:12px;padding:0 10px;color:var(--text);font-weight:500}
+.badge{width:24px;height:16px;border-radius:5px;background:#111;position:relative;display:inline-block}
+.badge::after{content:"";position:absolute;left:8px;top:4px;width:8px;height:8px;border-radius:50%;background:#e8e8e8}
+@media (prefers-color-scheme:dark){.badge{background:#f2f2f4}.badge::after{background:#222}}
+.recbtn{color:var(--rec);font-weight:700;display:flex;align-items:center;gap:5px}.recbtn i{width:10px;height:10px;border-radius:50%;background:var(--rec)}
+.menu{margin:4px 0 0 auto;width:268px;background:var(--menu);backdrop-filter:blur(20px);border:1px solid var(--line);border-radius:10px;box-shadow:0 14px 40px rgba(0,0,0,.4);padding:5px;list-style:none}
+.menu li{display:flex;align-items:center;gap:8px;padding:4px 10px 4px 22px;border-radius:5px;position:relative}
+.menu li:hover,.menu li:focus-visible{background:var(--hover);color:#fff;outline:none}
+.menu li.on::before{content:"✓";position:absolute;left:7px}
+.menu li .k{margin-left:auto;color:var(--muted)}.menu li:hover .k{color:#fff}
+.menu li.sub::after{content:"›";margin-left:auto;font-size:16px}
+.menu hr{border:0;border-top:1px solid var(--line);margin:5px 4px}
+.menu li.head{font-weight:700}
+.note{color:#fff;margin:14px 0 0;max-width:330px;text-shadow:0 1px 2px rgba(0,0,0,.4)}
+kbd{font:12px ui-monospace,Menlo,monospace}
+</style></head><body>
+<figure aria-label="Menú sin grabar">
+ <figcaption>Sin grabar</figcaption>
+ <div class="bar" aria-hidden="true"><span class="badge"></span><span>vie 13:02</span></div>
+ <ul class="menu" role="menu" aria-label="Rec">
+  <li role="menuitem" tabindex="0" class="on head">Grabar pantalla completa</li>
+  <li role="menuitem" tabindex="0" class="sub">Grabar una app</li>
+  <hr>
+  <li role="menuitem" tabindex="0" class="on">Audio del sistema</li>
+  <li role="menuitem" tabindex="0">Micrófono</li>
+  <hr>
+  <li role="menuitem" tabindex="0">Ajustes…<span class="k">⌘,</span></li>
+  <hr>
+  <li role="menuitem" tabindex="0">Abrir carpeta de grabaciones</li>
+  <hr>
+  <li role="menuitem" tabindex="0">Salir<span class="k">⌘Q</span></li>
+ </ul>
+ <p class="note">Clic izquierdo en el ícono: graba lo último elegido. Clic derecho: este menú. Calidad, Video, Sonido, Avisos y General viven en <b>Ajustes…</b>. El último archivo se abre desde el aviso «Grabación guardada» o desde la carpeta.</p>
+</figure>
+<figure aria-label="Menú grabando">
+ <figcaption>Grabando</figcaption>
+ <div class="bar" aria-hidden="true"><span class="recbtn"><i></i>00:42</span><span>vie 13:03</span></div>
+ <ul class="menu" role="menu" aria-label="Rec grabando">
+  <li role="menuitem" tabindex="0" class="head">Detener grabación<span class="k">00:42</span></li>
+  <hr>
+  <li role="menuitem" tabindex="0">Ajustes…<span class="k">⌘,</span></li>
+  <hr>
+  <li role="menuitem" tabindex="0">Abrir carpeta de grabaciones</li>
+  <hr>
+  <li role="menuitem" tabindex="0">Salir<span class="k">⌘Q</span></li>
+ </ul>
+ <p class="note"><b>Ajustes… siempre está.</b> Si abrís la ventana mientras grabás, <b>no sale en el video</b>: macOS la deja fuera de la captura. Los cambios se aplican desde la próxima grabación. <b>Salir</b> detiene y guarda la grabación en curso antes de cerrar la app.</p>
+</figure>
+</body></html>

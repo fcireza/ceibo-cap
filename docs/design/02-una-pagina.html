@@ -1,0 +1,109 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rec — Ajustes (una página, por secciones)</title>
+<style>:root{--bg:#ececec;--win:#f6f6f6;--panel:#fff;--text:#1d1d1f;--muted:#5c5c63;--line:#d0d0d5;--accent:#0a60d0;--on-accent:#fff;--rec:#c8261b;--soft:#e8f0fb}
+@media (prefers-color-scheme:dark){:root{--bg:#1b1b1d;--win:#2a2a2d;--panel:#363639;--text:#f2f2f4;--muted:#b4b4bb;--line:#4a4a50;--accent:#4c9bff;--on-accent:#06142a;--rec:#ff6b5e;--soft:#243a58}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--text);font:13px/1.45 -apple-system,"SF Pro Text",system-ui,sans-serif}
+.win{width:640px;background:var(--win);border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 50px rgba(0,0,0,.25);overflow:hidden}
+.titlebar{display:flex;align-items:center;gap:8px;padding:12px 14px}
+.dots{display:flex;gap:8px}.dots i{width:12px;height:12px;border-radius:50%;background:#bbb;display:block}
+.dots i:nth-child(1){background:#ff5f57}.dots i:nth-child(2){background:#febc2e}.dots i:nth-child(3){background:#28c840}
+.title{flex:1;text-align:center;font-weight:600;margin-right:52px}
+h2{font-size:13px;margin:0 0 6px}
+.muted{color:var(--muted)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 14px;min-height:44px}
+.row+.row{border-top:1px solid var(--line)}
+.row small{display:block;color:var(--muted)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button,select{font:inherit;color:inherit}
+select{background:var(--win);border:1px solid var(--line);border-radius:7px;padding:5px 8px}
+.switch{appearance:none;width:40px;height:24px;border-radius:12px;background:#9a9aa1;position:relative;cursor:pointer;flex:none}
+.switch::after{content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .15s}
+.switch:checked{background:var(--accent)}.switch:checked::after{left:18px}
+kbd{font:600 12px ui-monospace,Menlo,monospace;background:var(--win);border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:3px 8px}
+.btn{background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:5px 12px;cursor:pointer}
+@media (prefers-reduced-motion:reduce){.switch::after{transition:none}}
+
+
+.win{width:540px}
+form{display:grid;gap:18px;padding:6px 22px 18px;max-height:640px;overflow:auto}
+section{display:grid;gap:6px}
+section>p{margin:0 2px}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:3px;gap:3px}
+.seg label{text-align:center;padding:8px 6px;border-radius:7px;cursor:pointer;position:relative}
+.seg input{position:absolute;opacity:0}
+.seg label:has(input:checked){background:var(--panel);box-shadow:0 1px 3px rgba(0,0,0,.25);font-weight:600}
+.seg label:has(input:focus-visible){outline:3px solid var(--accent)}
+details{border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+summary{padding:10px 14px;cursor:pointer;font-weight:600}
+details .row{border-top:1px solid var(--line)}
+.foot{display:flex;align-items:center;gap:10px;padding:12px 22px;border-top:1px solid var(--line);background:var(--win)}
+.status{flex:1;display:flex;align-items:center;gap:8px;color:var(--muted)}
+.status .dot{width:8px;height:8px;border-radius:50%;background:transparent;border:1px solid var(--line)}
+.status.dirty .dot{background:#d98a00;border-color:#d98a00}
+.status.saved .dot{background:#1f8a3b;border-color:#1f8a3b}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+.btn:disabled{opacity:.45;cursor:default}
+</style></head><body>
+<main class="win" aria-label="Ajustes de Rec">
+<div class="titlebar"><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div><div class="title">Rec — Ajustes</div></div>
+<form id="f" autocomplete="off">
+ <section aria-labelledby="h-q"><h2 id="h-q">Calidad</h2>
+  <div class="seg" role="radiogroup" aria-label="Calidad">
+   <label><input type="radio" name="q" value="small">Pequeña</label><label><input type="radio" name="q" value="normal" checked>Normal</label><label><input type="radio" name="q" value="high">Alta</label>
+  </div>
+  <p class="muted" id="hint"></p>
+ </section>
+ <section aria-labelledby="h-v"><h2 id="h-v">Video</h2>
+  <div class="card">
+   <div class="row"><span>Resolución<small>Original es la de tu pantalla</small></span><select name="res" aria-label="Resolución"><option value="orig">Original</option><option value="1080" selected>1080p</option><option value="720">720p</option></select></div>
+   <div class="row"><span>Fotogramas por segundo<small>Más fps, más fluido y más pesado</small></span><select name="fps" aria-label="Fotogramas por segundo"><option>15</option><option selected>30</option><option>60</option></select></div>
+   <div class="row"><span>Códec<small>HEVC pesa menos; H.264 abre en todos lados</small></span><select name="codec" aria-label="Códec"><option selected>H.264</option><option>HEVC</option></select></div>
+  </div>
+ </section>
+ <section aria-labelledby="h-s"><h2 id="h-s">Sonido</h2>
+  <div class="card">
+   <div class="row"><span>Audio del sistema<small>Lo que suena en la Mac (reuniones, videos)</small></span><input class="switch" name="sys" type="checkbox" role="switch" aria-label="Audio del sistema" checked></div>
+   <div class="row"><span>Micrófono<small>Tu voz</small></span><input class="switch" name="mic" type="checkbox" role="switch" aria-label="Micrófono"></div>
+   <div class="row"><span>Calidad de audio</span><select name="aq" aria-label="Calidad de audio"><option selected>Alta (48 kHz)</option><option>Media (24 kHz)</option><option>Baja (16 kHz, mono)</option></select></div>
+  </div>
+ </section>
+ <section aria-labelledby="h-n"><h2 id="h-n">Avisos</h2>
+  <div class="card">
+   <div class="row"><span>Grabación guardada<small>Con el peso del archivo; un clic lo muestra</small></span><input class="switch" name="n_saved" type="checkbox" role="switch" aria-label="Aviso de grabación guardada" checked></div>
+   <div class="row"><span>Grabación iniciada<small>Útil si grabás con el atajo sin mirar el ícono</small></span><input class="switch" name="n_start" type="checkbox" role="switch" aria-label="Aviso de grabación iniciada"></div>
+   <div class="row"><span>Poco espacio en disco<small>Avisa cuando queden menos de 10 GB libres</small></span><input class="switch" name="n_disk" type="checkbox" role="switch" aria-label="Aviso de poco espacio en disco" checked></div>
+   <div class="row"><span>Archivo muy grande<small>Avisa una vez cuando la grabación pasa de…</small></span><span><select name="n_big_gb" aria-label="Tamaño que dispara el aviso"><option>2 GB</option><option selected>5 GB</option><option>10 GB</option></select> <input class="switch" name="n_big" type="checkbox" role="switch" aria-label="Aviso de archivo muy grande" checked></span></div>
+   <div class="row"><span>Falta un permiso<small>Siempre se avisa, con un botón para abrir Ajustes del Sistema</small></span><span class="muted">Siempre</span></div>
+  </div>
+ </section>
+ <section aria-labelledby="h-g"><h2 id="h-g">General</h2>
+  <div class="card">
+   <div class="row"><span>Atajo<small>Iniciar o detener la grabación</small></span><kbd>⌥⌘R</kbd></div>
+   <div class="row"><span>Abrir Rec al iniciar sesión</span><input class="switch" name="login" type="checkbox" role="switch" aria-label="Abrir Rec al iniciar sesión" checked></div>
+   <div class="row"><span>Guardar en<small>~/Movies/Grabaciones</small></span><button type="button" class="btn">Cambiar…</button></div>
+  </div>
+ </section>
+</form>
+<div class="foot">
+ <div class="status" id="status" role="status" aria-live="polite"><span class="dot" aria-hidden="true"></span><span id="msg">Sin cambios</span></div>
+ <button type="button" class="btn" id="cancel" disabled>Cancelar</button>
+ <button type="button" class="btn primary" id="save" disabled>Guardar</button>
+</div>
+</main>
+<script>
+const f=document.getElementById('f'),st=document.getElementById('status'),msg=document.getElementById('msg'),save=document.getElementById('save'),cancel=document.getElementById('cancel');
+const presets={small:{res:'720',fps:'15',codec:'HEVC',aq:'Media (24 kHz)'},normal:{res:'1080',fps:'30',codec:'H.264',aq:'Alta (48 kHz)'},high:{res:'orig',fps:'30',codec:'H.264',aq:'Alta (48 kHz)'}};
+const hints={small:'720p · 15 fps · HEVC · audio medio. El más liviano.',normal:'1080p · 30 fps · H.264 · audio alto. Equilibrado.',high:'Resolución original · 30 fps · H.264. ≈10 GB por hora (medido en tu Mac).',custom:'Personalizada: elegiste valores de video o audio a mano.'};
+const snap=()=>JSON.stringify([...new FormData(f)].concat([...f.querySelectorAll('input[type=checkbox]')].map(c=>[c.name+'?',c.checked])));
+let saved=snap();
+function applyPreset(k){const p=presets[k];for(const n in p)f.elements[n].value=p[n]}
+function sync(){const v=Object.fromEntries(new FormData(f));
+ const m=Object.keys(presets).find(k=>Object.entries(presets[k]).every(([n,x])=>v[n]===x));
+ document.getElementById('hint').textContent=hints[m||'custom'];
+ const dirty=snap()!==saved;st.className='status '+(dirty?'dirty':'');msg.textContent=dirty?'Cambios sin guardar':'Sin cambios';save.disabled=cancel.disabled=!dirty}
+f.addEventListener('change',e=>{if(e.target.name==='q')applyPreset(e.target.value);else if(['res','fps','codec','aq'].includes(e.target.name)){const v=Object.fromEntries(new FormData(f));const m=Object.keys(presets).find(k=>Object.entries(presets[k]).every(([n,x])=>v[n]===x));[...f.elements.q].forEach(r=>r.checked=r.value===m)}sync()});
+save.onclick=()=>{saved=snap();sync();st.className='status saved';msg.textContent='Guardado. Se aplica en la próxima grabación.'};
+cancel.onclick=()=>{const d=JSON.parse(saved);f.reset();/* restore by replaying snapshot */d.forEach(([k,v])=>{if(k.endsWith('?')){f.elements[k.slice(0,-1)].checked=v}else if(k!=='q'){f.elements[k].value=v}});const q=d.find(x=>x[0]==='q');[...f.elements.q].forEach(r=>r.checked=q&&r.value===q[1]);sync()};
+sync();
+</script></body></html>

@@ -26,6 +26,10 @@ Simplest possible UX; saves into a subfolder of the system Videos dir.
 - [x] T9 (54 tests pass on macOS; clippy -D warnings and fmt clean; Linux/Windows compile unverified until CI) (S12,S13) rust/ workspace: ceibo-core (settings JSON, presets, quality, alert rules, paths, ffmpeg argument builder) + ceibo-cli, unit-tested on all OS
 - [x] T10 (written, not yet run on GitHub) (S12) CI matrix (ubuntu, windows, macOS) for cargo fmt/clippy/test and packaging
 - [x] T11 (linux script exercised locally on macOS for packaging mechanics; windows script unvalidated) (S12) linux/build.sh and windows/build.ps1 producing release files in dist/
+- [ ] T13 (S16) ceibo-core fixes: local-time file names, RecordPlan with warnings (Windows degrades instead of failing)
+- [ ] T14 (S14,S15,S16) ceibo-app (Tauri 2): tray with the Mac menu, Settings window from the approved design with Guardar/Cancelar, notifications, autostart, global shortcut
+- [ ] T15 (S16) Windows WASAPI loopback system audio (needs a Windows machine)
+- [ ] T16 (S16) Wayland capture through xdg-desktop-portal + PipeWire (needs a Linux machine)
 - [ ] T12 (S13) Real-machine verification on Linux and Windows (needs the user's machines)
 - [ ] T4 (S4,S5) Linux backend (later, separate decision)
 
@@ -39,3 +43,4 @@ Simplest possible UX; saves into a subfolder of the system Videos dir.
 - L7: user asked for a settings UX/UI and a daily-install-ready Mac app. Design directions written to ~/design/ceibo-settings/ (01 tabs, 02 single page, 03 popover); web design system (gentle-dot) intentionally not applied: native macOS look. Awaiting direction choice.
 - L8: settings design 02 chosen with sections; "Avanzado" renamed to Personalizado then replaced by Video/Sonido sections; Guardar/Cancelar added; menu simplified to one "Ajustes…" entry; Avisos section added (guardada, iniciada[off], poco espacio <10GB, archivo grande 2/5/10GB, falta de permiso siempre). Implementation in Swift still pending.
 - L9: user: "genera uma rama para linux y windows y trabaja ahi". Branch feat/linux-windows created from main (1b41011). Cannot run Linux/Windows here: logic is unit-tested on macOS and verified on GitHub runners via CI once pushed.
+- L10: user: "soluciona esos problemas, como se ve las setting en esos sistemas? la idea es mantener algo similar siempre. ademas de sus barras de herramientas". Mockup docs/design/05-plataformas.html (also in the design canvas, rec-settings/05).
