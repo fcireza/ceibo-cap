@@ -1,4 +1,4 @@
-# rec: menu-bar screen recorder (macOS first, Linux later)
+# ceibo: menu-bar screen recorder (macOS first, Linux later)
 Simplest possible UX; saves into a subfolder of the system Videos dir.
 
 ## Specs
@@ -8,11 +8,11 @@ Simplest possible UX; saves into a subfolder of the system Videos dir.
 - S4: "lo guarda en una sub carpeta en la correspondiente a Video/ segun el sistema" (macOS: ~/Movies/Grabaciones; Linux: $XDG_VIDEOS_DIR/Grabaciones)
 - S5: Decision: UX = menu-bar/tray app; platform order = Mac first, Linux after.
 - S6: "agrega una seccion de Setting para configurar calidad de Audio y Video" and "falta un save para guardar las config" (Settings window with explicit Guardar / Cancelar)
-- S7: "vamos c9n la dos, pero dividido em secciones" (design/rec-settings 02-una-pagina.html: sections Calidad, Video, Sonido, Avisos, General; at ~/design/rec-settings/02-una-pagina.html)
+- S7: "vamos c9n la dos, pero dividido em secciones" (design/ceibo-settings 02-una-pagina.html: sections Calidad, Video, Sonido, Avisos, General; at ~/design/ceibo-settings/02-una-pagina.html)
 - S8: "quita de la barra la seccion de Mostrar ulyima grabacion. y que los Ajustes figuren siempre, y si se levanta la Setting no queda en la grabacion" (no "Mostrar última grabación" in the menu; "Ajustes…" always present, also while recording; the Settings window must not appear in the recording)
 - S9: "Que diga Salir, solamente" (menu item text is exactly "Salir"; quitting while recording stops and saves first)
 - S10: notifications: guardada (on), iniciada (off by default), poco espacio (<10 GB free, on), archivo grande (2/5/10 GB, default 5, on), falta de permiso (always, with button to open System Settings)
-- S11: "agrega un Salir"/"listo para un install cotidiano": launch at login, global shortcut ⌥⌘R, one-click left click, right click menu (menu design: ~/design/rec-settings/04-menu-barra.html)
+- S11: "agrega un Salir"/"listo para un install cotidiano": launch at login, global shortcut ⌥⌘R, one-click left click, right click menu (menu design: ~/design/ceibo-settings/04-menu-barra.html)
 
 ## Tasks
 - [x] T1 (S3,S5) SwiftPM menu-bar app skeleton + .app bundling script, builds
@@ -31,5 +31,5 @@ Simplest possible UX; saves into a subfolder of the system Videos dir.
 - L4: user asked "agrega una seccion de Setting para configurar calidad de Audio y Video". SCRecordingOutput has no bitrate option, so settings = resolution, fps, codec (H.264/HEVC) and audio quality (sample rate/channels), persisted in UserDefaults.
 - L5: user approved improvements 1 (stable signing), 2 (left click toggles, right click menu), 3 (saved notification) and 4 (remember toggles). Agent was blocked by safety policy from touching ~/Library/Keychains; scripts/setup-signing.sh must be run by the user.
 - L6: user chose to continue with quality presets (Pequena/Normal/Alta) while away from the Mac; fine settings moved under Ajustes > Avanzado.
-- L7: user asked for a settings UX/UI and a daily-install-ready Mac app. Design directions written to ~/design/rec-settings/ (01 tabs, 02 single page, 03 popover); web design system (gentle-dot) intentionally not applied: native macOS look. Awaiting direction choice.
+- L7: user asked for a settings UX/UI and a daily-install-ready Mac app. Design directions written to ~/design/ceibo-settings/ (01 tabs, 02 single page, 03 popover); web design system (gentle-dot) intentionally not applied: native macOS look. Awaiting direction choice.
 - L8: settings design 02 chosen with sections; "Avanzado" renamed to Personalizado then replaced by Video/Sonido sections; Guardar/Cancelar added; menu simplified to one "Ajustes…" entry; Avisos section added (guardada, iniciada[off], poco espacio <10GB, archivo grande 2/5/10GB, falta de permiso siempre). Implementation in Swift still pending.

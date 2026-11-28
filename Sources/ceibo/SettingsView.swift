@@ -61,8 +61,8 @@ final class SettingsModel: ObservableObject {
             else if !draft.launchAtLogin, service.status == .enabled { try service.unregister() }
         } catch {
             draft.launchAtLogin = SMAppService.mainApp.status == .enabled
-            let a = NSAlert(); a.messageText = "Rec"
-            a.informativeText = "No se pudo cambiar «Abrir Rec al iniciar sesión»:\n\(error.localizedDescription)"
+            let a = NSAlert(); a.messageText = "Ceibo"
+            a.informativeText = "No se pudo cambiar «Abrir Ceibo al iniciar sesión»:\n\(error.localizedDescription)"
             a.runModal()
         }
         draft.store(); saved = draft; justSaved = true
@@ -179,7 +179,7 @@ struct SettingsView: View {
     private var general: some View {
         Section {
             LabeledContent("Atajo", value: "⌥⌘R")
-            Toggle("Abrir Rec al iniciar sesión", isOn: $model.draft.launchAtLogin)
+            Toggle("Abrir Ceibo al iniciar sesión", isOn: $model.draft.launchAtLogin)
             LabeledContent("Guardar en", value: "~/Movies/Grabaciones")
         } header: { Text("General") }
     }
@@ -220,7 +220,7 @@ final class SettingsWindow {
         model.reload()
         if window == nil {
             let w = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
-            w.title = "Rec — Ajustes"
+            w.title = "Ceibo — Ajustes"
             w.isReleasedWhenClosed = false
             w.sharingType = .none
             w.contentView = NSHostingView(rootView: SettingsView(model: model))

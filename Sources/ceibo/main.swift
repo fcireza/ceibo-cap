@@ -184,7 +184,7 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
         InstallEventHandler(GetApplicationEventTarget(), handler, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), nil)
         let id = EventHotKeyID(signature: OSType(0x72656321), id: 1)
         let status = RegisterEventHotKey(UInt32(kVK_ANSI_R), UInt32(cmdKey | optionKey), id, GetApplicationEventTarget(), 0, &hotKey)
-        if status != noErr { NSLog("rec: no se pudo registrar el atajo ⌥⌘R (OSStatus \(status))") }
+        if status != noErr { NSLog("ceibo: no se pudo registrar el atajo ⌥⌘R (OSStatus \(status))") }
     }
 
     /// Starts with the last target, or stops when recording.
@@ -253,7 +253,7 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
     private func setIcon(recording: Bool) {
         let button = item.button
         if recording {
-            let img = NSImage(systemSymbolName: "record.circle.fill", accessibilityDescription: "Rec grabando")
+            let img = NSImage(systemSymbolName: "record.circle.fill", accessibilityDescription: "Ceibo grabando")
             img?.isTemplate = false
             button?.image = img
             button?.contentTintColor = .systemRed
@@ -268,7 +268,7 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
                 return true
             }
             img.isTemplate = true
-            img.accessibilityDescription = "Rec"
+            img.accessibilityDescription = "Ceibo"
             button?.image = img
             button?.contentTintColor = nil
             button?.title = ""
@@ -374,7 +374,7 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
                 let dir = recordingsDirectory()
                 try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
                 let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd_HH-mm-ss"
-                let url = dir.appendingPathComponent("rec-\(f.string(from: Date())).mp4")
+                let url = dir.appendingPathComponent("ceibo-\(f.string(from: Date())).mp4")
 
                 let cfg = SCStreamConfiguration()
                 let scale = CGFloat(filter.pointPixelScale)
@@ -440,7 +440,7 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
     }
 
     private func notifyMissingPermission() {
-        post("Falta un permiso", body: "Rec necesita el permiso de Grabación de pantalla.", category: NoticeCategory.missingPermission)
+        post("Falta un permiso", body: "Ceibo necesita el permiso de Grabación de pantalla.", category: NoticeCategory.missingPermission)
     }
 
     /// Runs every 30 s while recording: low disk space and oversized file warnings, once each per recording.
@@ -491,7 +491,7 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
     }
 
     private func alert(_ text: String) {
-        let a = NSAlert(); a.messageText = "Rec"; a.informativeText = text
+        let a = NSAlert(); a.messageText = "Ceibo"; a.informativeText = text
         NSApp.activate(ignoringOtherApps: true)
         a.runModal()
     }

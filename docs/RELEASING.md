@@ -1,8 +1,8 @@
-# Releasing Rec
+# Releasing Ceibo
 
 1. Make sure `main` is green (CI → `macos` and `workflows-lint`).
 2. Actions → **Release** → *Run workflow* on `main`, with the version (for example `1.2.0`).
-   Or push an annotated tag: `git tag -a v1.2.0 -m "Rec 1.2.0" && git push origin v1.2.0`.
+   Or push an annotated tag: `git tag -a v1.2.0 -m "Ceibo 1.2.0" && git push origin v1.2.0`.
 3. The pipeline builds every enabled platform, writes `SHA256SUMS` and creates a **draft** release.
 4. Review the draft (notes, files, checksums) and publish it by hand.
 
@@ -10,7 +10,7 @@
 
 | Platform | File | Status |
 |---|---|---|
-| macOS (Apple Silicon, macOS 15+) | `Rec-<version>.dmg` | Ad-hoc signed; first open needs right click → Open |
+| macOS (Apple Silicon, macOS 15+) | `Ceibo-<version>.dmg` | Ad-hoc signed; first open needs right click → Open |
 | Linux | `linux/build.sh` → `dist/*` | Not written yet; set repo variable `BUILD_LINUX=true` when it exists |
 | Windows | `windows/build.ps1` → `dist/*` | Not written yet; set repo variable `BUILD_WINDOWS=true` when it exists |
 

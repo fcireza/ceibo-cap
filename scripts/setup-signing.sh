@@ -1,12 +1,12 @@
 #!/bin/zsh
 # One-time, run by YOU in a terminal (not by an agent): creates a local self-signed
-# code-signing identity in its own keychain so every build of Rec.app keeps the same
+# code-signing identity in its own keychain so every build of Ceibo.app keeps the same
 # designated requirement and macOS keeps the screen/mic permissions.
 # It touches only the dedicated keychain below, never your login keychain.
 set -euo pipefail
-NAME="Rec Local Signing"
-KC="$HOME/Library/Keychains/rec-signing.keychain-db"
-PASS="rec-local"   # not a secret: the keychain only holds a throwaway local cert
+NAME="Ceibo Local Signing"
+KC="$HOME/Library/Keychains/ceibo-signing.keychain-db"
+PASS="ceibo-local"   # not a secret: the keychain only holds a throwaway local cert
 
 if [ -f "$KC" ] && security find-identity -p codesigning "$KC" 2>/dev/null | grep -q "$NAME"; then
   echo "Signing identity already present."; exit 0
@@ -32,4 +32,4 @@ security unlock-keychain -p "$PASS" "$KC"
 security import "$T/c.p12" -k "$KC" -P "$PASS" -T /usr/bin/codesign >/dev/null
 security set-key-partition-list -S apple-tool:,apple: -s -k "$PASS" "$KC" >/dev/null
 echo "Created signing identity '$NAME'. Now build with:"
-echo "  REC_SIGN_IDENTITY='$NAME' REC_KEYCHAIN='$KC' ./build.sh"
+echo "  CEIBO_SIGN_IDENTITY='$NAME' CEIBO_KEYCHAIN='$KC' ./build.sh"

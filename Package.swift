@@ -2,10 +2,10 @@
 import PackageDescription
 
 let package = Package(
-    name: "rec",
+    name: "ceibo",
     platforms: [.macOS(.v15)],
     targets: [
-        .executableTarget(name: "rec", path: "Sources/rec",
+        .executableTarget(name: "ceibo", path: "Sources/ceibo",
                           swiftSettings: [.swiftLanguageMode(.v5)])
     ]
 )

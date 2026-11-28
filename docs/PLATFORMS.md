@@ -1,7 +1,7 @@
 # Linux and Windows plan
 
 The Mac app is native Swift. Capture, per-app selection and system audio are OS-specific, so
-Windows and Linux get a separate implementation with the same UX (see `odd/tasks/rec-menubar.md`).
+Windows and Linux get a separate implementation with the same UX (see `odd/tasks/ceibo-menubar.md`).
 
 | | Capture | System audio | Tray |
 |---|---|---|---|

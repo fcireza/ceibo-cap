@@ -68,15 +68,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build Rec.app and the dmg
+      - name: Build Ceibo.app and the dmg
         env:
-          REC_VERSION: ${{ needs.prepare.outputs.version }}
-          REC_BUILD: ${{ github.run_number }}
+          CEIBO_VERSION: ${{ needs.prepare.outputs.version }}
+          CEIBO_BUILD: ${{ github.run_number }}
         run: |
           ./build.sh
           ./scripts/make-dmg.sh
           mkdir -p dist
-          mv "build/Rec-${REC_VERSION}.dmg" dist/
+          mv "build/Ceibo-${CEIBO_VERSION}.dmg" dist/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist-macos
@@ -99,7 +99,7 @@ jobs:
           persist-credentials: false
       - name: Build (expects ./linux/build.sh to write the packages into ./dist)
         env:
-          REC_VERSION: ${{ needs.prepare.outputs.version }}
+          CEIBO_VERSION: ${{ needs.prepare.outputs.version }}
         run: ./linux/build.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -121,7 +121,7 @@ jobs:
       - name: Build (expects ./windows/build.ps1 to write the installer into ./dist)
         shell: pwsh
         env:
-          REC_VERSION: ${{ needs.prepare.outputs.version }}
+          CEIBO_VERSION: ${{ needs.prepare.outputs.version }}
         run: ./windows/build.ps1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

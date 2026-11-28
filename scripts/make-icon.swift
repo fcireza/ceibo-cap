@@ -1,4 +1,4 @@
-// Draws the Rec app icon (dark rounded square + red record dot) into an .iconset folder.
+// Draws the Ceibo app icon (dark rounded square + red record dot) into an .iconset folder.
 // Usage: swiftc scripts/make-icon.swift -o /tmp/make-icon && /tmp/make-icon <out.iconset>
 import AppKit
 
