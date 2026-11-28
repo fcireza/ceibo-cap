@@ -1,0 +1,615 @@
+// Ceibo: indicador de la barra superior de GNOME. La captura la hace la CLI `ceibo`.
+import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import GObject from 'gi://GObject';
+import Meta from 'gi://Meta';
+import Shell from 'gi://Shell';
+import St from 'gi://St';
+
+import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
+import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
+import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
+
+const STOP_TIMEOUT_SECONDS = 10;
+const WAYLAND_MESSAGE = 'La captura en Wayland todavía no está disponible; iniciá sesión con X11 o esperá la próxima versión';
+
+// TODO(Wayland): la captura en Wayland debería usar la API D-Bus
+// `org.gnome.Shell.Screencast` (solo para el propio shell) o, de forma general, el
+// portal xdg-desktop-portal ScreenCast + PipeWire. No está implementado ni probado.
+
+function pad(n) {
+    return String(n).padStart(2, '0');
+}
+
+function formatElapsed(seconds) {
+    return `${pad(Math.floor(seconds / 60))}:${pad(seconds % 60)}`;
+}
+
+function formatSize(bytes) {
+    if (bytes >= 1024 ** 3)
+        return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+    if (bytes >= 1024 ** 2)
+        return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+function recordingsDir() {
+    const videos = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_VIDEOS) ??
+        GLib.build_filenamev([GLib.get_home_dir(), 'Videos']);
+    return GLib.build_filenamev([videos, 'Grabaciones']);
+}
+
+// Ejecuta un comando (argv, sin shell) y devuelve stdout; null si falla.
+async function runCapture(argv) {
+    try {
+        const proc = new Gio.Subprocess({
+            argv,
+            flags: Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE,
+        });
+        proc.init(null);
+        const [stdout] = await new Promise((resolve, reject) => {
+            proc.communicate_utf8_async(null, null, (p, res) => {
+                try {
+                    resolve(p.communicate_utf8_finish(res));
+                } catch (e) {
+                    reject(e);
+                }
+            });
+        });
+        return proc.get_successful() ? stdout : null;
+    } catch (_e) {
+        return null;
+    }
+}
+
+const CeiboButton = GObject.registerClass(
+class CeiboButton extends PanelMenu.Button {
+    _init(onLeftClick) {
+        super._init(0.5, 'Ceibo');
+        this._onLeftClick = onLeftClick;
+        this.add_style_class_name('ceibo-indicator');
+    }
+
+    // PanelMenu.Button abre el menú con cualquier botón; aquí el 1 graba y el 3 abre el menú.
+    vfunc_event(event) {
+        const type = event.type();
+        if (type === Clutter.EventType.BUTTON_PRESS) {
+            const button = event.get_button();
+            if (button === Clutter.BUTTON_PRIMARY) {
+                this._onLeftClick();
+                return Clutter.EVENT_STOP;
+            }
+            if (button === Clutter.BUTTON_SECONDARY) {
+                this.menu.toggle();
+                return Clutter.EVENT_STOP;
+            }
+            return Clutter.EVENT_STOP;
+        }
+        if (type === Clutter.EventType.BUTTON_RELEASE)
+            return Clutter.EVENT_STOP;
+        if (type === Clutter.EventType.TOUCH_BEGIN) {
+            this._onLeftClick();
+            return Clutter.EVENT_STOP;
+        }
+        return super.vfunc_event(event);
+    }
+});
+
+export default class CeiboExtension extends Extension {
+    constructor(metadata) {
+        super(metadata);
+        this._resetState();
+    }
+
+    _resetState() {
+        this._gsettings = null;
+        this._indicator = null;
+        this._icon = null;
+        this._label = null;
+        this._items = {};
+        this._source = null;
+        this._tickId = 0;
+        this._killId = 0;
+        this._cancellable = null;
+        this._proc = null;
+        this._stopping = false;
+        this._quitAfterStop = false;
+        this._startedAt = 0;
+        this._outputPath = null;
+        this._lastStderr = '';
+        this._menuSignalId = 0;
+        this._destroyed = false;
+    }
+
+    enable() {
+        this._resetState();
+        this._gsettings = this.getSettings();
+        this._cancellable = new Gio.Cancellable();
+        this._iconIdle = Gio.icon_new_for_string(`${this.path}/icons/ceibo-symbolic.svg`);
+        this._iconRec = Gio.icon_new_for_string(`${this.path}/icons/ceibo-recording.svg`);
+
+        this._indicator = new CeiboButton(() => this._toggle());
+        const box = new St.BoxLayout({style_class: 'panel-status-menu-box'});
+        this._icon = new St.Icon({gicon: this._iconIdle, style_class: 'system-status-icon'});
+        this._label = new St.Label({
+            style_class: 'ceibo-time',
+            y_align: Clutter.ActorAlign.CENTER,
+            visible: false,
+        });
+        box.add_child(this._icon);
+        box.add_child(this._label);
+        this._indicator.add_child(box);
+        this._buildMenu();
+        Main.panel.addToStatusArea(this.uuid, this._indicator);
+
+        Main.wm.addKeybinding('toggle-recording', this._gsettings,
+            Meta.KeyBindingFlags.NONE, Shell.ActionMode.NORMAL, () => this._toggle());
+        this._lastTargetId = this._gsettings.connect('changed::last-target', () => this._refreshMenu());
+        this._refreshState();
+    }
+
+    disable() {
+        this._destroyed = true;
+        Main.wm.removeKeybinding('toggle-recording');
+        if (this._lastTargetId) {
+            this._gsettings.disconnect(this._lastTargetId);
+            this._lastTargetId = 0;
+        }
+        this._removeTick();
+        if (this._proc)
+            this._detachStop();
+        if (this._killId) {
+            GLib.Source.remove(this._killId);
+            this._killId = 0;
+        }
+        this._cancellable?.cancel();
+        this._cancellable = null;
+        this._source?.destroy();
+        this._source = null;
+        this._indicator?.destroy();
+        this._indicator = null;
+        this._icon = null;
+        this._label = null;
+        this._items = {};
+        this._gsettings = null;
+        this._iconIdle = null;
+        this._iconRec = null;
+    }
+
+    // ---- menú ----
+    _buildMenu() {
+        const menu = this._indicator.menu;
+        const it = this._items;
+
+        it.stop = new PopupMenu.PopupMenuItem('Detener grabación  00:00');
+        it.stop.connect('activate', () => this._toggle());
+        it.screen = new PopupMenu.PopupMenuItem('Grabar pantalla completa');
+        it.screen.connect('activate', () => {
+            this._gsettings.set_string('last-target', 'screen');
+            this._start();
+        });
+        it.windows = new PopupMenu.PopupSubMenuMenuItem('Grabar una ventana');
+        const none = new PopupMenu.PopupMenuItem('No hay ventanas disponibles');
+        none.setSensitive(false);
+        it.windows.menu.addMenuItem(none);
+        menu.addMenuItem(it.stop);
+        menu.addMenuItem(it.screen);
+        menu.addMenuItem(it.windows);
+        menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+
+        it.systemAudio = new PopupMenu.PopupSwitchMenuItem('Audio del sistema', true);
+        it.systemAudio.connect('toggled', (_i, state) => this._setCeiboSetting('system-audio', state));
+        it.mic = new PopupMenu.PopupSwitchMenuItem('Micrófono', false);
+        it.mic.connect('toggled', (_i, state) => this._setCeiboSetting('mic', state));
+        menu.addMenuItem(it.systemAudio);
+        menu.addMenuItem(it.mic);
+        menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+
+        const prefs = new PopupMenu.PopupMenuItem('Ajustes…');
+        prefs.connect('activate', () => this._openSettingsWindow());
+        menu.addMenuItem(prefs);
+        const folder = new PopupMenu.PopupMenuItem('Abrir carpeta de grabaciones');
+        folder.connect('activate', () => this._openFolder());
+        menu.addMenuItem(folder);
+        menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+
+        const quit = new PopupMenu.PopupMenuItem('Salir');
+        quit.connect('activate', () => this._quit());
+        menu.addMenuItem(quit);
+
+        this._menuSignalId = menu.connect('open-state-changed', (_m, open) => {
+            if (open)
+                this._loadCeiboSettings();
+        });
+        this._refreshMenu();
+    }
+
+    _refreshMenu() {
+        const it = this._items;
+        if (!it.screen)
+            return;
+        const recording = this._proc !== null;
+        it.stop.visible = recording;
+        it.screen.visible = !recording;
+        it.windows.visible = !recording;
+        const isScreen = this._gsettings.get_string('last-target') === 'screen';
+        it.screen.setOrnament(isScreen ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
+    }
+
+    async _loadCeiboSettings() {
+        const settings = await this._readCeiboSettings();
+        if (this._destroyed || !settings || !this._items.mic)
+            return;
+        this._items.systemAudio.setToggleState(!!settings.systemAudio);
+        this._items.mic.setToggleState(!!settings.mic);
+    }
+
+    // ---- binarios ----
+    _findProgram(name) {
+        const custom = this._gsettings?.get_string('ceibo-path') ?? '';
+        if (custom !== '') {
+            const direct = GLib.file_test(custom, GLib.FileTest.IS_DIR)
+                ? GLib.build_filenamev([custom, name])
+                : (GLib.path_get_basename(custom) === name ? custom
+                    : GLib.build_filenamev([GLib.path_get_dirname(custom), name]));
+            if (GLib.file_test(direct, GLib.FileTest.IS_EXECUTABLE))
+                return direct;
+        }
+        const inPath = GLib.find_program_in_path(name);
+        if (inPath)
+            return inPath;
+        const local = GLib.build_filenamev([GLib.get_home_dir(), '.local', 'bin', name]);
+        return GLib.file_test(local, GLib.FileTest.IS_EXECUTABLE) ? local : null;
+    }
+
+    async _readCeiboSettings() {
+        const ceibo = this._findProgram('ceibo');
+        if (!ceibo)
+            return null;
+        const out = await runCapture([ceibo, 'settings']);
+        if (!out)
+            return null;
+        try {
+            return JSON.parse(out);
+        } catch (_e) {
+            return null;
+        }
+    }
+
+    async _setCeiboSetting(key, state) {
+        const ceibo = this._findProgram('ceibo');
+        if (!ceibo) {
+            this._notifyMissingCeibo();
+            return;
+        }
+        const out = await runCapture([ceibo, 'settings', 'set', key, state ? 'on' : 'off']);
+        if (out === null && !this._destroyed)
+            this._notify('Ceibo', 'No se pudo guardar el ajuste.');
+    }
+
+    _openSettingsWindow() {
+        const app = this._findProgram('ceibo-app');
+        if (!app) {
+            this._notify('Ceibo', 'Falta ceibo-app: instalalo y asegurate de que esté en el PATH o en ~/.local/bin.');
+            return;
+        }
+        try {
+            const proc = new Gio.Subprocess({argv: [app, '--settings'], flags: Gio.SubprocessFlags.NONE});
+            proc.init(null);
+        } catch (e) {
+            this._notify('Ceibo', `No se pudo abrir Ajustes: ${e.message}`);
+        }
+    }
+
+    _openFolder() {
+        const dir = recordingsDir();
+        GLib.mkdir_with_parents(dir, 0o755);
+        try {
+            Gio.AppInfo.launch_default_for_uri(Gio.File.new_for_path(dir).get_uri(), null);
+        } catch (e) {
+            this._notify('Ceibo', `No se pudo abrir la carpeta: ${e.message}`);
+        }
+    }
+
+    // ---- notificaciones ----
+    _notify(title, body, onActivate = null) {
+        if (this._destroyed)
+            return;
+        if (!this._source) {
+            this._source = new MessageTray.Source({title: 'Ceibo', iconName: 'media-record-symbolic'});
+            this._source.connect('destroy', () => {
+                this._source = null;
+            });
+            Main.messageTray.add(this._source);
+        }
+        const n = new MessageTray.Notification({source: this._source, title, body});
+        if (onActivate)
+            n.connect('activated', onActivate);
+        this._source.addNotification(n);
+    }
+
+    _notifyMissingCeibo() {
+        this._notify('Falta ceibo',
+            'No se encontró el comando «ceibo». Instalalo y asegurate de que esté en el PATH o en ~/.local/bin.');
+    }
+
+    // ---- grabación ----
+    _toggle() {
+        if (this._proc)
+            this._stop(false);
+        else
+            this._start();
+    }
+
+    async _start() {
+        if (this._proc || this._starting)
+            return;
+        if (GLib.getenv('XDG_SESSION_TYPE') === 'wayland') {
+            this._notify('Ceibo', WAYLAND_MESSAGE);
+            return;
+        }
+        const ceibo = this._findProgram('ceibo');
+        if (!ceibo) {
+            this._notifyMissingCeibo();
+            return;
+        }
+        if (!GLib.find_program_in_path('ffmpeg')) {
+            this._notify('Falta ffmpeg',
+                'Instalá ffmpeg (por ejemplo: sudo apt install ffmpeg, o sudo dnf install ffmpeg) y volvé a intentar.');
+            return;
+        }
+        this._starting = true;
+        const settings = await this._readCeiboSettings();
+        this._starting = false;
+        if (this._destroyed)
+            return;
+        this._notifyStart = settings ? settings.notifyStart === true : false;
+        this._notifySaved = settings ? settings.notifySaved !== false : true;
+
+        let proc;
+        try {
+            proc = new Gio.Subprocess({
+                argv: [ceibo, 'record'],
+                flags: Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE |
+                    Gio.SubprocessFlags.STDERR_PIPE,
+            });
+            proc.init(null);
+        } catch (e) {
+            this._notify('Ceibo', `No se pudo iniciar la grabación: ${e.message}`);
+            return;
+        }
+        this._proc = proc;
+        this._stopping = false;
+        this._outputPath = null;
+        this._lastStderr = '';
+        this._startedAt = GLib.get_monotonic_time();
+        this._readLines(proc.get_stdout_pipe(), line => {
+            const m = line.match(/^(?:Archivo|Grabación guardada):\s*(.+)$/);
+            if (m)
+                this._outputPath = m[1].trim();
+        });
+        this._readLines(proc.get_stderr_pipe(), line => {
+            if (line.trim() !== '')
+                this._lastStderr = line.trim();
+        });
+        proc.wait_async(this._cancellable, (p, res) => this._onExit(p, res));
+        this._tickId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 1, () => {
+            this._updateTime();
+            return GLib.SOURCE_CONTINUE;
+        });
+        this._refreshState();
+        if (this._notifyStart)
+            this._notify('Grabación iniciada', 'Ceibo está grabando la pantalla.');
+    }
+
+    _readLines(stream, onLine) {
+        const data = new Gio.DataInputStream({base_stream: stream});
+        const next = () => {
+            data.read_line_async(GLib.PRIORITY_DEFAULT, this._cancellable, (s, res) => {
+                try {
+                    const [bytes] = s.read_line_finish(res);
+                    if (bytes === null) {
+                        s.close_async(GLib.PRIORITY_DEFAULT, null, null);
+                        return;
+                    }
+                    onLine(new TextDecoder().decode(bytes));
+                    next();
+                } catch (_e) {
+                    // cancelado o cerrado
+                }
+            });
+        };
+        next();
+    }
+
+    // Pide a la CLI que termine (Enter por stdin); fuerza la salida si tarda.
+    _stop(quitAfter) {
+        if (!this._proc)
+            return;
+        this._quitAfterStop = this._quitAfterStop || quitAfter;
+        if (this._stopping)
+            return;
+        this._stopping = true;
+        const proc = this._proc;
+        const stdin = proc.get_stdin_pipe();
+        stdin.write_bytes_async(new GLib.Bytes('\n'), GLib.PRIORITY_DEFAULT, this._cancellable, (s, res) => {
+            try {
+                s.write_bytes_finish(res);
+            } catch (_e) {
+                // el proceso pudo haber terminado
+            }
+            s.close_async(GLib.PRIORITY_DEFAULT, null, null);
+        });
+        this._killId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, STOP_TIMEOUT_SECONDS, () => {
+            this._killId = 0;
+            proc.force_exit();
+            return GLib.SOURCE_REMOVE;
+        });
+        this._refreshState();
+    }
+
+    // disable() con grabación en curso: pide el cierre limpio sin esperar en el hilo principal.
+    // Excepción documentada: un único temporizador corto (≤10 s) sobrevive a disable() para
+    // poder forzar la salida si ffmpeg no cierra; no toca objetos del shell.
+    _detachStop() {
+        const proc = this._proc;
+        this._proc = null;
+        try {
+            proc.get_stdin_pipe().write_bytes(new GLib.Bytes('\n'), null);
+            proc.get_stdin_pipe().close(null);
+        } catch (_e) {
+            // ya terminó
+        }
+        let done = false;
+        proc.wait_async(null, (p, res) => {
+            done = true;
+            try {
+                p.wait_finish(res);
+            } catch (_e) {
+                // nada que hacer
+            }
+        });
+        GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, STOP_TIMEOUT_SECONDS, () => {
+            if (!done)
+                proc.force_exit();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _onExit(proc, res) {
+        try {
+            proc.wait_finish(res);
+        } catch (_e) {
+            return; // cancelado por disable()
+        }
+        if (this._destroyed || proc !== this._proc)
+            return;
+        const wasStopping = this._stopping;
+        const ok = proc.get_if_exited() && proc.get_exit_status() === 0;
+        this._removeTick();
+        if (this._killId) {
+            GLib.Source.remove(this._killId);
+            this._killId = 0;
+        }
+        this._proc = null;
+        this._stopping = false;
+        this._refreshState();
+
+        if (ok) {
+            this._finishSaved();
+        } else if (!wasStopping) {
+            const line = this._lastStderr || 'sin detalles';
+            this._notify('La grabación se detuvo', `ceibo terminó antes de tiempo: ${line}`);
+        } else {
+            this._notify('Grabación incompleta',
+                `ceibo no terminó bien; el archivo puede estar incompleto. ${this._lastStderr}`.trim());
+        }
+        if (this._quitAfterStop) {
+            this._quitAfterStop = false;
+            this._disableSelf();
+        }
+    }
+
+    async _finishSaved() {
+        const path = this._outputPath ?? this._newestRecording();
+        if (!this._notifySaved)
+            return;
+        if (!path) {
+            this._notify('Grabación guardada', 'La grabación quedó en la carpeta Grabaciones.');
+            return;
+        }
+        let size = null;
+        try {
+            const info = await new Promise((resolve, reject) => {
+                Gio.File.new_for_path(path).query_info_async('standard::size',
+                    Gio.FileQueryInfoFlags.NONE, GLib.PRIORITY_DEFAULT, this._cancellable, (f, r) => {
+                        try {
+                            resolve(f.query_info_finish(r));
+                        } catch (e) {
+                            reject(e);
+                        }
+                    });
+            });
+            size = info.get_size();
+        } catch (_e) {
+            size = null;
+        }
+        if (this._destroyed)
+            return;
+        const name = GLib.path_get_basename(path);
+        this._notify('Grabación guardada', size === null ? name : `${name} (${formatSize(size)})`,
+            () => this._openFolder());
+    }
+
+    // Respaldo si no se pudo leer la ruta de stdout: el archivo más nuevo de la carpeta.
+    _newestRecording() {
+        try {
+            const dir = Gio.File.new_for_path(recordingsDir());
+            const en = dir.enumerate_children('standard::name,time::modified',
+                Gio.FileQueryInfoFlags.NONE, null);
+            let best = null;
+            let bestTime = 0;
+            let info;
+            while ((info = en.next_file(null)) !== null) {
+                const t = info.get_modification_date_time()?.to_unix() ?? 0;
+                if (t >= bestTime) {
+                    bestTime = t;
+                    best = info.get_name();
+                }
+            }
+            en.close(null);
+            return best ? GLib.build_filenamev([recordingsDir(), best]) : null;
+        } catch (_e) {
+            return null;
+        }
+    }
+
+    // ---- estado visible ----
+    _elapsed() {
+        return Math.floor((GLib.get_monotonic_time() - this._startedAt) / 1000000);
+    }
+
+    _updateTime() {
+        if (!this._label || !this._proc)
+            return;
+        const text = formatElapsed(this._elapsed());
+        this._label.text = text;
+        this._items.stop?.label.set_text(`Detener grabación  ${text}`);
+    }
+
+    _refreshState() {
+        if (!this._indicator)
+            return;
+        const recording = this._proc !== null;
+        this._icon.gicon = recording ? this._iconRec : this._iconIdle;
+        this._label.visible = recording;
+        if (recording)
+            this._indicator.add_style_class_name('ceibo-recording');
+        else
+            this._indicator.remove_style_class_name('ceibo-recording');
+        if (recording)
+            this._updateTime();
+        this._refreshMenu();
+    }
+
+    _removeTick() {
+        if (this._tickId) {
+            GLib.Source.remove(this._tickId);
+            this._tickId = 0;
+        }
+    }
+
+    _quit() {
+        if (this._proc)
+            this._stop(true);
+        else
+            this._disableSelf();
+    }
+
+    _disableSelf() {
+        Main.extensionManager.disableExtension(this.uuid);
+    }
+}

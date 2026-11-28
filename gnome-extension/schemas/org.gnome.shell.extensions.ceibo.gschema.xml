@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.ceibo" path="/org/gnome/shell/extensions/ceibo/">
+    <key name="toggle-recording" type="as">
+      <default>['&lt;Control&gt;&lt;Alt&gt;r']</default>
+      <summary>Atajo para grabar o detener</summary>
+      <description>Atajo de teclado global que inicia o detiene la grabación.</description>
+    </key>
+    <key name="ceibo-path" type="s">
+      <default>''</default>
+      <summary>Ruta de ceibo</summary>
+      <description>Carpeta o ruta del comando ceibo. Vacío: se busca en PATH y en ~/.local/bin.</description>
+    </key>
+    <key name="last-target" type="s">
+      <default>'screen'</default>
+      <summary>Último destino de grabación</summary>
+      <description>Destino usado al grabar con un clic: «screen» (pantalla completa).</description>
+    </key>
+  </schema>
+</schemalist>

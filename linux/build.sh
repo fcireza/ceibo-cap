@@ -24,5 +24,8 @@ Requires ffmpeg and a PulseAudio/PipeWire-pulse session. X11 capture for now
 (Wayland capture through the desktop portal is planned).
 TXT
 tar -C "$STAGE" -czf "dist/${NAME}.tar.gz" "$NAME"
+# The GNOME Shell extension ships next to the CLI package.
+./gnome-extension/pack.sh
+cp gnome-extension/dist/*.shell-extension.zip dist/
 "$STAGE/$NAME/ceibo" version
 echo "Built dist/${NAME}.tar.gz"

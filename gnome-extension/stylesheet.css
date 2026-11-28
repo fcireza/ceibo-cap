@@ -1,0 +1,8 @@
+.ceibo-time {
+  font-weight: bold;
+  font-feature-settings: "tnum";
+  margin-left: 4px;
+}
+.ceibo-recording .ceibo-time {
+  color: #ff6b66;
+}

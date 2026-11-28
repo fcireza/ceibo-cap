@@ -90,6 +90,34 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+  gnome-extension:
+    name: gnome-extension
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tools
+        run: sudo apt-get install -y --no-install-recommends libglib2.0-dev-bin zip
+      - name: Validate (syntax, schema, scripts)
+        run: |
+          cp gnome-extension/extension.js "$RUNNER_TEMP/extension.mjs"
+          node --check "$RUNNER_TEMP/extension.mjs"
+          python3 -c "import json; json.load(open('gnome-extension/metadata.json'))"
+          glib-compile-schemas --strict --dry-run gnome-extension/schemas
+          bash -n gnome-extension/pack.sh gnome-extension/install.sh
+      - name: Pack
+        run: ./gnome-extension/pack.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ceibo-gnome-extension
+          path: gnome-extension/dist/*.zip
+          retention-days: 7
+          if-no-files-found: error
+
   workflows-lint:
     name: workflows-lint
     runs-on: ubuntu-latest

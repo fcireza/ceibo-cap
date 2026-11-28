@@ -52,6 +52,9 @@
           },
           {
             "context": "rust (windows-2025)"
+          },
+          {
+            "context": "gnome-extension"
           }
         ]
       }
