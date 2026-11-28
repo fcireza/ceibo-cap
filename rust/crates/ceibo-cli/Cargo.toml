@@ -1,0 +1,19 @@
+[package]
+name = "ceibo-cli"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "ceibo"
+path = "src/main.rs"
+
+[dependencies]
+ceibo-core = { path = "../ceibo-core" }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

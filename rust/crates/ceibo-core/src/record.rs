@@ -1,0 +1,475 @@
+//! Constructor puro del comando ffmpeg (no lanza procesos).
+
+use crate::quality::{output_size, VideoCodec};
+use crate::settings::Settings;
+use std::fmt;
+use std::path::PathBuf;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TargetOs {
+    Linux,
+    Windows,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Target {
+    Screen,
+    /// Linux: id de ventana X11. Windows: título de la ventana.
+    Window(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecordRequest {
+    pub target: Target,
+    pub settings: Settings,
+    pub output: PathBuf,
+    /// Tamaño de la pantalla, si se conoce, para calcular la escala exacta.
+    pub screen_size: Option<(u32, u32)>,
+    /// Solo Linux.
+    pub display: String,
+    /// Solo Windows: nombre del dispositivo dshow del micrófono.
+    pub mic_device: Option<String>,
+}
+
+impl RecordRequest {
+    pub fn new(target: Target, settings: Settings, output: PathBuf) -> Self {
+        Self {
+            target,
+            settings,
+            output,
+            screen_size: None,
+            display: ":0.0".into(),
+            mic_device: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RecordError {
+    MicDeviceRequired,
+    SystemAudioUnsupported,
+}
+
+impl fmt::Display for RecordError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::MicDeviceRequired => {
+                f.write_str("En Windows hace falta indicar el micrófono con --mic-device NOMBRE.")
+            }
+            Self::SystemAudioUnsupported => f.write_str(
+                "El audio del sistema todavía no está disponible en Windows. \
+                 Desactívalo con `ceibo settings set system-audio off`.",
+            ),
+        }
+    }
+}
+
+impl std::error::Error for RecordError {}
+
+fn push(args: &mut Vec<String>, items: &[&str]) {
+    args.extend(items.iter().map(|s| (*s).to_string()));
+}
+
+pub fn build_ffmpeg_args(req: &RecordRequest, os: TargetOs) -> Result<Vec<String>, RecordError> {
+    let s = &req.settings;
+    let mut args = Vec::new();
+    let mut audio_inputs = 0;
+
+    match os {
+        TargetOs::Linux => {
+            push(
+                &mut args,
+                &["-f", "x11grab", "-framerate", &s.fps.to_string()],
+            );
+            if let Target::Window(id) = &req.target {
+                push(&mut args, &["-window_id", id]);
+            }
+            push(&mut args, &["-i", &req.display]);
+            if s.mic {
+                push(&mut args, &["-f", "pulse", "-i", "default"]);
+                audio_inputs += 1;
+            }
+            if s.system_audio {
+                push(&mut args, &["-f", "pulse", "-i", "@DEFAULT_MONITOR@"]);
+                audio_inputs += 1;
+            }
+        }
+        TargetOs::Windows => {
+            if s.system_audio {
+                return Err(RecordError::SystemAudioUnsupported);
+            }
+            let mic = match (s.mic, &req.mic_device) {
+                (true, None) => return Err(RecordError::MicDeviceRequired),
+                (true, Some(d)) => Some(d),
+                (false, _) => None,
+            };
+            push(
+                &mut args,
+                &["-f", "gdigrab", "-framerate", &s.fps.to_string()],
+            );
+            match &req.target {
+                Target::Screen => push(&mut args, &["-i", "desktop"]),
+                Target::Window(title) => push(&mut args, &["-i", &format!("title={title}")]),
+            }
+            if let Some(device) = mic {
+                push(
+                    &mut args,
+                    &["-f", "dshow", "-i", &format!("audio={device}")],
+                );
+                audio_inputs += 1;
+            }
+        }
+    }
+
+    match audio_inputs {
+        0 => push(&mut args, &["-an"]),
+        1 => push(&mut args, &["-map", "0:v", "-map", "1:a"]),
+        _ => push(
+            &mut args,
+            &[
+                "-filter_complex",
+                "[1:a][2:a]amix=inputs=2:duration=longest[a]",
+                "-map",
+                "0:v",
+                "-map",
+                "[a]",
+            ],
+        ),
+    }
+
+    match s.codec {
+        VideoCodec::H264 => push(
+            &mut args,
+            &["-c:v", "libx264", "-preset", "veryfast", "-crf", "23"],
+        ),
+        VideoCodec::Hevc => push(
+            &mut args,
+            &[
+                "-c:v", "libx265", "-preset", "veryfast", "-crf", "28", "-tag:v", "hvc1",
+            ],
+        ),
+    }
+    if let Some(max) = s.resolution.max_height() {
+        let filter = match req.screen_size {
+            Some((w, h)) => {
+                let (w, h) = output_size(w, h, Some(max));
+                format!("scale={w}:{h}")
+            }
+            None => format!("scale=-2:{max}"),
+        };
+        push(&mut args, &["-vf", &filter]);
+    }
+    push(&mut args, &["-pix_fmt", "yuv420p"]);
+
+    if audio_inputs > 0 {
+        push(
+            &mut args,
+            &[
+                "-c:a",
+                "aac",
+                "-ar",
+                &s.audio.sample_rate().to_string(),
+                "-ac",
+                &s.audio.channels().to_string(),
+            ],
+        );
+    }
+    push(
+        &mut args,
+        &[
+            "-movflags",
+            "+frag_keyframe+empty_moov+default_base_moof",
+            "-y",
+        ],
+    );
+    args.push(req.output.to_string_lossy().into_owned());
+    Ok(args)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::quality::{AudioQuality, QualityPreset, VideoResolution};
+
+    fn req(f: impl FnOnce(&mut RecordRequest)) -> RecordRequest {
+        let settings = Settings {
+            system_audio: false,
+            ..Settings::default()
+        };
+        let mut r = RecordRequest::new(Target::Screen, settings, PathBuf::from("out.mp4"));
+        f(&mut r);
+        r
+    }
+
+    fn v(items: &[&str]) -> Vec<String> {
+        items.iter().map(|s| (*s).to_string()).collect()
+    }
+
+    #[test]
+    fn linux_screen_no_audio_exact() {
+        let args = build_ffmpeg_args(&req(|_| {}), TargetOs::Linux).expect("args");
+        assert_eq!(
+            args,
+            v(&[
+                "-f",
+                "x11grab",
+                "-framerate",
+                "30",
+                "-i",
+                ":0.0",
+                "-an",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "veryfast",
+                "-crf",
+                "23",
+                "-pix_fmt",
+                "yuv420p",
+                "-movflags",
+                "+frag_keyframe+empty_moov+default_base_moof",
+                "-y",
+                "out.mp4"
+            ])
+        );
+    }
+
+    #[test]
+    fn linux_window_adds_window_id_before_input() {
+        let r = req(|r| {
+            r.target = Target::Window("0x1a00003".into());
+            r.display = ":1".into();
+        });
+        let args = build_ffmpeg_args(&r, TargetOs::Linux).expect("args");
+        assert_eq!(
+            &args[..8],
+            &v(&[
+                "-f",
+                "x11grab",
+                "-framerate",
+                "30",
+                "-window_id",
+                "0x1a00003",
+                "-i",
+                ":1"
+            ])[..]
+        );
+    }
+
+    #[test]
+    fn linux_system_audio_only_maps_input_one() {
+        let r = req(|r| r.settings.system_audio = true);
+        let args = build_ffmpeg_args(&r, TargetOs::Linux).expect("args");
+        assert_eq!(
+            &args[6..],
+            &v(&[
+                "-f",
+                "pulse",
+                "-i",
+                "@DEFAULT_MONITOR@",
+                "-map",
+                "0:v",
+                "-map",
+                "1:a",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "veryfast",
+                "-crf",
+                "23",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                "-ar",
+                "48000",
+                "-ac",
+                "2",
+                "-movflags",
+                "+frag_keyframe+empty_moov+default_base_moof",
+                "-y",
+                "out.mp4"
+            ])[..]
+        );
+    }
+
+    #[test]
+    fn linux_mic_only_uses_pulse_default() {
+        let r = req(|r| r.settings.mic = true);
+        let args = build_ffmpeg_args(&r, TargetOs::Linux).expect("args");
+        assert_eq!(
+            &args[6..14],
+            &v(&["-f", "pulse", "-i", "default", "-map", "0:v", "-map", "1:a"])[..]
+        );
+        assert!(!args.contains(&"-an".to_string()));
+    }
+
+    #[test]
+    fn linux_both_audio_inputs_are_mixed() {
+        let r = req(|r| {
+            r.settings.mic = true;
+            r.settings.system_audio = true;
+        });
+        let args = build_ffmpeg_args(&r, TargetOs::Linux).expect("args");
+        assert_eq!(
+            &args[6..20],
+            &v(&[
+                "-f",
+                "pulse",
+                "-i",
+                "default",
+                "-f",
+                "pulse",
+                "-i",
+                "@DEFAULT_MONITOR@",
+                "-filter_complex",
+                "[1:a][2:a]amix=inputs=2:duration=longest[a]",
+                "-map",
+                "0:v",
+                "-map",
+                "[a]"
+            ])[..]
+        );
+    }
+
+    #[test]
+    fn hevc_encoding_and_audio_quality() {
+        let r = req(|r| {
+            r.settings.apply_preset(QualityPreset::Small);
+            r.settings.mic = true;
+        });
+        let args = build_ffmpeg_args(&r, TargetOs::Linux)
+            .expect("args")
+            .join(" ");
+        assert!(args.contains("-c:v libx265 -preset veryfast -crf 28 -tag:v hvc1"));
+        assert!(args.contains("-c:a aac -ar 24000 -ac 2"));
+        assert!(args.contains("-framerate 15"));
+        let mut r = r;
+        r.settings.audio = AudioQuality::Low;
+        let args = build_ffmpeg_args(&r, TargetOs::Linux)
+            .expect("args")
+            .join(" ");
+        assert!(args.contains("-c:a aac -ar 16000 -ac 1"));
+    }
+
+    #[test]
+    fn scale_uses_screen_size_when_known() {
+        let r = req(|r| {
+            r.settings.resolution = VideoResolution::P1080;
+            r.screen_size = Some((2560, 1440));
+        });
+        let args = build_ffmpeg_args(&r, TargetOs::Linux).expect("args");
+        let i = args.iter().position(|a| a == "-vf").expect("-vf");
+        assert_eq!(args[i + 1], "scale=1920:1080");
+        assert_eq!(args[i + 2], "-pix_fmt");
+    }
+
+    #[test]
+    fn scale_falls_back_to_auto_width_and_original_has_none() {
+        let r = req(|r| r.settings.resolution = VideoResolution::P720);
+        let args = build_ffmpeg_args(&r, TargetOs::Windows).expect("args");
+        let i = args.iter().position(|a| a == "-vf").expect("-vf");
+        assert_eq!(args[i + 1], "scale=-2:720");
+        let args = build_ffmpeg_args(&req(|_| {}), TargetOs::Windows).expect("args");
+        assert!(!args.contains(&"-vf".to_string()));
+    }
+
+    #[test]
+    fn windows_screen_exact() {
+        let args = build_ffmpeg_args(&req(|_| {}), TargetOs::Windows).expect("args");
+        assert_eq!(
+            args,
+            v(&[
+                "-f",
+                "gdigrab",
+                "-framerate",
+                "30",
+                "-i",
+                "desktop",
+                "-an",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "veryfast",
+                "-crf",
+                "23",
+                "-pix_fmt",
+                "yuv420p",
+                "-movflags",
+                "+frag_keyframe+empty_moov+default_base_moof",
+                "-y",
+                "out.mp4"
+            ])
+        );
+    }
+
+    #[test]
+    fn windows_window_uses_title() {
+        let r = req(|r| r.target = Target::Window("Bloc de notas".into()));
+        let args = build_ffmpeg_args(&r, TargetOs::Windows).expect("args");
+        assert_eq!(&args[4..6], &v(&["-i", "title=Bloc de notas"])[..]);
+    }
+
+    #[test]
+    fn windows_mic_uses_dshow_device() {
+        let r = req(|r| {
+            r.settings.mic = true;
+            r.mic_device = Some("Micrófono (USB)".into());
+        });
+        let args = build_ffmpeg_args(&r, TargetOs::Windows).expect("args");
+        assert_eq!(
+            &args[6..14],
+            &v(&[
+                "-f",
+                "dshow",
+                "-i",
+                "audio=Micrófono (USB)",
+                "-map",
+                "0:v",
+                "-map",
+                "1:a"
+            ])[..]
+        );
+        assert!(args.join(" ").contains("-c:a aac -ar 48000 -ac 2"));
+    }
+
+    #[test]
+    fn windows_mic_without_device_errors() {
+        let r = req(|r| r.settings.mic = true);
+        assert_eq!(
+            build_ffmpeg_args(&r, TargetOs::Windows),
+            Err(RecordError::MicDeviceRequired)
+        );
+    }
+
+    #[test]
+    fn windows_system_audio_is_unsupported() {
+        let r = req(|r| r.settings.system_audio = true);
+        assert_eq!(
+            build_ffmpeg_args(&r, TargetOs::Windows),
+            Err(RecordError::SystemAudioUnsupported)
+        );
+    }
+
+    #[test]
+    fn output_path_with_spaces_stays_one_argument() {
+        for os in [TargetOs::Linux, TargetOs::Windows] {
+            let r = req(|r| r.output = PathBuf::from("/tmp/Mis Videos/Grabaciones/a b.mp4"));
+            let args = build_ffmpeg_args(&r, os).expect("args");
+            assert_eq!(
+                args.last().map(String::as_str),
+                Some("/tmp/Mis Videos/Grabaciones/a b.mp4")
+            );
+        }
+    }
+
+    #[test]
+    fn error_messages_are_spanish() {
+        assert!(RecordError::MicDeviceRequired
+            .to_string()
+            .contains("--mic-device"));
+        assert!(RecordError::SystemAudioUnsupported
+            .to_string()
+            .contains("audio del sistema"));
+    }
+}

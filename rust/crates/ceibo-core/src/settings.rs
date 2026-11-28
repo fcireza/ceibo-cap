@@ -1,0 +1,264 @@
+//! Ajustes persistidos en JSON (espejo de `Prefs` en main.swift).
+
+use crate::quality::{AudioQuality, QualityPreset, VideoCodec, VideoResolution, FPS_VALUES};
+use serde::de::{DeserializeOwned, Deserializer};
+use serde::{Deserialize, Serialize};
+use std::io;
+use std::path::{Path, PathBuf};
+
+pub const BIG_GB_VALUES: [u32; 3] = [2, 5, 10];
+
+/// Un valor inválido o de tipo incorrecto cae al default solo en ese campo.
+fn lenient<'de, D, T>(d: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: DeserializeOwned + Default,
+{
+    let v = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(v).unwrap_or_default())
+}
+
+fn t() -> bool {
+    true
+}
+fn default_fps() -> u32 {
+    30
+}
+fn default_target() -> String {
+    "screen".into()
+}
+fn default_big_gb() -> u32 {
+    5
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Settings {
+    #[serde(deserialize_with = "lenient")]
+    pub resolution: VideoResolution,
+    #[serde(deserialize_with = "lenient_fps")]
+    pub fps: u32,
+    #[serde(deserialize_with = "lenient")]
+    pub codec: VideoCodec,
+    #[serde(deserialize_with = "lenient")]
+    pub audio: AudioQuality,
+    #[serde(deserialize_with = "lenient_true")]
+    pub system_audio: bool,
+    #[serde(deserialize_with = "lenient")]
+    pub mic: bool,
+    #[serde(deserialize_with = "lenient_target")]
+    pub last_target: String,
+    #[serde(deserialize_with = "lenient_true")]
+    pub notify_saved: bool,
+    #[serde(deserialize_with = "lenient")]
+    pub notify_start: bool,
+    #[serde(deserialize_with = "lenient_true")]
+    pub notify_disk: bool,
+    #[serde(deserialize_with = "lenient_true")]
+    pub notify_big: bool,
+    #[serde(deserialize_with = "lenient_big_gb")]
+    pub notify_big_gb: u32,
+    #[serde(deserialize_with = "lenient")]
+    pub launch_at_login: bool,
+}
+
+fn lenient_true<'de, D: Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
+    let v = serde_json::Value::deserialize(d)?;
+    Ok(v.as_bool().unwrap_or_else(t))
+}
+
+fn lenient_fps<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    let n: u32 = lenient::<D, Option<u32>>(d)?.unwrap_or_else(default_fps);
+    Ok(if FPS_VALUES.contains(&n) {
+        n
+    } else {
+        default_fps()
+    })
+}
+
+fn lenient_big_gb<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    let n: u32 = lenient::<D, Option<u32>>(d)?.unwrap_or_else(default_big_gb);
+    Ok(if BIG_GB_VALUES.contains(&n) {
+        n
+    } else {
+        default_big_gb()
+    })
+}
+
+fn lenient_target<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    let s: Option<String> = lenient(d)?;
+    Ok(s.unwrap_or_else(default_target))
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            resolution: VideoResolution::Original,
+            fps: default_fps(),
+            codec: VideoCodec::H264,
+            audio: AudioQuality::High,
+            system_audio: true,
+            mic: false,
+            last_target: default_target(),
+            notify_saved: true,
+            notify_start: false,
+            notify_disk: true,
+            notify_big: true,
+            notify_big_gb: default_big_gb(),
+            launch_at_login: false,
+        }
+    }
+}
+
+impl Settings {
+    pub fn apply_preset(&mut self, preset: QualityPreset) {
+        self.resolution = preset.resolution();
+        self.fps = preset.fps();
+        self.codec = preset.codec();
+        self.audio = preset.audio();
+    }
+
+    /// El preset que coincide con los valores actuales, `None` si está personalizado.
+    pub fn preset(&self) -> Option<QualityPreset> {
+        QualityPreset::matching(self.resolution, self.fps, self.codec, self.audio)
+    }
+
+    /// Carga los ajustes; archivo ausente o dañado devuelve los valores por defecto.
+    pub fn load(path: &Path) -> Settings {
+        std::fs::read_to_string(path)
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default()
+    }
+
+    /// Guarda en JSON con sangría, creando la carpeta si falta.
+    pub fn save(&self, path: &Path) -> io::Result<()> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let json = serde_json::to_string_pretty(self).map_err(io::Error::other)?;
+        std::fs::write(path, json)
+    }
+}
+
+/// `<config_dir>/ceibo/settings.json`
+pub fn default_settings_path() -> Option<PathBuf> {
+    dirs::config_dir().map(|d| d.join("ceibo").join("settings.json"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tmp() -> tempfile::TempDir {
+        tempfile::tempdir().expect("tempdir")
+    }
+
+    #[test]
+    fn defaults_match_swift() {
+        let s = Settings::default();
+        assert_eq!(s.resolution, VideoResolution::Original);
+        assert_eq!(s.fps, 30);
+        assert_eq!(s.codec, VideoCodec::H264);
+        assert_eq!(s.audio, AudioQuality::High);
+        assert!(s.system_audio && !s.mic);
+        assert_eq!(s.last_target, "screen");
+        assert!(s.notify_saved && !s.notify_start && s.notify_disk && s.notify_big);
+        assert_eq!(s.notify_big_gb, 5);
+        assert!(!s.launch_at_login);
+        assert_eq!(s.preset(), Some(QualityPreset::High));
+    }
+
+    #[test]
+    fn json_uses_camel_case_keys() {
+        let json = serde_json::to_string(&Settings::default()).expect("json");
+        for k in [
+            "systemAudio",
+            "lastTarget",
+            "notifySaved",
+            "notifyBigGb",
+            "launchAtLogin",
+        ] {
+            assert!(json.contains(k), "falta {k}: {json}");
+        }
+    }
+
+    #[test]
+    fn save_then_load_roundtrips_and_creates_dirs() {
+        let dir = tmp();
+        let path = dir.path().join("a").join("settings.json");
+        let mut s = Settings::default();
+        s.apply_preset(QualityPreset::Small);
+        s.mic = true;
+        s.last_target = "firefox".into();
+        s.notify_big_gb = 10;
+        s.save(&path).expect("save");
+        assert!(std::fs::read_to_string(&path).expect("read").contains('\n'));
+        assert_eq!(Settings::load(&path), s);
+    }
+
+    #[test]
+    fn missing_file_gives_defaults() {
+        let dir = tmp();
+        assert_eq!(
+            Settings::load(&dir.path().join("no.json")),
+            Settings::default()
+        );
+    }
+
+    #[test]
+    fn corrupt_file_gives_defaults() {
+        let dir = tmp();
+        let path = dir.path().join("s.json");
+        std::fs::write(&path, "{ esto no es json").expect("write");
+        assert_eq!(Settings::load(&path), Settings::default());
+    }
+
+    #[test]
+    fn invalid_values_fall_back_field_by_field() {
+        let dir = tmp();
+        let path = dir.path().join("s.json");
+        std::fs::write(
+            &path,
+            r#"{"resolution":"4k","fps":24,"codec":"hevc","audio":5,"mic":"si",
+                "systemAudio":false,"notifyBigGb":3,"lastTarget":7,"notifyStart":true}"#,
+        )
+        .expect("write");
+        let s = Settings::load(&path);
+        assert_eq!(s.resolution, VideoResolution::Original);
+        assert_eq!(s.fps, 30);
+        assert_eq!(s.codec, VideoCodec::Hevc);
+        assert_eq!(s.audio, AudioQuality::High);
+        assert!(!s.mic);
+        assert!(!s.system_audio);
+        assert_eq!(s.notify_big_gb, 5);
+        assert_eq!(s.last_target, "screen");
+        assert!(s.notify_start);
+        assert!(s.notify_saved);
+    }
+
+    #[test]
+    fn apply_preset_sets_the_four_values() {
+        let mut s = Settings::default();
+        s.apply_preset(QualityPreset::Small);
+        assert_eq!(
+            (s.resolution, s.fps, s.codec, s.audio),
+            (
+                VideoResolution::P720,
+                15,
+                VideoCodec::Hevc,
+                AudioQuality::Medium
+            )
+        );
+        assert_eq!(s.preset(), Some(QualityPreset::Small));
+        s.fps = 60;
+        assert_eq!(s.preset(), None);
+    }
+
+    #[test]
+    fn default_path_ends_with_ceibo_settings() {
+        if let Some(p) = default_settings_path() {
+            assert!(p.ends_with("ceibo/settings.json"));
+        }
+    }
+}
