@@ -13,8 +13,9 @@ Simplest possible UX; saves into a subfolder of the system Videos dir.
 - S9: "Que diga Salir, solamente" (menu item text is exactly "Salir"; quitting while recording stops and saves first)
 - S10: notifications: guardada (on), iniciada (off by default), poco espacio (<10 GB free, on), archivo grande (2/5/10 GB, default 5, on), falta de permiso (always, with button to open System Settings)
 - S11: "agrega un Salir"/"listo para un install cotidiano": launch at login, global shortcut ⌥⌘R, one-click left click, right click menu (menu design: ~/design/ceibo-settings/04-menu-barra.html)
+- S12: "genera uma rama para linux y windows y trabaja ahi" (branch feat/linux-windows holds the Linux and Windows work; Rust workspace under rust/, packaging in linux/ and windows/)
+- S13: Linux/Windows MVP scope (agreed here, to be confirmed by real-machine tests): Rust core with the same settings, presets, notification rules and output paths as the Mac app, plus a CLI recorder that drives ffmpeg (Linux: X11 x11grab + PulseAudio/PipeWire-pulse; Windows: gdigrab + dshow). Tray UI (Tauri), Wayland portal capture and Windows WASAPI loopback are later.
 
-## Tasks
 - [x] T1 (S3,S5) SwiftPM menu-bar app skeleton + .app bundling script, builds
 - [~] T2 (code written, builds; not yet verified recording) (S1,S2,S4) ScreenCaptureKit recording: screen or app, system audio/mic toggles, saves to ~/Movies/Grabaciones
 - [ ] T3 (S1-S4) Verify on this Mac (permissions, file plays, audio tracks)
@@ -22,6 +23,10 @@ Simplest possible UX; saves into a subfolder of the system Videos dir.
 - [x] T6 (commit 0e8bbc6; builds, scratch-checked pure fns, runtime unverified) (S10) Notifications: iniciada/poco espacio/archivo grande/falta de permiso + toggles persisted
 - [x] T7 (commit 0e8bbc6; runtime unverified) (S11) Launch at login (SMAppService) and global shortcut ⌥⌘R
 - [x] T8 (icon + scripts/install.sh; install not run) (S11) Install script: copy to ~/Applications, icon
+- [ ] T9 (S12,S13) rust/ workspace: ceibo-core (settings JSON, presets, quality, alert rules, paths, ffmpeg argument builder) + ceibo-cli, unit-tested on all OS
+- [ ] T10 (S12) CI matrix (ubuntu, windows, macOS) for cargo fmt/clippy/test and packaging
+- [ ] T11 (S12) linux/build.sh and windows/build.ps1 producing release files in dist/
+- [ ] T12 (S13) Real-machine verification on Linux and Windows (needs the user's machines)
 - [ ] T4 (S4,S5) Linux backend (later, separate decision)
 
 ## Log
@@ -33,3 +38,4 @@ Simplest possible UX; saves into a subfolder of the system Videos dir.
 - L6: user chose to continue with quality presets (Pequena/Normal/Alta) while away from the Mac; fine settings moved under Ajustes > Avanzado.
 - L7: user asked for a settings UX/UI and a daily-install-ready Mac app. Design directions written to ~/design/ceibo-settings/ (01 tabs, 02 single page, 03 popover); web design system (gentle-dot) intentionally not applied: native macOS look. Awaiting direction choice.
 - L8: settings design 02 chosen with sections; "Avanzado" renamed to Personalizado then replaced by Video/Sonido sections; Guardar/Cancelar added; menu simplified to one "Ajustes…" entry; Avisos section added (guardada, iniciada[off], poco espacio <10GB, archivo grande 2/5/10GB, falta de permiso siempre). Implementation in Swift still pending.
+- L9: user: "genera uma rama para linux y windows y trabaja ahi". Branch feat/linux-windows created from main (1b41011). Cannot run Linux/Windows here: logic is unit-tested on macOS and verified on GitHub runners via CI once pushed.
