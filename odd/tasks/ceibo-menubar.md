@@ -15,7 +15,11 @@ Simplest possible UX; saves into a subfolder of the system Videos dir.
 - S11: "agrega un Salir"/"listo para un install cotidiano": launch at login, global shortcut ⌥⌘R, one-click left click, right click menu (menu design: ~/design/ceibo-settings/04-menu-barra.html)
 - S12: "genera uma rama para linux y windows y trabaja ahi" (branch feat/linux-windows holds the Linux and Windows work; Rust workspace under rust/, packaging in linux/ and windows/)
 - S13: Linux/Windows MVP scope (agreed here, to be confirmed by real-machine tests): Rust core with the same settings, presets, notification rules and output paths as the Mac app, plus a CLI recorder that drives ffmpeg (Linux: X11 x11grab + PulseAudio/PipeWire-pulse; Windows: gdigrab + dshow). Tray UI (Tauri), Wayland portal capture and Windows WASAPI loopback are later.
+- S14: "soluciona esos problemas, como se ve las setting en esos sistemas? la idea es mantener algo similar siempre. ademas de sus barras de herramientas" (Linux/Windows get a tray/toolbar icon with the same menu items and order as the Mac app, and the SAME Settings window content; design in docs/design/05-plataformas.html, Settings body from docs/design/02-una-pagina.html)
+- S15: Stack decision (from the intent "algo similar siempre"): Tauri 2 app crate `rust/crates/ceibo-app` reusing the approved HTML Settings design, official Tauri plugins for notifications, autostart and global shortcut; the Mac app stays native Swift.
+- S16: Fix the listed Linux/Windows limitations: timestamps in local time; Windows records without system audio instead of failing (with a warning) until WASAPI loopback exists; tray UI, notifications, launch at login and global shortcut. Hardware-dependent items (Wayland portal capture, Windows WASAPI loopback) need real machines and come after.
 
+## Tasks
 - [x] T1 (S3,S5) SwiftPM menu-bar app skeleton + .app bundling script, builds
 - [~] T2 (code written, builds; not yet verified recording) (S1,S2,S4) ScreenCaptureKit recording: screen or app, system audio/mic toggles, saves to ~/Movies/Grabaciones
 - [ ] T3 (S1-S4) Verify on this Mac (permissions, file plays, audio tracks)
