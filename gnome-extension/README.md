@@ -1,5 +1,9 @@
 # Ceibo for GNOME Shell
 
+> **Wayland is not supported yet.** On Wayland sessions (default on current Ubuntu and Fedora) the
+> extension cannot record: it shows the notification «La captura en Wayland todavía no está
+> disponible; iniciá sesión con X11 o esperá la próxima versión» and does nothing else. Use an X11 session.
+
 Native top-bar indicator for the Ceibo screen recorder. GNOME hides classic tray icons, and an
 extension can tell the buttons apart: **left click** starts/stops recording, **right click** opens
 the menu (same items and order as the Mac app). While recording the icon is red and shows `mm:ss`.
@@ -22,6 +26,35 @@ gnome-extensions enable ceibo@fcireza.github.io
 
 On Wayland, log out and back in first. `./pack.sh` writes
 `dist/ceibo@fcireza.github.io.shell-extension.zip`.
+
+## Lock screen and shutdown behaviour
+
+`metadata.json` declares `"session-modes": ["user", "unlock-dialog"]`, so GNOME keeps the extension
+enabled while the screen is locked and a recording in progress survives a lock. A real disable
+(turning the extension off, "Salir") asks the CLI to finish cleanly (Enter on stdin) without blocking
+the shell, keeps draining its stdout/stderr until it exits, and removes every handler and source.
+One exception remains: a single GLib timeout of at most 5 s outlives `disable()` while the recording is
+being finalized. It is removed as soon as the process exits; if it fires, it force-exits the CLI.
+Without it a hung ffmpeg would stay running. It touches no shell objects. Starting a recording reads
+`ceibo settings` with a 5 s limit; if that fails it falls back to defaults (notify on save only) and
+records anyway.
+
+## CLI contract
+
+The extension depends on these `ceibo` behaviours (parsed in `lib.js`, tested in `lib.test.mjs`):
+
+| Command | Contract |
+| --- | --- |
+| `ceibo record` | Stops cleanly when a newline arrives on stdin; stdout prints `Archivo: <path>` or `Grabación guardada: <path>` |
+| `ceibo settings` | Prints JSON with `systemAudio`, `mic`, `notifyStart`, `notifySaved` |
+| `ceibo settings set <key> on\|off` | Saves the key (`system-audio`, `mic`); exit code 0 on success |
+
+If stdout gives no path, the notification falls back to the newest file in the recordings folder
+modified since the recording started (only when save notifications are on).
+
+## Tests
+
+`node --test gnome-extension/lib.test.mjs` (pure helpers only; the GNOME Shell code cannot run there).
 
 ## Known limits
 

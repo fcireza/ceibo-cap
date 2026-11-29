@@ -8,10 +8,10 @@ mkdir -p "$OUT"
 if command -v gnome-extensions >/dev/null 2>&1; then
   gnome-extensions pack --force --out-dir="$OUT" \
     --schema=schemas/org.gnome.shell.extensions.ceibo.gschema.xml \
-    --extra-source=icons .
+    --extra-source=lib.js --extra-source=icons .
 else
   ZIP="$PWD/$OUT/$UUID.shell-extension.zip"
   rm -f "$ZIP"
-  zip -r "$ZIP" metadata.json extension.js stylesheet.css icons schemas -x '*.compiled' 'gschemas.compiled'
+  zip -r "$ZIP" metadata.json extension.js lib.js stylesheet.css icons schemas -x '*.compiled' 'gschemas.compiled'
 fi
 echo "Listo: $OUT/$UUID.shell-extension.zip"

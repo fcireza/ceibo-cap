@@ -13,28 +13,17 @@ import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags} from './lib.js';
+
 const STOP_TIMEOUT_SECONDS = 10;
+// Tras disable(): ventana máxima antes de forzar la salida de la CLI.
+const DETACH_TIMEOUT_SECONDS = 5;
+const SETTINGS_TIMEOUT_SECONDS = 5;
 const WAYLAND_MESSAGE = 'La captura en Wayland todavía no está disponible; iniciá sesión con X11 o esperá la próxima versión';
 
 // TODO(Wayland): la captura en Wayland debería usar la API D-Bus
 // `org.gnome.Shell.Screencast` (solo para el propio shell) o, de forma general, el
 // portal xdg-desktop-portal ScreenCast + PipeWire. No está implementado ni probado.
-
-function pad(n) {
-    return String(n).padStart(2, '0');
-}
-
-function formatElapsed(seconds) {
-    return `${pad(Math.floor(seconds / 60))}:${pad(seconds % 60)}`;
-}
-
-function formatSize(bytes) {
-    if (bytes >= 1024 ** 3)
-        return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
-    if (bytes >= 1024 ** 2)
-        return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
-    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-}
 
 function recordingsDir() {
     const videos = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_VIDEOS) ??
@@ -42,16 +31,24 @@ function recordingsDir() {
     return GLib.build_filenamev([videos, 'Grabaciones']);
 }
 
-// Ejecuta un comando (argv, sin shell) y devuelve stdout; null si falla.
-async function runCapture(argv) {
+// Ejecuta un comando (argv, sin shell) y devuelve stdout; null si falla, si pasa el tiempo límite
+// (se fuerza la salida) o si se cancela. El temporizador se quita siempre al terminar.
+async function runCapture(argv, cancellable = null, timeoutSeconds = SETTINGS_TIMEOUT_SECONDS) {
+    let proc = null;
+    let timeoutId = 0;
     try {
-        const proc = new Gio.Subprocess({
+        proc = new Gio.Subprocess({
             argv,
             flags: Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE,
         });
         proc.init(null);
+        timeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, timeoutSeconds, () => {
+            timeoutId = 0;
+            proc.force_exit();
+            return GLib.SOURCE_REMOVE;
+        });
         const [stdout] = await new Promise((resolve, reject) => {
-            proc.communicate_utf8_async(null, null, (p, res) => {
+            proc.communicate_utf8_async(null, cancellable, (p, res) => {
                 try {
                     resolve(p.communicate_utf8_finish(res));
                 } catch (e) {
@@ -61,7 +58,11 @@ async function runCapture(argv) {
         });
         return proc.get_successful() ? stdout : null;
     } catch (_e) {
+        proc?.force_exit();
         return null;
+    } finally {
+        if (timeoutId)
+            GLib.Source.remove(timeoutId);
     }
 }
 
@@ -101,6 +102,9 @@ class CeiboButton extends PanelMenu.Button {
 export default class CeiboExtension extends Extension {
     constructor(metadata) {
         super(metadata);
+        // Generación: sube en cada enable()/disable(); toda continuación async la captura y
+        // se descarta si cambió, así nada de un ciclo anterior actúa en el siguiente.
+        this._gen = 0;
         this._resetState();
     }
 
@@ -122,9 +126,11 @@ export default class CeiboExtension extends Extension {
         this._lastStderr = '';
         this._menuSignalId = 0;
         this._destroyed = false;
+        this._starting = false;
     }
 
     enable() {
+        this._gen++;
         this._resetState();
         this._gsettings = this.getSettings();
         this._cancellable = new Gio.Cancellable();
@@ -152,7 +158,9 @@ export default class CeiboExtension extends Extension {
     }
 
     disable() {
+        this._gen++;
         this._destroyed = true;
+        this._starting = false;
         Main.wm.removeKeybinding('toggle-recording');
         if (this._lastTargetId) {
             this._gsettings.disconnect(this._lastTargetId);
@@ -240,8 +248,9 @@ export default class CeiboExtension extends Extension {
     }
 
     async _loadCeiboSettings() {
+        const gen = this._gen;
         const settings = await this._readCeiboSettings();
-        if (this._destroyed || !settings || !this._items.mic)
+        if (gen !== this._gen || !settings || !this._items.mic)
             return;
         this._items.systemAudio.setToggleState(!!settings.systemAudio);
         this._items.mic.setToggleState(!!settings.mic);
@@ -269,14 +278,7 @@ export default class CeiboExtension extends Extension {
         const ceibo = this._findProgram('ceibo');
         if (!ceibo)
             return null;
-        const out = await runCapture([ceibo, 'settings']);
-        if (!out)
-            return null;
-        try {
-            return JSON.parse(out);
-        } catch (_e) {
-            return null;
-        }
+        return parseCeiboSettings(await runCapture([ceibo, 'settings'], this._cancellable));
     }
 
     async _setCeiboSetting(key, state) {
@@ -285,8 +287,9 @@ export default class CeiboExtension extends Extension {
             this._notifyMissingCeibo();
             return;
         }
-        const out = await runCapture([ceibo, 'settings', 'set', key, state ? 'on' : 'off']);
-        if (out === null && !this._destroyed)
+        const gen = this._gen;
+        const out = await runCapture([ceibo, 'settings', 'set', key, state ? 'on' : 'off'], this._cancellable);
+        if (out === null && gen === this._gen)
             this._notify('Ceibo', 'No se pudo guardar el ajuste.');
     }
 
@@ -316,7 +319,7 @@ export default class CeiboExtension extends Extension {
 
     // ---- notificaciones ----
     _notify(title, body, onActivate = null) {
-        if (this._destroyed)
+        if (this._destroyed || !this._indicator)
             return;
         if (!this._source) {
             this._source = new MessageTray.Source({title: 'Ceibo', iconName: 'media-record-symbolic'});
@@ -361,13 +364,23 @@ export default class CeiboExtension extends Extension {
                 'Instalá ffmpeg (por ejemplo: sudo apt install ffmpeg, o sudo dnf install ffmpeg) y volvé a intentar.');
             return;
         }
+        const gen = this._gen;
         this._starting = true;
-        const settings = await this._readCeiboSettings();
-        this._starting = false;
-        if (this._destroyed)
+        let settings = null;
+        try {
+            // Con tiempo límite; si falla o vence se usan los valores por defecto y se graba igual.
+            settings = await this._readCeiboSettings();
+        } catch (_e) {
+            settings = null;
+        } finally {
+            if (gen === this._gen)
+                this._starting = false;
+        }
+        if (gen !== this._gen)
             return;
-        this._notifyStart = settings ? settings.notifyStart === true : false;
-        this._notifySaved = settings ? settings.notifySaved !== false : true;
+        const flags = notifyFlags(settings);
+        this._notifyStart = flags.notifyStart;
+        this._notifySaved = flags.notifySaved;
 
         let proc;
         try {
@@ -386,16 +399,17 @@ export default class CeiboExtension extends Extension {
         this._outputPath = null;
         this._lastStderr = '';
         this._startedAt = GLib.get_monotonic_time();
+        this._startedWall = Math.floor(GLib.get_real_time() / 1000000);
         this._readLines(proc.get_stdout_pipe(), line => {
-            const m = line.match(/^(?:Archivo|Grabación guardada):\s*(.+)$/);
-            if (m)
-                this._outputPath = m[1].trim();
+            const path = parseOutputPath(line);
+            if (path)
+                this._outputPath = path;
         });
         this._readLines(proc.get_stderr_pipe(), line => {
             if (line.trim() !== '')
                 this._lastStderr = line.trim();
         });
-        proc.wait_async(this._cancellable, (p, res) => this._onExit(p, res));
+        proc.wait_async(this._cancellable, (p, res) => this._onExit(p, res, gen));
         this._tickId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 1, () => {
             this._updateTime();
             return GLib.SOURCE_CONTINUE;
@@ -405,21 +419,24 @@ export default class CeiboExtension extends Extension {
             this._notify('Grabación iniciada', 'Ceibo está grabando la pantalla.');
     }
 
+    // Drena el pipe hasta EOF (sin cancellable a propósito): si nadie lo lee, un pipe lleno puede
+    // bloquear a ffmpeg, incluso durante el cierre tras disable(). Cierra el stream al terminar.
     _readLines(stream, onLine) {
         const data = new Gio.DataInputStream({base_stream: stream});
+        const decoder = new TextDecoder();
         const next = () => {
-            data.read_line_async(GLib.PRIORITY_DEFAULT, this._cancellable, (s, res) => {
+            data.read_line_async(GLib.PRIORITY_DEFAULT, null, (s, res) => {
                 try {
                     const [bytes] = s.read_line_finish(res);
-                    if (bytes === null) {
-                        s.close_async(GLib.PRIORITY_DEFAULT, null, null);
+                    if (bytes !== null) {
+                        onLine(decoder.decode(bytes));
+                        next();
                         return;
                     }
-                    onLine(new TextDecoder().decode(bytes));
-                    next();
                 } catch (_e) {
-                    // cancelado o cerrado
+                    // pipe roto: se cierra abajo
                 }
+                s.close_async(GLib.PRIORITY_DEFAULT, null, null);
             });
         };
         next();
@@ -452,8 +469,10 @@ export default class CeiboExtension extends Extension {
     }
 
     // disable() con grabación en curso: pide el cierre limpio sin esperar en el hilo principal.
-    // Excepción documentada: un único temporizador corto (≤10 s) sobrevive a disable() para
-    // poder forzar la salida si ffmpeg no cierra; no toca objetos del shell.
+    // Los lectores de stdout/stderr siguen drenando hasta EOF (ver _readLines). Excepción
+    // documentada: queda UN temporizador de DETACH_TIMEOUT_SECONDS (5 s) que sobrevive a disable()
+    // solo mientras ffmpeg termina de cerrar el archivo; se quita en cuanto el proceso sale y, si
+    // vence, fuerza la salida. No toca objetos del shell. Sin él, un ffmpeg colgado seguiría vivo.
     _detachStop() {
         const proc = this._proc;
         this._proc = null;
@@ -463,29 +482,31 @@ export default class CeiboExtension extends Extension {
         } catch (_e) {
             // ya terminó
         }
-        let done = false;
+        let timeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, DETACH_TIMEOUT_SECONDS, () => {
+            timeoutId = 0;
+            proc.force_exit();
+            return GLib.SOURCE_REMOVE;
+        });
         proc.wait_async(null, (p, res) => {
-            done = true;
+            if (timeoutId) {
+                GLib.Source.remove(timeoutId);
+                timeoutId = 0;
+            }
             try {
                 p.wait_finish(res);
             } catch (_e) {
                 // nada que hacer
             }
         });
-        GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, STOP_TIMEOUT_SECONDS, () => {
-            if (!done)
-                proc.force_exit();
-            return GLib.SOURCE_REMOVE;
-        });
     }
 
-    _onExit(proc, res) {
+    _onExit(proc, res, gen) {
         try {
             proc.wait_finish(res);
         } catch (_e) {
             return; // cancelado por disable()
         }
-        if (this._destroyed || proc !== this._proc)
+        if (gen !== this._gen || proc !== this._proc)
             return;
         const wasStopping = this._stopping;
         const ok = proc.get_if_exited() && proc.get_exit_status() === 0;
@@ -499,7 +520,7 @@ export default class CeiboExtension extends Extension {
         this._refreshState();
 
         if (ok) {
-            this._finishSaved();
+            this._finishSaved(gen, this._outputPath, this._startedWall);
         } else if (!wasStopping) {
             const line = this._lastStderr || 'sin detalles';
             this._notify('La grabación se detuvo', `ceibo terminó antes de tiempo: ${line}`);
@@ -513,9 +534,12 @@ export default class CeiboExtension extends Extension {
         }
     }
 
-    async _finishSaved() {
-        const path = this._outputPath ?? this._newestRecording();
+    async _finishSaved(gen, parsedPath, startedWall) {
         if (!this._notifySaved)
+            return;
+        // Respaldo (async, solo con avisos activos) si no se pudo leer la ruta de stdout.
+        const path = parsedPath ?? await this._newestRecording(startedWall);
+        if (gen !== this._gen)
             return;
         if (!path) {
             this._notify('Grabación guardada', 'La grabación quedó en la carpeta Grabaciones.');
@@ -537,31 +561,59 @@ export default class CeiboExtension extends Extension {
         } catch (_e) {
             size = null;
         }
-        if (this._destroyed)
+        if (gen !== this._gen)
             return;
         const name = GLib.path_get_basename(path);
         this._notify('Grabación guardada', size === null ? name : `${name} (${formatSize(size)})`,
             () => this._openFolder());
     }
 
-    // Respaldo si no se pudo leer la ruta de stdout: el archivo más nuevo de la carpeta.
-    _newestRecording() {
+    // Respaldo: el archivo más nuevo de la carpeta, solo si se modificó en o después del inicio de
+    // la grabación (evita nombrar uno viejo ajeno). Enumeración asíncrona; null si no hay ninguno.
+    async _newestRecording(sinceUnix) {
+        const gen = this._gen;
         try {
-            const dir = Gio.File.new_for_path(recordingsDir());
-            const en = dir.enumerate_children('standard::name,time::modified',
-                Gio.FileQueryInfoFlags.NONE, null);
+            const dirPath = recordingsDir();
+            const dir = Gio.File.new_for_path(dirPath);
+            const en = await new Promise((resolve, reject) => {
+                dir.enumerate_children_async('standard::name,time::modified',
+                    Gio.FileQueryInfoFlags.NONE, GLib.PRIORITY_DEFAULT, this._cancellable, (f, r) => {
+                        try {
+                            resolve(f.enumerate_children_finish(r));
+                        } catch (e) {
+                            reject(e);
+                        }
+                    });
+            });
             let best = null;
             let bestTime = 0;
-            let info;
-            while ((info = en.next_file(null)) !== null) {
-                const t = info.get_modification_date_time()?.to_unix() ?? 0;
-                if (t >= bestTime) {
-                    bestTime = t;
-                    best = info.get_name();
+            try {
+                for (;;) {
+                    const infos = await new Promise((resolve, reject) => {
+                        en.next_files_async(64, GLib.PRIORITY_DEFAULT, this._cancellable, (e, r) => {
+                            try {
+                                resolve(e.next_files_finish(r));
+                            } catch (err) {
+                                reject(err);
+                            }
+                        });
+                    });
+                    if (infos.length === 0)
+                        break;
+                    for (const info of infos) {
+                        const t = info.get_modification_date_time()?.to_unix() ?? 0;
+                        if (t >= sinceUnix && t >= bestTime) {
+                            bestTime = t;
+                            best = info.get_name();
+                        }
+                    }
                 }
+            } finally {
+                en.close_async(GLib.PRIORITY_DEFAULT, null, null);
             }
-            en.close(null);
-            return best ? GLib.build_filenamev([recordingsDir(), best]) : null;
+            if (gen !== this._gen)
+                return null;
+            return best ? GLib.build_filenamev([dirPath, best]) : null;
         } catch (_e) {
             return null;
         }
