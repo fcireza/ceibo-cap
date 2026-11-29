@@ -1,8 +1,9 @@
 //! Bandeja del sistema: construye los menús reales a partir de `menu_model`.
 
 use crate::menu_model::{
-    idle_entries, recording_entries, tooltip, Entry, ID_MIC, ID_OPEN_FOLDER, ID_QUIT,
-    ID_RECORD_SCREEN, ID_SETTINGS, ID_STOP, ID_SYSTEM_AUDIO, ID_WINDOW_PREFIX,
+    idle_entries, recording_entries, stopping_entries, stopping_tooltip, tooltip, Entry, ID_MIC,
+    ID_OPEN_FOLDER, ID_QUIT, ID_RECORD_SCREEN, ID_SETTINGS, ID_STOP, ID_SYSTEM_AUDIO,
+    ID_WINDOW_PREFIX,
 };
 use crate::{icon, recorder, settings_window, AppState};
 use ceibo_core::paths::recordings_dir;
@@ -79,7 +80,7 @@ fn set_menu(app: &AppHandle, menu: Menu<Wry>, tip: &str, recording: bool) {
 
 /// Reconstruye el menú en reposo (tras cambiar ajustes); no toca el de grabación.
 pub fn refresh_idle_menu(app: &AppHandle) {
-    if recorder::is_recording(app) {
+    if !recorder::is_idle(app) {
         return;
     }
     match idle_menu(app) {
@@ -90,6 +91,13 @@ pub fn refresh_idle_menu(app: &AppHandle) {
 
 pub fn show_idle(app: &AppHandle) {
     refresh_idle_menu(app);
+}
+
+pub fn show_stopping(app: &AppHandle) {
+    match build_menu(app, &stopping_entries()) {
+        Ok(m) => set_menu(app, m, &stopping_tooltip(), true),
+        Err(e) => eprintln!("ceibo: no se pudo construir el menú: {e}"),
+    }
 }
 
 pub fn show_recording(app: &AppHandle, secs: u64) {
@@ -161,7 +169,7 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
         }
     }
     // Los ítems con casilla cambian solos al hacer clic: vuelve a reflejar los ajustes.
-    if !recorder::is_recording(app) {
+    if recorder::is_idle(app) {
         refresh_idle_menu(app);
     }
 }

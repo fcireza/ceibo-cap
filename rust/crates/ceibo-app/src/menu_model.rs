@@ -15,6 +15,7 @@ pub const ID_SETTINGS: &str = "settings";
 pub const ID_OPEN_FOLDER: &str = "open_folder";
 pub const ID_QUIT: &str = "quit";
 pub const ID_STOP: &str = "stop";
+pub const ID_SAVING: &str = "saving";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Entry {
@@ -118,9 +119,39 @@ pub fn recording_entries(elapsed_secs: u64) -> Vec<Entry> {
     ]
 }
 
+/// Menú mientras ffmpeg termina de guardar: sin acciones de grabar ni detener.
+pub fn stopping_entries() -> Vec<Entry> {
+    vec![
+        Entry::Item {
+            id: ID_SAVING.into(),
+            text: SAVING_TEXT.into(),
+            checked: None,
+            enabled: false,
+        },
+        Entry::Separator,
+        item(ID_QUIT, "Salir"),
+    ]
+}
+
+pub const SAVING_TEXT: &str = "Guardando…";
+
+pub fn stopping_tooltip() -> String {
+    format!("Ceibo — {SAVING_TEXT}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stopping_menu_disables_saving_entry() {
+        let e = stopping_entries();
+        assert!(matches!(
+            &e[0],
+            Entry::Item { id, enabled: false, .. } if id == ID_SAVING
+        ));
+        assert_eq!(stopping_tooltip(), "Ceibo — Guardando…");
+    }
 
     fn texts(entries: &[Entry]) -> Vec<String> {
         entries

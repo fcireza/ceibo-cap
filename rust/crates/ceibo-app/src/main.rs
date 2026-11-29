@@ -22,7 +22,7 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut,
 
 pub struct AppState {
     pub settings_path: PathBuf,
-    pub recorder: Mutex<Option<recorder::Active>>,
+    pub recorder: Mutex<recorder::RecorderState<recorder::Active>>,
     pub recording_menu: Mutex<Option<Menu<Wry>>>,
     pub lister: Box<dyn window_list::WindowLister>,
 }
@@ -55,7 +55,7 @@ fn main() {
         )
         .manage(AppState {
             settings_path,
-            recorder: Mutex::new(None),
+            recorder: Mutex::new(recorder::RecorderState::Idle),
             recording_menu: Mutex::new(None),
             lister: window_list::default_lister(),
         })

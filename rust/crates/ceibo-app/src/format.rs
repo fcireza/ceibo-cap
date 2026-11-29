@@ -7,17 +7,19 @@ pub fn format_elapsed(secs: u64) -> String {
 
 /// Tamaño legible en unidades decimales (como Finder y los avisos de la app Mac).
 pub fn format_size(bytes: u64) -> String {
-    const KB: f64 = 1_000.0;
-    let b = bytes as f64;
-    if b >= KB * KB * KB {
-        format!("{:.1} GB", b / (KB * KB * KB))
-    } else if b >= KB * KB {
-        format!("{:.0} MB", b / (KB * KB))
-    } else if b >= KB {
-        format!("{:.0} KB", b / KB)
-    } else {
-        format!("{bytes} B")
+    if bytes < 1_000 {
+        return format!("{bytes} B");
     }
+    let b = bytes as f64;
+    let kb = (b / 1e3).round();
+    if kb < 1_000.0 {
+        return format!("{kb:.0} KB");
+    }
+    let mb = (b / 1e6).round();
+    if mb < 1_000.0 {
+        return format!("{mb:.0} MB");
+    }
+    format!("{:.1} GB", b / 1e9)
 }
 
 #[cfg(test)]
@@ -39,5 +41,18 @@ mod tests {
         assert_eq!(format_size(48_000_000), "48 MB");
         assert_eq!(format_size(5_000_000_000), "5.0 GB");
         assert_eq!(format_size(1_250_000_000), "1.2 GB");
+    }
+
+    #[test]
+    fn sizes_promote_at_unit_boundaries() {
+        assert_eq!(format_size(0), "0 B");
+        assert_eq!(format_size(1_000), "1 KB");
+        assert_eq!(format_size(999_499), "999 KB");
+        assert_eq!(format_size(999_500), "1 MB");
+        assert_eq!(format_size(999_999), "1 MB");
+        assert_eq!(format_size(1_000_000), "1 MB");
+        assert_eq!(format_size(999_499_999), "999 MB");
+        assert_eq!(format_size(999_500_000), "1.0 GB");
+        assert_eq!(format_size(1_000_000_000), "1.0 GB");
     }
 }

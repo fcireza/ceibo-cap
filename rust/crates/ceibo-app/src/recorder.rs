@@ -25,6 +25,63 @@ pub struct Active {
     last_check: Instant,
 }
 
+/// Estado de la grabación. `Stopping` dura hasta que ffmpeg termina de guardar.
+#[derive(Debug)]
+pub enum RecorderState<T> {
+    Idle,
+    Recording(T),
+    Stopping,
+}
+
+impl<T> RecorderState<T> {
+    pub fn is_idle(&self) -> bool {
+        matches!(self, Self::Idle)
+    }
+
+    /// Solo se puede empezar desde reposo (no durante `Recording` ni `Stopping`).
+    pub fn request_start(&self) -> bool {
+        self.is_idle()
+    }
+
+    /// Un arranque exitoso pasa a `Recording`; uno fallido no llama a esto y sigue en reposo.
+    pub fn start_succeeded(&mut self, active: T) {
+        *self = Self::Recording(active);
+    }
+
+    /// Pasa a `Stopping` y entrega la grabación; en cualquier otro estado no hace nada.
+    pub fn request_stop(&mut self) -> Option<T> {
+        match std::mem::replace(self, Self::Stopping) {
+            Self::Recording(a) => Some(a),
+            other => {
+                *self = other;
+                None
+            }
+        }
+    }
+
+    pub fn stop_finished(&mut self) {
+        *self = Self::Idle;
+    }
+}
+
+/// Nuevo `last_target` a persistir tras un arranque exitoso (`None` si no cambia).
+fn last_target_to_persist(current: &str, target: &Target) -> Option<String> {
+    let new = match target {
+        Target::Screen => "screen",
+        Target::Window(id) => id.as_str(),
+    };
+    (new != current).then(|| new.to_string())
+}
+
+/// Carga, cambia solo `last_target` y guarda.
+fn persist_last_target(path: &Path, last: String) {
+    let mut s = Settings::load(path);
+    s.last_target = last;
+    if let Err(e) = s.save(path) {
+        eprintln!("ceibo: no se pudo guardar el último destino: {e}");
+    }
+}
+
 fn host_os() -> Option<TargetOs> {
     if cfg!(target_os = "linux") {
         Some(TargetOs::Linux)
@@ -44,19 +101,24 @@ pub fn target_from_last(last: &str) -> Target {
     }
 }
 
-pub fn is_recording(app: &AppHandle) -> bool {
+/// `true` solo en reposo (ni grabando ni guardando).
+pub fn is_idle(app: &AppHandle) -> bool {
     app.state::<AppState>()
         .recorder
         .lock()
-        .map(|r| r.is_some())
+        .map(|r| r.is_idle())
         .unwrap_or(false)
 }
 
-/// Alterna: detiene si graba; si no, graba lo último elegido.
+/// Alterna: detiene si graba; si guarda no hace nada; en reposo graba lo último elegido.
 pub fn toggle(app: &AppHandle) {
-    if is_recording(app) {
+    let (recording, idle) = match app.state::<AppState>().recorder.lock() {
+        Ok(r) => (matches!(*r, RecorderState::Recording(_)), r.is_idle()),
+        Err(_) => return,
+    };
+    if recording {
         stop_async(app);
-    } else {
+    } else if idle {
         let last = Settings::load(&app.state::<AppState>().settings_path).last_target;
         start(app, target_from_last(&last));
     }
@@ -67,20 +129,10 @@ pub fn start(app: &AppHandle, target: Target) {
     let Ok(mut guard) = state.recorder.lock() else {
         return;
     };
-    if guard.is_some() {
+    if !guard.request_start() {
         return;
     }
-    let mut settings = Settings::load(&state.settings_path);
-    let last = match &target {
-        Target::Screen => "screen".to_string(),
-        Target::Window(id) => id.clone(),
-    };
-    if settings.last_target != last {
-        settings.last_target = last;
-        if let Err(e) = settings.save(&state.settings_path) {
-            eprintln!("ceibo: no se pudo guardar el último destino: {e}");
-        }
-    }
+    let settings = Settings::load(&state.settings_path);
     let Some(os) = host_os() else {
         notify::error(
             app,
@@ -89,7 +141,7 @@ pub fn start(app: &AppHandle, target: Target) {
         return;
     };
     let output = recordings_dir().join(recording_file_name(Timestamp::now_local()));
-    let mut req = RecordRequest::new(target, settings.clone(), output.clone());
+    let mut req = RecordRequest::new(target.clone(), settings.clone(), output.clone());
     if let Ok(d) = std::env::var("DISPLAY") {
         req.display = d;
     }
@@ -122,15 +174,18 @@ pub fn start(app: &AppHandle, target: Target) {
     }
     match process::spawn_ffmpeg(&plan.args, false) {
         Ok(child) => {
-            *guard = Some(Active {
+            guard.start_succeeded(Active {
                 child,
                 output,
                 started: Instant::now(),
                 alerts: AlertState::default(),
                 last_check: Instant::now(),
             });
-            drop(guard);
             tray::show_recording(app, 0);
+            drop(guard);
+            if let Some(last) = last_target_to_persist(&settings.last_target, &target) {
+                persist_last_target(&state.settings_path, last);
+            }
             if settings.notify_start {
                 notify::info(app, "Grabando", "Grabación iniciada.");
             }
@@ -149,31 +204,57 @@ pub fn stop_async(app: &AppHandle) {
     std::thread::spawn(move || stop_blocking(&app));
 }
 
-/// Detiene ffmpeg con gracia, vuelve al menú en reposo y avisa «guardada».
+/// Detiene ffmpeg con gracia y avisa «guardada». Queda en `Stopping` hasta que
+/// ffmpeg termina; solo entonces vuelve a reposo.
 pub fn stop_blocking(app: &AppHandle) {
     let state = app.state::<AppState>();
-    let taken = state.recorder.lock().ok().and_then(|mut g| g.take());
+    let taken = match state.recorder.lock() {
+        Ok(mut g) => {
+            let t = g.request_stop();
+            if t.is_some() {
+                tray::show_stopping(app);
+            }
+            t
+        }
+        Err(_) => None,
+    };
     let Some(mut active) = taken else {
         return;
     };
-    tray::show_idle(app);
-    let clean = process::stop_gracefully(&mut active.child).unwrap_or(false);
+    let result = process::stop_gracefully(&mut active.child);
+    if let Ok(mut g) = state.recorder.lock() {
+        g.stop_finished();
+        tray::show_idle(app);
+    }
     let size = std::fs::metadata(&active.output)
         .map(|m| m.len())
         .unwrap_or(0);
     let settings = Settings::load(&state.settings_path);
-    if clean && settings.notify_saved {
-        let name = file_name(&active.output);
-        notify::info(
-            app,
-            "Grabación guardada",
-            &format!("{name} · {}", format_size(size)),
-        );
-    } else if !clean {
-        notify::error(
-            app,
-            "ffmpeg no terminó bien; el archivo puede estar incompleto.",
-        );
+    match result {
+        Ok(true) => {
+            if settings.notify_saved {
+                let name = file_name(&active.output);
+                notify::info(
+                    app,
+                    "Grabación guardada",
+                    &format!("{name} · {}", format_size(size)),
+                );
+            }
+        }
+        Ok(false) => {
+            eprintln!("ceibo: ffmpeg terminó con error");
+            notify::error(
+                app,
+                "ffmpeg no terminó bien; el archivo puede estar incompleto.",
+            );
+        }
+        Err(e) => {
+            eprintln!("ceibo: no se pudo detener ffmpeg: {e}");
+            notify::error(
+                app,
+                &format!("No se pudo detener ffmpeg ({e}); el archivo puede estar incompleto."),
+            );
+        }
     }
 }
 
@@ -187,14 +268,15 @@ fn file_name(p: &Path) -> String {
 pub fn tick(app: &AppHandle) {
     let state = app.state::<AppState>();
     let mut ended = false;
-    let mut elapsed = None;
     let mut alerts = Vec::new();
     if let Ok(mut guard) = state.recorder.lock() {
-        if let Some(a) = guard.as_mut() {
+        if let RecorderState::Recording(a) = &mut *guard {
             if matches!(a.child.try_wait(), Ok(Some(_))) {
                 ended = true;
             }
-            elapsed = Some(a.started.elapsed().as_secs());
+            let secs = a.started.elapsed().as_secs();
+            // Se actualiza con el candado tomado: un stop no puede cambiar el menú en medio.
+            tray::update_timer(app, secs, &tooltip(Some(secs)));
             if a.last_check.elapsed() >= CHECK_EVERY {
                 a.last_check = Instant::now();
                 let settings = Settings::load(&state.settings_path);
@@ -203,9 +285,6 @@ pub fn tick(app: &AppHandle) {
                 alerts = a.alerts.check(&settings, free, size);
             }
         }
-    }
-    if let Some(secs) = elapsed {
-        tray::update_timer(app, secs, &tooltip(Some(secs)));
     }
     for alert in alerts {
         let (t, b) = alert.title_and_body();
@@ -221,6 +300,13 @@ pub fn quit(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
         stop_blocking(&app);
+        // Si ya se estaba guardando, espera a que termine antes de salir.
+        for _ in 0..300 {
+            if is_idle(&app) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
         app.exit(0);
     });
 }
@@ -235,6 +321,50 @@ mod tests {
         assert_eq!(
             target_from_last("0x1a00003"),
             Target::Window("0x1a00003".into())
+        );
+    }
+
+    #[test]
+    fn start_is_rejected_unless_idle() {
+        let mut s = RecorderState::Idle;
+        assert!(s.request_start());
+        s.start_succeeded(1);
+        assert!(!s.request_start());
+        assert_eq!(s.request_stop(), Some(1));
+        assert!(!s.request_start(), "rechazado durante Stopping");
+        s.stop_finished();
+        assert!(s.request_start());
+    }
+
+    #[test]
+    fn double_toggle_while_stopping_does_nothing() {
+        let mut s = RecorderState::Recording(7);
+        assert_eq!(s.request_stop(), Some(7));
+        assert_eq!(s.request_stop(), None);
+        assert!(matches!(s, RecorderState::Stopping));
+        assert!(!s.is_idle());
+    }
+
+    #[test]
+    fn failed_start_leaves_idle() {
+        let mut s: RecorderState<u8> = RecorderState::Idle;
+        assert!(s.request_start());
+        // el arranque falla: no se llama a start_succeeded
+        assert!(s.is_idle());
+        assert_eq!(s.request_stop(), None);
+        assert!(s.is_idle());
+    }
+
+    #[test]
+    fn last_target_persisted_only_when_changed() {
+        assert_eq!(last_target_to_persist("screen", &Target::Screen), None);
+        assert_eq!(
+            last_target_to_persist("screen", &Target::Window("0x1".into())),
+            Some("0x1".into())
+        );
+        assert_eq!(
+            last_target_to_persist("0x1", &Target::Screen),
+            Some("screen".into())
         );
     }
 }
