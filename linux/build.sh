@@ -25,8 +25,15 @@ Requires ffmpeg and a PulseAudio/PipeWire-pulse session. X11 capture for now
 (Wayland capture through the desktop portal is planned).
 TXT
 tar -C "$STAGE" -czf "dist/${NAME}.tar.gz" "$NAME"
+# Assert the package layout, not only that the binary runs.
+for f in ceibo ceibo-app README.txt; do
+  tar -tzf "dist/${NAME}.tar.gz" | grep -qx "${NAME}/${f}" || { echo "Package is missing ${f}" >&2; exit 1; }
+done
 # The GNOME Shell extension ships next to the CLI package.
 ./gnome-extension/pack.sh
 cp gnome-extension/dist/*.shell-extension.zip dist/
+for f in extension.js metadata.json schemas/org.gnome.shell.extensions.ceibo.gschema.xml icons/ceibo-idle.svg icons/ceibo-recording.svg; do
+  unzip -l dist/ceibo@fcireza.github.io.shell-extension.zip | grep -q " ${f}$" || { echo "Extension zip is missing ${f}" >&2; exit 1; }
+done
 "$STAGE/$NAME/ceibo" version
 echo "Built dist/${NAME}.tar.gz"
