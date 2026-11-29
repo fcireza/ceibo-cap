@@ -28,6 +28,7 @@ jobs:
           zsh -n build.sh
           for f in scripts/*.sh; do zsh -n "$f"; done
           plutil -lint Info.plist
+          ./scripts/test-release-scripts.sh
       - name: Build
         run: swift build -c release
       - name: Swift tests

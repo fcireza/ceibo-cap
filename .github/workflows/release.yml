@@ -139,6 +139,7 @@ jobs:
           ./scripts/make-dmg.sh
           mkdir -p dist
           mv "build/CeiboCap-${CEIBO_VERSION}.dmg" dist/
+          ./scripts/make-dsym.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist-macos
@@ -207,14 +208,28 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Checkout first: it empties a workspace that has no .git, which would delete downloaded assets.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: dist-*
           merge-multiple: true
           path: dist
-      - name: Checksums
-        working-directory: dist
-        run: shasum -a 256 -- * > SHA256SUMS && cat SHA256SUMS
+      - name: Checksums (one .sha256 per asset and SHA256SUMS)
+        run: ./scripts/release-checksums.sh dist
+      - name: Release gate (expected assets present, checksums verify)
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          BUILD_LINUX: ${{ vars.BUILD_LINUX }}
+          BUILD_WINDOWS: ${{ vars.BUILD_WINDOWS }}
+        run: |
+          flags=()
+          [ "$BUILD_LINUX" = "true" ] && flags+=(--linux)
+          [ "$BUILD_WINDOWS" = "true" ] && flags+=(--windows)
+          ./scripts/check-release-assets.sh dist "$VERSION" "${flags[@]}"
       - name: Create the release (published for merges to main, draft otherwise)
         env:
           EVENT: ${{ github.event_name }}
