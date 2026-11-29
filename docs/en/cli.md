@@ -7,7 +7,7 @@ ceibo settings                      Show the current settings as JSON
 ceibo settings set <key> <value>    Change a setting
 ceibo record [options]              Record (ends with Enter or --seconds)
 ceibo dry-run [options]             Print the ffmpeg command without running it
-ceibo update                        Look for a newer version (uses the `gh` CLI)
+ceibo update [--json]               Look for a newer version (uses the `gh` CLI)
 ceibo version                       Show the version
 ceibo help                          Show the help
 ```
@@ -25,7 +25,7 @@ ceibo help                          Show the help
 | `notify-saved`, `notify-start`, `notify-disk`, `notify-big` | `on`, `off` |
 | `notify-big-gb` | `2`, `5`, `10` |
 | `launch-at-login` | `on`, `off` (only stores the value) |
-| `check-updates` | `on`, `off` (look for new versions once a day) |
+| `auto-update` | `on`, `off` (update by itself; automatic install does not exist yet, today it only announces) |
 | `appearance` | `light`, `auto`, `dark` (applied by the Settings window when it opens) |
 
 Booleans also accept `true/false`, `yes/no`, `si/sí` and `1/0`. An invalid value exits with code 2 and a message listing the options.

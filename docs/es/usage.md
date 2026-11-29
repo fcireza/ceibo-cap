@@ -18,7 +18,7 @@ Clic derecho sobre el ícono (en Linux, sin la extensión de GNOME, un clic). Es
 | **Grabar una app / ventana** | Elige una app (macOS) o una ventana (Windows y Linux). En Windows y Linux la lista de ventanas todavía no está disponible. |
 | **Audio del sistema** | Activa o desactiva lo que suena en el equipo. |
 | **Micrófono** | Activa o desactiva tu voz. |
-| **Buscar actualizaciones…** | Pregunta si hay una versión nueva. Si la hay, abre la página de descarga; si no, dice que estás al día. Una vez al día se busca sola (se apaga en Ajustes) y avisa una sola vez por versión. Hoy usa la CLI `gh` con tu sesión de GitHub, porque el repositorio es privado: sin `gh` no puede buscar. |
+| **Actualizar a X ●** | Solo aparece cuando hay una versión nueva (con un punto naranja) y no mientras grabás. Abre la página de descarga. La app busca al abrirse y una vez al día, y avisa una sola vez por versión; en Ajustes figura la versión instalada y la nueva. Hoy usa la CLI `gh` con tu sesión de GitHub, porque el repositorio es privado: sin `gh` no puede buscar. La instalación automática (el switch de Actualizaciones) todavía no existe: hoy solo avisa. |
 | **Ajustes…** | Abre la ventana de [Ajustes](settings.md). Siempre disponible, también grabando; en macOS la ventana no sale en el video. |
 | **Abrir carpeta de grabaciones** | Abre la carpeta de destino. |
 | **Salir** | Cierra Ceibo Cap. Si estás grabando, primero detiene y guarda. |

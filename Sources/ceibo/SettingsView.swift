@@ -16,7 +16,7 @@ struct SettingsDraft: Equatable {
     var notifyBig: Bool
     var notifyBigGB: Int
     var launchAtLogin: Bool
-    var checkUpdates: Bool
+    var autoUpdate: Bool
     /// Custom recordings folder; empty means the default ~/Movies/Grabaciones.
     var recordingsPath: String
 
@@ -25,7 +25,7 @@ struct SettingsDraft: Equatable {
                       systemAudio: Prefs.systemAudio, mic: Prefs.mic,
                       notifySaved: Prefs.notifySaved, notifyStart: Prefs.notifyStart, notifyDisk: Prefs.notifyDisk,
                       notifyBig: Prefs.notifyBig, notifyBigGB: Prefs.notifyBigGB,
-                      launchAtLogin: SMAppService.mainApp.status == .enabled, checkUpdates: Prefs.checkUpdates,
+                      launchAtLogin: SMAppService.mainApp.status == .enabled, autoUpdate: Prefs.autoUpdate,
                       recordingsPath: Prefs.recordingsPath)
     }
 
@@ -33,7 +33,7 @@ struct SettingsDraft: Equatable {
         Prefs.resolution = resolution; Prefs.fps = fps; Prefs.codec = codec; Prefs.audio = audio
         Prefs.systemAudio = systemAudio; Prefs.mic = mic
         Prefs.notifySaved = notifySaved; Prefs.notifyStart = notifyStart; Prefs.notifyDisk = notifyDisk
-        Prefs.notifyBig = notifyBig; Prefs.notifyBigGB = notifyBigGB; Prefs.launchAtLogin = launchAtLogin; Prefs.checkUpdates = checkUpdates
+        Prefs.notifyBig = notifyBig; Prefs.notifyBigGB = notifyBigGB; Prefs.launchAtLogin = launchAtLogin; Prefs.autoUpdate = autoUpdate
         Prefs.recordingsPath = recordingsPath
     }
 
@@ -52,6 +52,8 @@ final class SettingsModel: ObservableObject {
     @Published var draft = SettingsDraft.load()
     @Published private(set) var saved = SettingsDraft.load()
     @Published private(set) var justSaved = false
+    /// Newer version known to the app (shown with an orange dot), set by the window owner.
+    @Published var availableUpdate: Updates.Release?
     /// Which sections are open (Notificaciones starts closed). Kept here, not in @State, so it builds without the SwiftUI macro plugin.
     @Published var openGeneral = true
     @Published var openSound = true
@@ -247,8 +249,15 @@ struct SettingsView: View {
             }
             Toggle("Abrir Ceibo Cap al iniciar sesión", isOn: $model.draft.launchAtLogin)
             VStack(alignment: .leading, spacing: 2) {
-                Toggle("Buscar actualizaciones", isOn: $model.draft.checkUpdates)
-                Caption("Una vez al día; avisa si hay una versión nueva")
+                Toggle("Actualizaciones", isOn: $model.draft.autoUpdate)
+                if let r = model.availableUpdate {
+                    HStack(spacing: 5) {
+                        Text("Versión \(r.version) disponible").font(.caption.weight(.semibold))
+                        Circle().fill(Color.orange).frame(width: 8, height: 8)
+                    }
+                }
+                Caption("Activado: se instala sola (próximamente).")
+                Caption("Desactivado: te avisa al abrir la app.")
             }
             LabeledContent {
                 Button("Cambiar…") { model.chooseRecordingsFolder() }
@@ -293,18 +302,25 @@ final class SettingsWindow {
     /// CGWindowID of the window while it exists, so the capture filter can exclude it.
     var windowNumber: Int? { window?.windowNumber }
 
-    func show() {
+    private func updateSubtitle(_ r: Updates.Release?) {
+        let base = "Ceibo Cap · Versión \(Updates.currentVersion)"
+        window?.subtitle = r.map { "\(base) · \($0.version) disponible ●" } ?? base
+    }
+
+    func show(availableUpdate: Updates.Release? = nil) {
         model.reload()
+        model.availableUpdate = availableUpdate
+        updateSubtitle(availableUpdate)
         if window == nil {
             let w = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
             w.title = "Ajustes"
-            w.subtitle = "Ceibo Cap"
             w.isReleasedWhenClosed = false
             w.sharingType = .none
             w.contentView = NSHostingView(rootView: SettingsView(model: model))
             w.center()
             window = w
         }
+        updateSubtitle(availableUpdate)
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
     }

@@ -108,10 +108,11 @@ enum Appearance: String, CaseIterable {
 
 enum Prefs {
     private static let d = UserDefaults.standard
-    /// Look for a newer release once a day and tell the user (once per version).
-    static var checkUpdates: Bool {
-        get { d.object(forKey: "checkUpdates") as? Bool ?? true }
-        set { d.set(newValue, forKey: "checkUpdates") }
+    /// Update by itself. Off: the app looks for a newer version when it opens and announces it.
+    /// Installing by itself does not exist yet: today, on or off, it only announces.
+    static var autoUpdate: Bool {
+        get { d.object(forKey: "autoUpdate") as? Bool ?? false }
+        set { d.set(newValue, forKey: "autoUpdate") }
     }
     /// Last newer version already announced, so the notice is not repeated.
     static var notifiedVersion: String {
@@ -314,7 +315,7 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
         look.submenu = lookMenu
         menu.addItem(look)
         add(menu, "Ajustes…", #selector(showSettings), key: ",")
-        add(menu, "Buscar actualizaciones…", #selector(checkForUpdates))
+        if !isRecording, let r = availableUpdate { addUpdateItem(menu, r) }
         menu.addItem(.separator())
         add(menu, "Salir", #selector(quit), key: "q")
         Task { await refreshSources() }
@@ -406,41 +407,50 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         NSWorkspace.shared.open(dir)
     }
-    @objc private func showSettings() { settings.show() }
+    @objc private func showSettings() { settings.show(availableUpdate: availableUpdate) }
 
     @objc private func startScreen() { begin(target: "screen") }
 
-    /// From the menu: always answers. With a newer version it opens the download page.
-    @objc private func checkForUpdates() {
-        Task.detached {
-            let latest = Updates.fetchLatest()
-            await MainActor.run {
-                let current = Updates.currentVersion
-                guard let r = latest else {
-                    self.post("Ceibo Cap", body: "No se pudo buscar actualizaciones (hace falta la CLI gh con sesión).")
-                    return
-                }
-                if Updates.isNewer(current: current, latest: r.version) {
-                    self.post("Ceibo Cap", body: "Hay una versión nueva: \(r.version) (instalada: \(current)).")
-                    if let url = URL(string: r.url) { NSWorkspace.shared.open(url) }
-                } else {
-                    self.post("Ceibo Cap", body: "Estás al día (versión \(current)).")
-                }
-            }
+    /// Newer version found at launch or by the daily check; the menu and Settings read it.
+    private(set) var availableUpdate: Updates.Release?
+
+    /// "Actualizar a X" with an orange dot next to it; only added when a newer version is known.
+    private func addUpdateItem(_ menu: NSMenu, _ r: Updates.Release) {
+        let mi = add(menu, "Actualizar a \(r.version)", #selector(openDownload))
+        let dot = NSImage(size: NSSize(width: 9, height: 9), flipped: false) { rect in
+            NSColor(srgbRed: 0.94, green: 0.54, blue: 0.11, alpha: 1).setFill()
+            NSBezierPath(ovalIn: rect).fill()
+            return true
         }
+        let attachment = NSTextAttachment()
+        attachment.image = dot
+        attachment.bounds = CGRect(x: 0, y: -0.5, width: 9, height: 9)
+        let title = NSMutableAttributedString(string: "Actualizar a \(r.version)  ")
+        title.append(NSAttributedString(attachment: attachment))
+        mi.attributedTitle = title
     }
 
-    /// Once a day, only if enabled; announces each new version a single time.
+    @objc private func openDownload() {
+        if let r = availableUpdate, let url = URL(string: r.url) { NSWorkspace.shared.open(url) }
+    }
+
+    /// When the app opens and once a day: looks for a newer version, remembers it, and announces
+    /// each new version a single time. It does not install anything yet.
     private func scheduleUpdateChecks() {
         Task.detached {
-            try? await Task.sleep(for: .seconds(45))
+            try? await Task.sleep(for: .seconds(10))
             while !Task.isCancelled {
                 let latest = Updates.fetchLatest()
                 await MainActor.run {
-                    if Prefs.checkUpdates, let r = latest,
-                       Updates.isNewer(current: Updates.currentVersion, latest: r.version), Prefs.notifiedVersion != r.version {
+                    let current = Updates.currentVersion
+                    guard let r = latest, Updates.isNewer(current: current, latest: r.version) else {
+                        self.availableUpdate = nil
+                        return
+                    }
+                    self.availableUpdate = r
+                    if Prefs.notifiedVersion != r.version {
                         Prefs.notifiedVersion = r.version
-                        self.post("Ceibo Cap", body: "Hay una versión nueva: \(r.version). Usá «Buscar actualizaciones…» en el menú para descargarla.")
+                        self.post("Ceibo Cap", body: "Hay una versión nueva: \(r.version) (instalada: \(current)). Usá «Actualizar a \(r.version)» en el menú.")
                     }
                 }
                 try? await Task.sleep(for: .seconds(24 * 60 * 60))

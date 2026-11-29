@@ -45,10 +45,14 @@ export function notifyFlags(settings) {
     };
 }
 
-// Salida de `ceibo update`: [mensaje, url]. La url solo aparece si hay una versión nueva.
-export function parseUpdateOutput(text) {
-    const lines = String(text).split('\n').map(l => l.trim()).filter(l => l !== '');
-    const url = lines.find(l => /^https:\/\//.test(l)) ?? null;
-    const message = lines.filter(l => l !== url).join(' ') || 'No se pudo buscar actualizaciones.';
-    return [message, url];
+// Salida de `ceibo update --json`: {version, url} si hay una versión nueva, si no null.
+export function parseUpdateInfo(text) {
+    try {
+        const v = JSON.parse(String(text));
+        if (v && v.available === true && typeof v.latest === 'string' && typeof v.url === 'string')
+            return {version: v.latest, url: v.url};
+    } catch (_e) {
+        // salida que no es JSON: sin actualización conocida
+    }
+    return null;
 }

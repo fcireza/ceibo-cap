@@ -282,6 +282,7 @@ def build(os_id):
         f2 = f2.replace('<span>Falta un permiso<small>Siempre se avisa, con un botón para abrir Ajustes del Sistema</small></span>', '<span>Falta ffmpeg<small>Siempre se avisa, con las instrucciones para instalarlo</small></span>')
         f2 = f2.replace('<button type="button" class="btn" id="choose">Cambiar…</button>', '<span id="choose"></span>')
     f2 = f2.replace(' autocomplete="off"', ' autocomplete="off" onsubmit="return false"')
+    f2 = f2.replace('onsubmit="return false">', 'onsubmit="return false"><p class="muted" style="text-align:center;margin:0;font-size:12px">Versión 0.1.0 · <span class="newv">0.2.0 disponible<i class="nw" role="img" aria-label="Versión nueva"></i></span></p>', 1)
     if os_id == "linux":
         session = '<label style="display:flex;gap:6px;align-items:center">Sesión <select id="sess"><option value="x11">X11</option><option value="wayland">Wayland</option></select></label>'
         sessjs = "$('#sess').onchange=e=>{session=e.target.value;toast('Sesión',session==='wayland'?'Wayland: la captura todavía no está disponible':'X11: la captura funciona')};"

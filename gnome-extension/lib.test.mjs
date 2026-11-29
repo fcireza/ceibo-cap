@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateOutput} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo} from './lib.js';
 
 test('formatElapsed', () => {
     assert.equal(formatElapsed(0), '00:00');
@@ -43,10 +43,11 @@ test('notifyFlags: valores por defecto si falla la lectura', () => {
     assert.deepEqual(notifyFlags({}), {notifyStart: false, notifySaved: true});
 });
 
-test('parseUpdateOutput separates the message from the download url', () => {
+test('parseUpdateInfo returns the new version only when one is available', () => {
     assert.deepEqual(
-        parseUpdateOutput('Hay una versión nueva: 0.2.0 (instalada: 0.1.0).\nhttps://github.com/x/y/releases/tag/v0.2.0\n'),
-        ['Hay una versión nueva: 0.2.0 (instalada: 0.1.0).', 'https://github.com/x/y/releases/tag/v0.2.0']);
-    assert.deepEqual(parseUpdateOutput('Estás al día (0.1.0).\n'), ['Estás al día (0.1.0).', null]);
-    assert.deepEqual(parseUpdateOutput(''), ['No se pudo buscar actualizaciones.', null]);
+        parseUpdateInfo('{"available":true,"current":"0.1.0","latest":"0.2.0","url":"https://x/y"}'),
+        {version: '0.2.0', url: 'https://x/y'});
+    assert.equal(parseUpdateInfo('{"available":false,"current":"0.1.0","latest":null,"url":null}'), null);
+    assert.equal(parseUpdateInfo('Estás al día (0.1.0).'), null);
+    assert.equal(parseUpdateInfo(''), null);
 });
