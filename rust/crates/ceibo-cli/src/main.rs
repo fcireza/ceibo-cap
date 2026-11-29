@@ -152,10 +152,25 @@ fn set_setting(key: &str, value: &str) -> Result<(), Failure> {
     Ok(())
 }
 
+/// Imprime si hay una versión nueva. Sin `gh` con sesión no puede saberlo y lo dice.
+fn update() {
+    let current = ceibo_core::update::current_version();
+    match ceibo_core::update::fetch_latest() {
+        None => println!(
+            "No se pudo consultar las versiones (hace falta la CLI `gh` con sesión). Instalada: {current}."
+        ),
+        Some(r) if ceibo_core::update::is_newer(current, &r.version) => {
+            println!("Hay una versión nueva: {} (instalada: {current}).\n{}", r.version, r.url);
+        }
+        Some(_) => println!("Estás al día ({current})."),
+    }
+}
+
 fn run(args: &[String]) -> Result<(), Failure> {
     match cli::parse(args).map_err(Failure::Invalid)? {
         Command::Help => print!("{}", cli::HELP),
-        Command::Version => println!("ceibo {}", env!("CARGO_PKG_VERSION")),
+        Command::Version => println!("ceibo {}", ceibo_core::update::current_version()),
+        Command::Update => update(),
         Command::ShowSettings => {
             let path = settings_path().map_err(Failure::Runtime)?;
             let json = serde_json::to_string_pretty(&Settings::load(&path))

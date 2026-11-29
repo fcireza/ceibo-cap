@@ -15,6 +15,7 @@ pub const ID_SETTINGS: &str = "settings";
 pub const ID_OPEN_FOLDER: &str = "open_folder";
 pub const ID_APPEARANCE: &str = "appearance";
 pub const ID_APPEARANCE_PREFIX: &str = "appearance:";
+pub const ID_UPDATE: &str = "update";
 pub const ID_QUIT: &str = "quit";
 pub const ID_STOP: &str = "stop";
 pub const ID_SAVING: &str = "saving";
@@ -128,6 +129,7 @@ pub fn idle_entries(settings: &Settings, windows: &[WindowEntry]) -> Vec<Entry> 
         item(ID_OPEN_FOLDER, "Abrir carpeta de grabaciones"),
         appearance_menu(settings.appearance),
         item(ID_SETTINGS, "Ajustes…"),
+        item(ID_UPDATE, "Buscar actualizaciones…"),
         Entry::Separator,
         item(ID_QUIT, "Salir"),
     ]
@@ -141,6 +143,7 @@ pub fn recording_entries(elapsed_secs: u64, settings: &Settings) -> Vec<Entry> {
         item(ID_OPEN_FOLDER, "Abrir carpeta de grabaciones"),
         appearance_menu(settings.appearance),
         item(ID_SETTINGS, "Ajustes…"),
+        item(ID_UPDATE, "Buscar actualizaciones…"),
         Entry::Separator,
         item(ID_QUIT, "Salir"),
     ]
@@ -205,6 +208,7 @@ mod tests {
                 "Abrir carpeta de grabaciones",
                 "Apariencia",
                 "Ajustes…",
+                "Buscar actualizaciones…",
                 "---",
                 "Salir"
             ]
@@ -222,6 +226,7 @@ mod tests {
                 "Abrir carpeta de grabaciones",
                 "Apariencia",
                 "Ajustes…",
+                "Buscar actualizaciones…",
                 "---",
                 "Salir"
             ]

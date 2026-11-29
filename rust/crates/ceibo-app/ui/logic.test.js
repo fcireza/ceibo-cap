@@ -35,3 +35,7 @@ assert.deepStrictEqual(L.statusFor(true, false), { cls: 'dirty', text: 'Cambios 
 assert.strictEqual(L.statusFor(false, true).cls, 'saved');
 assert.deepStrictEqual(L.statusFor(false, false), { cls: '', text: 'Sin cambios' });
 console.log('logic.js: ok');
+
+// «Buscar actualizaciones» es un ajuste editable: cambiarlo cuenta como cambio sin guardar.
+assert.strictEqual(L.isDirty({ ...base, checkUpdates: true }, { ...base, checkUpdates: true }), false);
+assert.strictEqual(L.isDirty({ ...base, checkUpdates: false }, { ...base, checkUpdates: true }), true);

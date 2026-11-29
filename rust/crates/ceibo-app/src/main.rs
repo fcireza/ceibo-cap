@@ -10,6 +10,7 @@ mod notify;
 mod recorder;
 mod settings_window;
 mod tray;
+mod update_check;
 mod window_list;
 
 use ceibo_core::settings::resolve_settings_path;
@@ -84,6 +85,7 @@ fn main() {
             if let Err(e) = app.global_shortcut().register(shortcut) {
                 eprintln!("ceibo: no se pudo registrar Ctrl+Alt+R: {e}");
             }
+            update_check::spawn_daily(&handle);
             std::thread::spawn(move || loop {
                 std::thread::sleep(Duration::from_secs(1));
                 recorder::tick(&handle);

@@ -3,7 +3,7 @@
 use crate::menu_model::{
     idle_entries, recording_entries, stopping_entries, stopping_tooltip, tooltip, Entry,
     ID_APPEARANCE, ID_APPEARANCE_PREFIX, ID_MIC, ID_OPEN_FOLDER, ID_QUIT, ID_RECORD_SCREEN,
-    ID_SETTINGS, ID_STOP, ID_SYSTEM_AUDIO, ID_WINDOW_PREFIX,
+    ID_SETTINGS, ID_STOP, ID_SYSTEM_AUDIO, ID_UPDATE, ID_WINDOW_PREFIX,
 };
 use crate::{icon, recorder, settings_window, AppState};
 use ceibo_core::paths::recordings_dir;
@@ -202,6 +202,7 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
         ID_MIC => toggle_setting(app, |s| s.mic = !s.mic),
         ID_SETTINGS => settings_window::show(app),
         ID_OPEN_FOLDER => open_folder(app),
+        ID_UPDATE => crate::update_check::check_now(app),
         ID_QUIT => recorder::quit(app),
         other => {
             if let Some(key) = other.strip_prefix(ID_APPEARANCE_PREFIX) {
