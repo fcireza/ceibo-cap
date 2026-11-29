@@ -23,7 +23,7 @@ Clic derecho sobre el ícono (en Linux, sin la extensión de GNOME, un clic). Es
 | **Ajustes…** | Abre la ventana de [Ajustes](settings.md). Siempre disponible, también grabando; en macOS la ventana no sale en el video. |
 | **Salir** | Cierra Ceibo Cap. Si estás grabando, primero detiene y guarda. |
 
-Mientras graba, el menú muestra **Detener grabación mm:ss** en lugar de las opciones de grabar. Después de detener, durante unos segundos dice **Guardando…** hasta que el archivo se cierra del todo.
+Mientras graba, el menú muestra **Detener grabación mm:ss** en lugar de las opciones de grabar, y esconde **Audio del sistema** y **Micrófono** (se eligen antes de empezar). Es igual en todos los sistemas. Después de detener, durante unos segundos dice **Guardando…** hasta que el archivo se cierra del todo.
 
 ## Dónde quedan los videos
 

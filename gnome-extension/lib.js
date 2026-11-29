@@ -46,6 +46,16 @@ export function notifyFlags(settings) {
 }
 
 // Salida de `ceibo update --json`: {version, url} si hay una versión nueva, si no null.
+/** Which menu items show while idle or recording (design 04: recording shows only Stop, folder, Appearance, Settings, Quit). */
+export function menuVisibility(recording, hasUpdate) {
+    return {
+        stop: recording,
+        targets: !recording,
+        audio: !recording,
+        update: !recording && !!hasUpdate,
+    };
+}
+
 export function parseUpdateInfo(text) {
     try {
         const v = JSON.parse(String(text));

@@ -22,7 +22,10 @@ GRAD_DEFS = re.search(r"<defs>.*?</defs>", _rec, re.S).group(0)
 LOGO_REC = re.sub(r"<defs>.*?</defs>", "", _rec, flags=re.S)
 LOGO = '<span class="logo idle">' + LOGO_IDLE + '</span><span class="logo rec">' + LOGO_REC + '</span>'
 form = re.search(r'(<form id="f".*?</form>)', src, re.S).group(1)
-wm = re.search(r'(<div class="wm".*?</svg></div>)', src, re.S).group(1)
+_wm = re.search(r'(<div class="wm".*?</svg></div>)', src, re.S)
+if _wm is None:
+    raise SystemExit('02-una-pagina.html has no <div class="wm" ...></svg></div> watermark block; gen_demos.py copies it into the demos')
+wm = _wm.group(1)
 base_css = re.search(r"<style>(.*?)</style>", src, re.S).group(1)
 # Keep the shared tokens and component rules of design 02, drop the page/window frame rules.
 drop = (r"^body\{", r"^\.win\{", r"^\.titlebar", r"^\.dots", r"^\.title\{", r"^form\{")
@@ -194,6 +197,7 @@ function upd(){const li=item('Actualizar a 0.2.0',{fn:()=>toast('Ceibo Cap','Abr
 function buildMenu(){menu.innerHTML='';
  if(rec){menu.append(item('Detener grabación  '+fmt(elapsed()),{head:1,fn:stopRec}))}
  else{menu.append(item('Grabar pantalla completa',{head:1,on:target==='screen',fn:()=>{target='screen';persist();startRec()}}));
+  /* design 04 says «app» on every system; on Windows and Linux the window list is still a placeholder (see the usage docs) */
   const sub=item('Grabar una app',{});sub.classList.add('sub');const ul=document.createElement('ul');ul.className='submenu';
   ['Google Chrome','Zoom','Terminal'].forEach(a=>ul.append(item(a,{on:target===a,fn:()=>{target=a;persist();startRec()}})));sub.append(ul);menu.append(sub);
   menu.append(hr(),item('Audio del sistema',{on:S.sys,fn:()=>{S.sys=!S.sys;persist();syncForm();toast('Audio del sistema',S.sys?'Activado':'Desactivado')}}),item('Micrófono',{on:S.mic,fn:()=>{S.mic=!S.mic;persist();syncForm();toast('Micrófono',S.mic?'Activado':'Desactivado')}}))}

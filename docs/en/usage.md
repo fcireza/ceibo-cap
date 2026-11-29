@@ -25,7 +25,7 @@ Right click the icon (on Linux, without the GNOME extension, a click). It is the
 | **Ajustes…** (Settings…) | Opens the [Settings](settings.md) window. Always available, also while recording; on macOS the window does not appear in the video. |
 | **Salir** (Quit) | Closes Ceibo Cap. If you are recording, it stops and saves first. |
 
-While recording, the menu shows **Detener grabación mm:ss** (Stop recording) instead of the record items. After stopping, for a few seconds it says **Guardando…** (Saving…) until the file is fully closed.
+While recording, the menu shows **Detener grabación mm:ss** (Stop recording) instead of the record items, and hides **Audio del sistema** and **Micrófono** (pick them before starting). This is the same on every system. After stopping, for a few seconds it says **Guardando…** (Saving…) until the file is fully closed.
 
 ## Where videos go
 
