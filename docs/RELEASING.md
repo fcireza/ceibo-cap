@@ -1,8 +1,8 @@
-# Releasing Ceibo
+# Releasing Ceibo Cap
 
 1. Make sure `main` is green (CI → `macos`, `workflows-lint`, `secrets-scan`, `rust (ubuntu-latest)`, `rust (windows-2025)` and `gnome-extension`).
 2. Actions → **Release** → *Run workflow* on `main`, with the version (for example `1.2.0`).
-   Or push an annotated tag: `git tag -a v1.2.0 -m "Ceibo 1.2.0" && git push origin v1.2.0`.
+   Or push an annotated tag: `git tag -a v1.2.0 -m "Ceibo Cap 1.2.0" && git push origin v1.2.0`.
 3. The pipeline builds every enabled platform, writes `SHA256SUMS` and creates a **draft** release.
 4. Review the draft (notes, files, checksums) and publish it by hand.
 
@@ -10,7 +10,7 @@
 
 | Platform | File | Status |
 |---|---|---|
-| macOS (Apple Silicon, macOS 15+) | `Ceibo-<version>.dmg` | Ad-hoc signed; first open needs right click → Open |
+| macOS (Apple Silicon, macOS 15+) | `CeiboCap-<version>.dmg` | Ad-hoc signed; first open needs right click → Open |
 | Linux | `ceibo-<version>-linux-<arch>.tar.gz` (`ceibo-app` tray app + `ceibo` CLI) and `ceibo@fcireza.github.io.shell-extension.zip` (GNOME extension, no version in the name) | Script written, set repo variable `BUILD_LINUX=true` to include it; untested on a real machine |
 | Windows | `ceibo-<version>-windows-<arch>.zip` (`ceibo-app.exe` tray app + `ceibo.exe` CLI) | Script written, set repo variable `BUILD_WINDOWS=true` to include it; untested on a real machine |
 

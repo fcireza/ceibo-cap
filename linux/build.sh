@@ -14,7 +14,7 @@ STAGE="$(mktemp -d)"; trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/$NAME" dist
 cp rust/target/release/ceibo rust/target/release/ceibo-app "$STAGE/$NAME/"
 cat > "$STAGE/$NAME/README.txt" <<TXT
-Ceibo ${VERSION} (Linux)
+Ceibo Cap ${VERSION} (Linux)
 
   ./ceibo-app               tray icon + Settings window (needs libwebkit2gtk-4.1
                             and libayatana-appindicator; GNOME needs the

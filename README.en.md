@@ -1,8 +1,8 @@
-<p align="center"><img src="brand/png/banner.png" alt="Ceibo, one-click screen recorder" width="760"></p>
+<p align="center"><img src="brand/png/banner.png" alt="Ceibo Cap, one-click screen recorder" width="760"></p>
 
 [Español](README.md) | English
 
-**One click and it records.** Ceibo lives in the menu bar (or the system tray) and records your whole screen or a single app, with system audio, your microphone or neither. No accounts, no cloud, no extra windows: videos land in your Videos folder.
+**One click and it records.** **Ceibo Cap** (Ceibo Capture) lives in the menu bar (or the system tray) and records your whole screen or a single app, with system audio, your microphone or neither. No accounts, no cloud, no extra windows: videos land in your Videos folder.
 
 <p align="center">
   <img src="https://img.shields.io/badge/macOS-15%2B-1A1218?labelColor=1A1218&color=EC3A22&style=for-the-badge" alt="macOS 15+">
@@ -37,9 +37,9 @@
 3. The icon shows the state at a glance: **gray** when idle; **full color with a red dot** and the timer while recording.
 
 <p align="center">
-  <img src="brand/png/menubar-idle@2x.png" alt="Ceibo idle, gray" height="48">
+  <img src="brand/png/menubar-idle@2x.png" alt="Ceibo Cap idle, gray" height="48">
   &nbsp;&nbsp;➜&nbsp;&nbsp;
-  <img src="brand/png/menubar-recording@2x.png" alt="Ceibo recording, in color with a red dot" height="48">
+  <img src="brand/png/menubar-recording@2x.png" alt="Ceibo Cap recording, in color with a red dot" height="48">
 </p>
 
 | Action | macOS | Windows | Linux / GNOME |
@@ -49,9 +49,9 @@
 | Global shortcut | ⌥⌘R | Ctrl+Alt+R | Ctrl+Alt+R |
 | Settings | menu → Ajustes… (⌘,) | menu → Ajustes… | menu → Ajustes… |
 
-The menu is the same everywhere: **Record full screen**, **Record an app / window**, **System audio**, **Microphone**, **Settings…**, **Open recordings folder** and **Quit**. (The app's own text is in Spanish.) If you quit while recording, Ceibo stops and saves before closing.
+The menu is the same everywhere: **Record full screen**, **Record an app / window**, **System audio**, **Microphone**, **Settings…**, **Open recordings folder** and **Quit**. (The app's own text is in Spanish.) If you quit while recording, Ceibo Cap stops and saves before closing.
 
-<p align="center"><img src="docs/images/design-plataformas.png" alt="Ceibo on macOS, Windows and Linux: bar icon, menu and Settings window" width="860"><br><sub>The Ceibo design on every system: the same menu and the same Settings; only the frame and the tray change.</sub></p>
+<p align="center"><img src="docs/images/design-plataformas.png" alt="Ceibo Cap on macOS, Windows and Linux: bar icon, menu and Settings window" width="860"><br><sub>The Ceibo Cap design on every system: the same menu and the same Settings; only the frame and the tray change.</sub></p>
 
 ## Settings
 
@@ -65,11 +65,11 @@ One window with the same sections on every system and an explicit **Save** (and 
 | **Notices** | Recording saved, recording started, low disk space, very large file, missing permission. |
 | **General** | Shortcut, open at login and destination folder (macOS). |
 
-<p align="center"><img src="docs/images/design-macos.png" alt="Ceibo on macOS: recording in the menu bar, menu and Settings" width="860"><br><sub>macOS: recording, with the menu open and the Settings window.</sub></p>
+<p align="center"><img src="docs/images/design-macos.png" alt="Ceibo Cap on macOS: recording in the menu bar, menu and Settings" width="860"><br><sub>macOS: recording, with the menu open and the Settings window.</sub></p>
 
-<p align="center"><img src="docs/images/design-windows.png" alt="Ceibo on Windows: tray recording, menu, notice and Settings" width="860"><br><sub>Windows: system audio is not available yet, and the app says so.</sub></p>
+<p align="center"><img src="docs/images/design-windows.png" alt="Ceibo Cap on Windows: tray recording, menu, notice and Settings" width="860"><br><sub>Windows: system audio is not available yet, and the app says so.</sub></p>
 
-<p align="center"><img src="docs/images/design-linux.png" alt="Ceibo on Linux: GNOME panel recording, menu and Settings" width="860"><br><sub>Linux (GNOME): extension with an indicator in the top panel.</sub></p>
+<p align="center"><img src="docs/images/design-linux.png" alt="Ceibo Cap on Linux: GNOME panel recording, menu and Settings" width="860"><br><sub>Linux (GNOME): extension with an indicator in the top panel.</sub></p>
 
 > These images come from the **design**: working demos that simulate the bar or tray, the menu and Settings in a browser (with simulated sizes and disk). They are not screenshots of the running apps; the macOS app uses the same layout with native controls.
 
@@ -91,8 +91,8 @@ No versions are published yet: for now you build from source.
 ### macOS
 
 ```sh
-git clone https://github.com/fcireza/ceibo.git && cd ceibo
-./scripts/install.sh     # builds and copies Ceibo.app to ~/Applications
+git clone https://github.com/fcireza/ceibo-cap.git && cd ceibo-cap
+./scripts/install.sh     # builds and copies CeiboCap.app to ~/Applications
 ```
 
 Accept the **Screen & System Audio Recording** permission the first time. Without a stable signing identity macOS asks again after every build: see [`scripts/setup-signing.sh`](scripts/setup-signing.sh) and [Releasing](docs/RELEASING.md).
@@ -116,7 +116,7 @@ gnome-extensions enable ceibo@fcireza.github.io   # on Wayland: log out and back
 
 ## Privacy
 
-Everything happens on your machine. Ceibo uploads nothing, asks for no account and has no telemetry. Videos are saved to `~/Movies/Grabaciones` (macOS) or to your Videos folder, inside `Grabaciones`. It only asks for the screen permission and, if you turn the microphone on, the microphone one.
+Everything happens on your machine. Ceibo Cap uploads nothing, asks for no account and has no telemetry. Videos are saved to `~/Movies/Grabaciones` (macOS) or to your Videos folder, inside `Grabaciones`. It only asks for the screen permission and, if you turn the microphone on, the microphone one.
 
 ## Layout
 

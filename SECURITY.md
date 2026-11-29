@@ -1,9 +1,9 @@
 # Security policy
 
-Ceibo is a private project. Report a vulnerability to the repository owner privately
+Ceibo Cap is a private project. Report a vulnerability to the repository owner privately
 (GitHub: Security → Report a vulnerability, or by email); do not open a public issue.
 
-Ceibo records the screen, system audio and the microphone, so:
+Ceibo Cap records the screen, system audio and the microphone, so:
 
 - It never uploads anything; recordings stay in `~/Movies/Grabaciones/` (macOS).
 - It asks macOS for Screen Recording and Microphone permissions and nothing else.
@@ -21,8 +21,8 @@ required reviewers on environments, native secret scanning with push protection.
 rulesets are in `.github/rulesets/`; once the account is on GitHub Pro (or the repo becomes public):
 
 ```sh
-gh api -X POST repos/fcireza/ceibo/rulesets --input .github/rulesets/protect-main.json
-gh api -X POST repos/fcireza/ceibo/rulesets --input .github/rulesets/protect-release-tags.json
-gh api -X PATCH repos/fcireza/ceibo -f 'security_and_analysis[secret_scanning][status]=enabled' \
+gh api -X POST repos/fcireza/ceibo-cap/rulesets --input .github/rulesets/protect-main.json
+gh api -X POST repos/fcireza/ceibo-cap/rulesets --input .github/rulesets/protect-release-tags.json
+gh api -X PATCH repos/fcireza/ceibo-cap -f 'security_and_analysis[secret_scanning][status]=enabled' \
   -f 'security_and_analysis[secret_scanning_push_protection][status]=enabled'
 ```

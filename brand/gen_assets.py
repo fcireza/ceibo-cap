@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Single source of truth for the Ceibo brand: builds every logo asset from one geometry.
+"""Single source of truth for the Ceibo Cap brand: builds every logo asset from one geometry.
 
 Mark F: C-shaped petals, only a few degrees apart and increasingly transparent, like trailing
 shadows from one base point; the record dot sits at that base.
@@ -81,12 +81,12 @@ def app_icon_svg():
 def banner_svg():
     x, y, s = layout(FULL, 22, 5)
     k = 236 / s
-    return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 320" width="1280" height="320" role="img" aria-label="Ceibo, grabador de pantalla de un clic">'
+    return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 320" width="1280" height="320" role="img" aria-label="Ceibo Cap, grabador de pantalla de un clic">'
             + GRAD + '<defs><linearGradient id="bgb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14161d"/><stop offset=".7" stop-color="#2a1514"/><stop offset="1" stop-color="#3a1b12"/></linearGradient></defs>'
             + '<rect width="1280" height="320" rx="28" fill="url(#bgb)"/>'
             + f'<g transform="translate({84 - x * k:.1f} {42 - y * k:.1f}) scale({k:.4f})">{mark(FULL, "color", 5, 22)}</g>'
             + f'<g transform="translate({1010 - x * k * 1.6:.1f} {-10 - y * k * 1.6:.1f}) scale({k * 1.6:.4f})" opacity=".10">{mark(FULL, "gray", 0, 22).replace(GRAY, "#ffffff")}</g>'
-            + '<text x="330" y="168" fill="#fff" font-family="ui-rounded,\'SF Pro Rounded\',Nunito,\'Segoe UI\',system-ui,sans-serif" font-size="104" font-weight="800" letter-spacing="-2">Ceibo</text>'
+            + '<text x="330" y="168" fill="#fff" font-family="ui-rounded,\'SF Pro Rounded\',Nunito,\'Segoe UI\',system-ui,sans-serif" font-size="104" font-weight="800" letter-spacing="-2">Ceibo Cap</text>'
             + '<text x="334" y="222" fill="#e9d6cf" font-family="-apple-system,\'SF Pro Text\',\'Segoe UI\',system-ui,sans-serif" font-size="32">Grabador de pantalla de un clic</text>'
             + '<text x="334" y="268" fill="#cdb5ac" font-family="-apple-system,\'SF Pro Text\',\'Segoe UI\',system-ui,sans-serif" font-size="22">macOS · Windows · Linux · sin cuentas, sin nube</text></svg>')
 

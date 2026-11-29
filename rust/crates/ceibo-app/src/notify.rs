@@ -11,5 +11,5 @@ pub fn info(app: &AppHandle, title: &str, body: &str) {
 
 /// Los errores se avisan siempre (no dependen de los ajustes).
 pub fn error(app: &AppHandle, body: &str) {
-    info(app, "Ceibo: error", body);
+    info(app, "Ceibo Cap: error", body);
 }

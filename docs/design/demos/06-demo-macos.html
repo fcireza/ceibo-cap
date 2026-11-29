@@ -1,5 +1,5 @@
 <!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ceibo — demo funcional (macOS)</title>
+<title>Ceibo Cap — demo funcional (macOS)</title>
 <style>:root{--bg:#ececec;--win:#f6f6f6;--panel:#fff;--text:#1d1d1f;--muted:#5c5c63;--line:#d0d0d5;--accent:#0a60d0;--on-accent:#fff;--rec:#c8261b;--soft:#e8f0fb}
 @media (prefers-color-scheme:dark){:root{--bg:#1b1b1d;--win:#2a2a2d;--panel:#363639;--text:#f2f2f4;--muted:#b4b4bb;--line:#4a4a50;--accent:#4c9bff;--on-accent:#06142a;--rec:#ff6b5e;--soft:#243a58}}
 *{box-sizing:border-box}
@@ -117,10 +117,10 @@ section{display:grid;gap:6px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body class="os-macos">
 <div class="desktop" id="desktop">
- <header class="bar"><span aria-hidden="true">Ceibo</span><span class="grow"></span><button class="tray" id="tray" aria-label="Ceibo" type="button"><span class="badge"></span><span class="timer" id="timer"></span></button><button class="caret" id="caret" aria-label="Abrir menú" aria-haspopup="menu" type="button">▾</button><span class="clock" aria-hidden="true"></span></header>
- <ul class="menu" id="menu" role="menu" hidden aria-label="Ceibo"></ul>
- <div class="window" id="win" role="dialog" aria-label="Ceibo — Ajustes" hidden>
-  <div class="chrome"><div class="lights"><button class="c" id="wc" aria-label="Cerrar" type="button"></button><button class="m" aria-label="Minimizar" type="button"></button><button class="z" aria-label="Zoom" type="button"></button></div><div class="t">Ceibo — Ajustes</div></div>
+ <header class="bar"><span aria-hidden="true">Ceibo Cap</span><span class="grow"></span><button class="tray" id="tray" aria-label="Ceibo Cap" type="button"><span class="badge"></span><span class="timer" id="timer"></span></button><button class="caret" id="caret" aria-label="Abrir menú" aria-haspopup="menu" type="button">▾</button><span class="clock" aria-hidden="true"></span></header>
+ <ul class="menu" id="menu" role="menu" hidden aria-label="Ceibo Cap"></ul>
+ <div class="window" id="win" role="dialog" aria-label="Ceibo Cap — Ajustes" hidden>
+  <div class="chrome"><div class="lights"><button class="c" id="wc" aria-label="Cerrar" type="button"></button><button class="m" aria-label="Minimizar" type="button"></button><button class="z" aria-label="Zoom" type="button"></button></div><div class="t">Ceibo Cap — Ajustes</div></div>
   <form id="f" autocomplete="off" onsubmit="return false">
  <section aria-labelledby="h-q"><h2 id="h-q">Calidad</h2>
   <div class="seg" role="radiogroup" aria-label="Calidad">
@@ -167,7 +167,7 @@ section{display:grid;gap:6px}
   <ul><li>Clic en el ícono: graba o detiene</li><li>Clic derecho (o la flecha ▾): menú</li><li>Menú → Ajustes…, o <b>⌥⌘R</b></li></ul>
   <div class="ctl"><button id="skip" type="button">⏩ +30 min</button><button id="reset" type="button">Reiniciar demo</button></div>
   <small id="est" style="display:block;margin-top:6px;opacity:.8">Pesos simulados (estimación de la demo, no medidos salvo «Alta» ≈10 GB/h). Disco libre simulado: 12 GB.</small></aside>
- <div class="gone" id="gone"><div>Ceibo está cerrado<br><button class="btn" id="reopen" type="button">Abrir Ceibo</button></div></div>
+ <div class="gone" id="gone"><div>Ceibo Cap está cerrado<br><button class="btn" id="reopen" type="button">Abrir Ceibo Cap</button></div></div>
 </div>
 <script>
 const OS='macos',KBD='⌥⌘R',FOLDER='~/Movies/Grabaciones';
@@ -192,7 +192,7 @@ const elapsed=()=>rec?Math.floor((Date.now()-rec.t0)/1000)+rec.skip:0;
 const sizeGB=()=>MBS()*elapsed()/1000;
 function stamp(){const d=new Date(),p=n=>String(n).padStart(2,'0');return `ceibo-${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}.mp4`}
 function startRec(){
- if(OS==='linux'&&session==='wayland'){toast('Ceibo','La captura en Wayland todavía no está disponible; iniciá sesión con X11 o esperá la próxima versión.',{warn:1});return}
+ if(OS==='linux'&&session==='wayland'){toast('Ceibo Cap','La captura en Wayland todavía no está disponible; iniciá sesión con X11 o esperá la próxima versión.',{warn:1});return}
  rec={t0:Date.now(),skip:0,file:stamp(),warnedDisk:false,warnedBig:false};document.body.classList.add('rec');
  if(OS==='windows'&&S.sys)toast('Aviso','El audio del sistema todavía no está disponible en Windows; se graba sin él.',{warn:1});
  if(S.n_start)toast('Grabando',target==='screen'?'Pantalla completa':'App: '+target);
@@ -206,7 +206,7 @@ setInterval(()=>{if(!rec)return;draw(true);
 $('#skip').onclick=()=>{if(!rec){toast('Demo','Primero empezá a grabar.');return}rec.skip+=1800;draw(true)};
 /* ---------- bar ---------- */
 const tray=$('#tray'),tm=$('#timer');
-function draw(light){tm.textContent=rec?fmt(elapsed()):'';tray.setAttribute('aria-label',rec?'Ceibo grabando '+fmt(elapsed()):'Ceibo');if(!light&&!$('#menu').hidden)buildMenu()}
+function draw(light){tm.textContent=rec?fmt(elapsed()):'';tray.setAttribute('aria-label',rec?'Ceibo Cap grabando '+fmt(elapsed()):'Ceibo Cap');if(!light&&!$('#menu').hidden)buildMenu()}
 tray.addEventListener('click',e=>{closeMenu();toggleRec()});
 tray.addEventListener('contextmenu',e=>{e.preventDefault();openMenu()});
 $('#caret').addEventListener('click',e=>{e.stopPropagation();$('#menu').hidden?openMenu():closeMenu()});

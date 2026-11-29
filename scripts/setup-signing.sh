@@ -1,6 +1,6 @@
 #!/bin/zsh
 # One-time, run by YOU in a terminal (not by an agent): creates a local self-signed
-# code-signing identity in its own keychain so every build of Ceibo.app keeps the same
+# code-signing identity in its own keychain so every build of CeiboCap.app keeps the same
 # designated requirement and macOS keeps the screen/mic permissions.
 # It touches only the dedicated keychain below, never your login keychain.
 set -euo pipefail

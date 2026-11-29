@@ -161,7 +161,7 @@ pub fn start(app: &AppHandle, target: Target) {
         }
     };
     for w in &plan.warnings {
-        notify::info(app, "Ceibo", &w.to_string());
+        notify::info(app, "Ceibo Cap", &w.to_string());
     }
     if let Some(dir) = output.parent() {
         if let Err(e) = std::fs::create_dir_all(dir) {

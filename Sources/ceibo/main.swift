@@ -302,14 +302,14 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
         let button = item.button
         if recording {
             button?.image = menuBarImage("MenuBarRecording")
-                ?? NSImage(systemSymbolName: "record.circle.fill", accessibilityDescription: "Ceibo grabando")
-            button?.image?.accessibilityDescription = "Ceibo grabando"
+                ?? NSImage(systemSymbolName: "record.circle.fill", accessibilityDescription: "Ceibo Cap grabando")
+            button?.image?.accessibilityDescription = "Ceibo Cap grabando"
             button?.contentTintColor = nil
             button?.title = " \(elapsed())"
         } else {
             button?.image = menuBarImage("MenuBarIdle")
-                ?? NSImage(systemSymbolName: "record.circle", accessibilityDescription: "Ceibo")
-            button?.image?.accessibilityDescription = "Ceibo"
+                ?? NSImage(systemSymbolName: "record.circle", accessibilityDescription: "Ceibo Cap")
+            button?.image?.accessibilityDescription = "Ceibo Cap"
             button?.contentTintColor = nil
             button?.title = ""
         }
@@ -491,7 +491,7 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
     }
 
     private func notifyMissingPermission() {
-        post("Falta un permiso", body: "Ceibo necesita el permiso de Grabación de pantalla.", category: NoticeCategory.missingPermission)
+        post("Falta un permiso", body: "Ceibo Cap necesita el permiso de Grabación de pantalla.", category: NoticeCategory.missingPermission)
     }
 
     /// Runs every 30 s while recording: low disk space and oversized file warnings, once each per recording.
@@ -542,7 +542,7 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
     }
 
     private func alert(_ text: String) {
-        let a = NSAlert(); a.messageText = "Ceibo"; a.informativeText = text
+        let a = NSAlert(); a.messageText = "Ceibo Cap"; a.informativeText = text
         NSApp.activate(ignoringOtherApps: true)
         a.runModal()
     }

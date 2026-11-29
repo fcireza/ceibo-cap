@@ -1,10 +1,10 @@
-# Ceibo for GNOME Shell
+# Ceibo Cap for GNOME Shell
 
 > **Wayland is not supported yet.** On Wayland sessions (default on current Ubuntu and Fedora) the
 > extension cannot record: it shows the notification «La captura en Wayland todavía no está
 > disponible; iniciá sesión con X11 o esperá la próxima versión» and does nothing else. Use an X11 session.
 
-Native top-bar indicator for the Ceibo screen recorder. GNOME hides classic tray icons, and an
+Native top-bar indicator for the Ceibo Cap screen recorder. GNOME hides classic tray icons, and an
 extension can tell the buttons apart: **left click** starts/stops recording, **right click** opens
 the menu (same items and order as the Mac app). While recording the icon is red and shows `mm:ss`.
 The shortcut `Ctrl+Alt+R` (GSettings key `toggle-recording`) also toggles recording.

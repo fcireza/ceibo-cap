@@ -1,4 +1,4 @@
-// Ceibo: indicador de la barra superior de GNOME. La captura la hace la CLI `ceibo`.
+// Ceibo Cap: indicador de la barra superior de GNOME. La captura la hace la CLI `ceibo`.
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -73,7 +73,7 @@ async function runCapture(argv, cancellable = null, timeoutSeconds = SETTINGS_TI
 const CeiboButton = GObject.registerClass(
 class CeiboButton extends PanelMenu.Button {
     _init(onLeftClick) {
-        super._init(0.5, 'Ceibo');
+        super._init(0.5, 'Ceibo Cap');
         this._onLeftClick = onLeftClick;
         this.add_style_class_name('ceibo-indicator');
     }
@@ -294,20 +294,20 @@ export default class CeiboExtension extends Extension {
         const gen = this._gen;
         const out = await runCapture([ceibo, 'settings', 'set', key, state ? 'on' : 'off'], this._cancellable);
         if (out === null && gen === this._gen)
-            this._notify('Ceibo', 'No se pudo guardar el ajuste.');
+            this._notify('Ceibo Cap', 'No se pudo guardar el ajuste.');
     }
 
     _openSettingsWindow() {
         const app = this._findProgram('ceibo-app');
         if (!app) {
-            this._notify('Ceibo', 'Falta ceibo-app: instalalo y asegurate de que esté en el PATH o en ~/.local/bin.');
+            this._notify('Ceibo Cap', 'Falta ceibo-app: instalalo y asegurate de que esté en el PATH o en ~/.local/bin.');
             return;
         }
         try {
             const proc = new Gio.Subprocess({argv: [app, '--settings'], flags: Gio.SubprocessFlags.NONE});
             proc.init(null);
         } catch (e) {
-            this._notify('Ceibo', `No se pudo abrir Ajustes: ${e.message}`);
+            this._notify('Ceibo Cap', `No se pudo abrir Ajustes: ${e.message}`);
         }
     }
 
@@ -317,7 +317,7 @@ export default class CeiboExtension extends Extension {
         try {
             Gio.AppInfo.launch_default_for_uri(Gio.File.new_for_path(dir).get_uri(), null);
         } catch (e) {
-            this._notify('Ceibo', `No se pudo abrir la carpeta: ${e.message}`);
+            this._notify('Ceibo Cap', `No se pudo abrir la carpeta: ${e.message}`);
         }
     }
 
@@ -326,7 +326,7 @@ export default class CeiboExtension extends Extension {
         if (this._destroyed || !this._indicator)
             return;
         if (!this._source) {
-            this._source = new MessageTray.Source({title: 'Ceibo', iconName: 'media-record-symbolic'});
+            this._source = new MessageTray.Source({title: 'Ceibo Cap', iconName: 'media-record-symbolic'});
             this._source.connect('destroy', () => {
                 this._source = null;
             });
@@ -355,7 +355,7 @@ export default class CeiboExtension extends Extension {
         if (this._proc || this._starting)
             return;
         if (GLib.getenv('XDG_SESSION_TYPE') === 'wayland') {
-            this._notify('Ceibo', WAYLAND_MESSAGE);
+            this._notify('Ceibo Cap', WAYLAND_MESSAGE);
             return;
         }
         const ceibo = this._findProgram('ceibo');
@@ -395,7 +395,7 @@ export default class CeiboExtension extends Extension {
             });
             proc.init(null);
         } catch (e) {
-            this._notify('Ceibo', `No se pudo iniciar la grabación: ${e.message}`);
+            this._notify('Ceibo Cap', `No se pudo iniciar la grabación: ${e.message}`);
             return;
         }
         this._proc = proc;
@@ -420,7 +420,7 @@ export default class CeiboExtension extends Extension {
         });
         this._refreshState();
         if (this._notifyStart)
-            this._notify('Grabación iniciada', 'Ceibo está grabando la pantalla.');
+            this._notify('Grabación iniciada', 'Ceibo Cap está grabando la pantalla.');
     }
 
     // Drena el pipe hasta EOF (sin cancellable a propósito): si nadie lo lee, un pipe lleno puede

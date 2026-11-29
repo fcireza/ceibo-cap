@@ -1,4 +1,4 @@
-<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ceibo — Ajustes y barra en cada sistema</title>
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ceibo Cap — Ajustes y barra en cada sistema</title>
 <style>
 :root{--bg:#e9e9ee;--text:#1d1d1f;--muted:#5c5c63;--line:#cfcfd4;--win:#f6f6f6;--panel:#fff;--accent:#0a60d0;--on-accent:#fff;--rec:#c8261b;--soft:#e8f0fb}
 @media (prefers-color-scheme:dark){:root{--bg:#17171a;--text:#f2f2f4;--muted:#b4b4bb;--line:#47474d;--win:#2a2a2d;--panel:#363639;--accent:#4c9bff;--on-accent:#06142a;--rec:#ff6b5e;--soft:#243a58}}
@@ -33,27 +33,27 @@ ul.notes{margin:0;padding-left:18px;color:var(--muted)}ul.notes b{color:var(--te
 .same{margin:16px 0 0;padding:12px 14px;border:1px dashed var(--line);border-radius:10px;color:var(--muted)}
 .win .tb,.gnome .tb{color:#1d1d1f}
 </style></head><body>
-<h1>Ceibo en cada sistema</h1>
+<h1>Ceibo Cap en cada sistema</h1>
 <p class="lead">El contenido de Ajustes es <b>idéntico</b> en los tres (mismas secciones, mismos controles, mismo Guardar). Cambian solo el marco de la ventana y el lugar donde vive el ícono, que los pone el sistema.</p>
 <div class="grid">
  <section class="os mac" aria-label="macOS"><h2>macOS <small>app nativa en Swift</small></h2>
   <div class="bar" aria-hidden="true"><span class="badge"></span><span>vie 13:02</span></div>
   <ul class="menu"><li class="head">Grabar pantalla completa</li><li>Grabar una app <span>›</span></li><hr><li>✓ Audio del sistema</li><li>Micrófono</li><hr><li>Ajustes… <span class="k">⌘,</span></li><li>Abrir carpeta de grabaciones</li><hr><li>Salir <span class="k">⌘Q</span></li></ul>
-  <div class="window"><div class="tb"><span class="dots"><i></i><i></i><i></i></span><span>Ceibo — Ajustes</span></div>
+  <div class="window"><div class="tb"><span class="dots"><i></i><i></i><i></i></span><span>Ceibo Cap — Ajustes</span></div>
    <div class="body"><div class="seg"><span>Pequeña</span><span class="on">Normal</span><span>Alta</span></div><div class="row">Audio del sistema<span class="sw"></span></div><div class="row">Micrófono<span class="sw off"></span></div></div>
    <div class="foot"><span class="btn">Cancelar</span><span class="btn p">Guardar</span></div></div>
   <ul class="notes"><li><b>Barra:</b> arriba, a la derecha</li><li><b>Clic izquierdo:</b> graba o detiene · <b>derecho:</b> menú</li><li><b>Atajo:</b> ⌥⌘R</li></ul></section>
  <section class="os win" aria-label="Windows"><h2>Windows 11 <small>app Tauri (Rust + WebView2)</small></h2>
   <div class="bar" aria-hidden="true"><span>⌃</span><span class="badge"></span><span>13:02</span></div>
   <ul class="menu"><li class="head">Grabar pantalla completa</li><li>Grabar una ventana <span>›</span></li><hr><li>✓ Audio del sistema</li><li>Micrófono</li><hr><li>Ajustes… <span class="k">Ctrl+,</span></li><li>Abrir carpeta de grabaciones</li><hr><li>Salir</li></ul>
-  <div class="window"><div class="tb"><span>Ceibo — Ajustes</span><span class="ctl">–□✕</span></div>
+  <div class="window"><div class="tb"><span>Ceibo Cap — Ajustes</span><span class="ctl">–□✕</span></div>
    <div class="body"><div class="seg"><span>Pequeña</span><span class="on">Normal</span><span>Alta</span></div><div class="row">Audio del sistema<span class="sw"></span></div><div class="row">Micrófono<span class="sw off"></span></div></div>
    <div class="foot"><span class="btn">Cancelar</span><span class="btn p">Guardar</span></div></div>
   <ul class="notes"><li><b>Barra:</b> área de notificaciones; Windows lo esconde bajo la flecha ⌃ hasta que lo fijes</li><li><b>Clic izquierdo:</b> graba o detiene · <b>derecho:</b> menú</li><li><b>Atajo:</b> Ctrl+Alt+R</li></ul></section>
  <section class="os gnome" aria-label="Linux"><h2>Linux <small>GNOME, KDE y otros</small></h2>
   <div class="bar" aria-hidden="true"><span>Actividades</span><span>vie 13:02</span><span><span class="badge"></span> ⏻</span></div>
   <ul class="menu"><li class="head">Grabar pantalla completa</li><li>Grabar una ventana <span>›</span></li><hr><li>✓ Audio del sistema</li><li>Micrófono</li><hr><li>Ajustes…</li><li>Abrir carpeta de grabaciones</li><hr><li>Salir</li></ul>
-  <div class="window"><div class="tb"><span>Ceibo — Ajustes</span><span class="x">✕</span></div>
+  <div class="window"><div class="tb"><span>Ceibo Cap — Ajustes</span><span class="x">✕</span></div>
    <div class="body"><div class="seg"><span>Pequeña</span><span class="on">Normal</span><span>Alta</span></div><div class="row">Audio del sistema<span class="sw"></span></div><div class="row">Micrófono<span class="sw off"></span></div></div>
    <div class="foot"><span class="btn">Cancelar</span><span class="btn p">Guardar</span></div></div>
   <ul class="notes"><li><b>Barra:</b> panel superior. GNOME no muestra íconos de bandeja sin la extensión «AppIndicator»; KDE, XFCE y Cinnamon sí</li><li><b>Un solo clic abre el menú</b> (el sistema no distingue izquierdo de derecho): el primer ítem graba o detiene</li><li><b>Atajo:</b> Ctrl+Alt+R (en Wayland puede no funcionar)</li></ul></section>

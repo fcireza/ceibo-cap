@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Ceibo",
+  "productName": "Ceibo Cap",
   "version": "0.1.0",
   "identifier": "dev.fcireza.ceibo",
   "build": {

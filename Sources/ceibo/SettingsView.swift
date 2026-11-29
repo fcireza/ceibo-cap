@@ -65,8 +65,8 @@ final class SettingsModel: ObservableObject {
             else if !draft.launchAtLogin, service.status == .enabled { try service.unregister() }
         } catch {
             draft.launchAtLogin = SMAppService.mainApp.status == .enabled
-            let a = NSAlert(); a.messageText = "Ceibo"
-            a.informativeText = "No se pudo cambiar «Abrir Ceibo al iniciar sesión»:\n\(error.localizedDescription)"
+            let a = NSAlert(); a.messageText = "Ceibo Cap"
+            a.informativeText = "No se pudo cambiar «Abrir Ceibo Cap al iniciar sesión»:\n\(error.localizedDescription)"
             a.runModal()
         }
         draft.store(); saved = draft; justSaved = true
@@ -226,7 +226,7 @@ struct SettingsView: View {
                     Caption("Iniciar o detener la grabación")
                 }
             }
-            Toggle("Abrir Ceibo al iniciar sesión", isOn: $model.draft.launchAtLogin)
+            Toggle("Abrir Ceibo Cap al iniciar sesión", isOn: $model.draft.launchAtLogin)
             LabeledContent {
                 Button("Cambiar…") { model.chooseRecordingsFolder() }
             } label: {
@@ -274,7 +274,7 @@ final class SettingsWindow {
         model.reload()
         if window == nil {
             let w = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
-            w.title = "Ceibo — Ajustes"
+            w.title = "Ceibo Cap — Ajustes"
             w.isReleasedWhenClosed = false
             w.sharingType = .none
             w.contentView = NSHostingView(rootView: SettingsView(model: model))

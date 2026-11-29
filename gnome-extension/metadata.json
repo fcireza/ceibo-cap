@@ -1,9 +1,9 @@
 {
   "uuid": "ceibo@fcireza.github.io",
-  "name": "Ceibo",
+  "name": "Ceibo Cap",
   "description": "Grabador de pantalla simple en la barra superior: clic izquierdo graba o detiene, clic derecho abre el menú.",
   "session-modes": ["user", "unlock-dialog"],
   "shell-version": ["46", "47", "48", "49", "50"],
-  "url": "https://github.com/fcireza/ceibo",
+  "url": "https://github.com/fcireza/ceibo-cap",
   "settings-schema": "org.gnome.shell.extensions.ceibo"
 }

@@ -17,7 +17,7 @@ $pkg = Join-Path $stage $name
 New-Item -ItemType Directory -Path $pkg, 'dist' -Force | Out-Null
 Copy-Item 'rust\target\release\ceibo.exe', 'rust\target\release\ceibo-app.exe' $pkg
 @"
-Ceibo $version (Windows)
+Ceibo Cap $version (Windows)
 
   ceibo-app.exe    tray icon + Settings window (needs the WebView2 runtime,
                    already included in Windows 11)

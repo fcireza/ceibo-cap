@@ -1,8 +1,8 @@
-<p align="center"><img src="brand/png/banner.png" alt="Ceibo, grabador de pantalla de un clic" width="760"></p>
+<p align="center"><img src="brand/png/banner.png" alt="Ceibo Cap, grabador de pantalla de un clic" width="760"></p>
 
 Español | [English](README.en.md)
 
-**Un clic y graba.** Ceibo vive en la barra de menú (o en la bandeja) y graba tu pantalla completa o una sola app, con el audio del sistema, tu micrófono o ninguno. Sin cuentas, sin nube, sin ventanas de más: los videos quedan en tu carpeta de Videos.
+**Un clic y graba.** **Ceibo Cap** (Ceibo Capture) vive en la barra de menú (o en la bandeja) y graba tu pantalla completa o una sola app, con el audio del sistema, tu micrófono o ninguno. Sin cuentas, sin nube, sin ventanas de más: los videos quedan en tu carpeta de Videos.
 
 <p align="center">
   <img src="https://img.shields.io/badge/macOS-15%2B-1A1218?labelColor=1A1218&color=EC3A22&style=for-the-badge" alt="macOS 15+">
@@ -37,9 +37,9 @@ Español | [English](README.en.md)
 3. El ícono te dice el estado de un vistazo: **gris** cuando no graba; **a color con un punto rojo** y el cronómetro cuando graba.
 
 <p align="center">
-  <img src="brand/png/menubar-idle@2x.png" alt="Ceibo en reposo, gris" height="48">
+  <img src="brand/png/menubar-idle@2x.png" alt="Ceibo Cap en reposo, gris" height="48">
   &nbsp;&nbsp;➜&nbsp;&nbsp;
-  <img src="brand/png/menubar-recording@2x.png" alt="Ceibo grabando, a color con punto rojo" height="48">
+  <img src="brand/png/menubar-recording@2x.png" alt="Ceibo Cap grabando, a color con punto rojo" height="48">
 </p>
 
 | Acción | macOS | Windows | Linux / GNOME |
@@ -49,9 +49,9 @@ Español | [English](README.en.md)
 | Atajo global | ⌥⌘R | Ctrl+Alt+R | Ctrl+Alt+R |
 | Ajustes | menú → Ajustes… (⌘,) | menú → Ajustes… | menú → Ajustes… |
 
-El menú es el mismo en todos los sistemas: **Grabar pantalla completa**, **Grabar una app / ventana**, **Audio del sistema**, **Micrófono**, **Ajustes…**, **Abrir carpeta de grabaciones** y **Salir**. Si salís mientras grabás, Ceibo detiene y guarda antes de cerrar.
+El menú es el mismo en todos los sistemas: **Grabar pantalla completa**, **Grabar una app / ventana**, **Audio del sistema**, **Micrófono**, **Ajustes…**, **Abrir carpeta de grabaciones** y **Salir**. Si salís mientras grabás, Ceibo Cap detiene y guarda antes de cerrar.
 
-<p align="center"><img src="docs/images/design-plataformas.png" alt="Ceibo en macOS, Windows y Linux: ícono en la barra, menú y ventana de Ajustes" width="860"><br><sub>El diseño de Ceibo en cada sistema: el mismo menú y los mismos Ajustes; cambian el marco y la bandeja.</sub></p>
+<p align="center"><img src="docs/images/design-plataformas.png" alt="Ceibo Cap en macOS, Windows y Linux: ícono en la barra, menú y ventana de Ajustes" width="860"><br><sub>El diseño de Ceibo Cap en cada sistema: el mismo menú y los mismos Ajustes; cambian el marco y la bandeja.</sub></p>
 
 ## Ajustes
 
@@ -65,11 +65,11 @@ Una sola ventana, con las mismas secciones en todos los sistemas y un **Guardar*
 | **Avisos** | Grabación guardada, grabación iniciada, poco espacio en disco, archivo muy grande, falta un permiso. |
 | **General** | Atajo, abrir al iniciar sesión y carpeta de destino (macOS). |
 
-<p align="center"><img src="docs/images/design-macos.png" alt="Ceibo en macOS: barra de menú grabando, menú y Ajustes" width="860"><br><sub>macOS: grabando, con el menú abierto y la ventana de Ajustes.</sub></p>
+<p align="center"><img src="docs/images/design-macos.png" alt="Ceibo Cap en macOS: barra de menú grabando, menú y Ajustes" width="860"><br><sub>macOS: grabando, con el menú abierto y la ventana de Ajustes.</sub></p>
 
-<p align="center"><img src="docs/images/design-windows.png" alt="Ceibo en Windows: bandeja grabando, menú, aviso y Ajustes" width="860"><br><sub>Windows: el audio del sistema todavía no está disponible, y la app lo avisa.</sub></p>
+<p align="center"><img src="docs/images/design-windows.png" alt="Ceibo Cap en Windows: bandeja grabando, menú, aviso y Ajustes" width="860"><br><sub>Windows: el audio del sistema todavía no está disponible, y la app lo avisa.</sub></p>
 
-<p align="center"><img src="docs/images/design-linux.png" alt="Ceibo en Linux: panel de GNOME grabando, menú y Ajustes" width="860"><br><sub>Linux (GNOME): extensión con indicador en el panel superior.</sub></p>
+<p align="center"><img src="docs/images/design-linux.png" alt="Ceibo Cap en Linux: panel de GNOME grabando, menú y Ajustes" width="860"><br><sub>Linux (GNOME): extensión con indicador en el panel superior.</sub></p>
 
 > Estas imágenes son del **diseño**: demos funcionales que simulan en el navegador la barra o la bandeja, el menú y los Ajustes (con pesos y disco simulados). No son capturas de las apps corriendo; la app de macOS usa la misma disposición con controles nativos.
 
@@ -91,8 +91,8 @@ Todavía no hay versiones publicadas: por ahora se compila desde el código.
 ### macOS
 
 ```sh
-git clone https://github.com/fcireza/ceibo.git && cd ceibo
-./scripts/install.sh     # compila y copia Ceibo.app a ~/Applications
+git clone https://github.com/fcireza/ceibo-cap.git && cd ceibo-cap
+./scripts/install.sh     # compila y copia CeiboCap.app a ~/Applications
 ```
 
 Aceptá el permiso de **Grabación de pantalla y audio del sistema** la primera vez. Sin una identidad de firma estable macOS vuelve a pedirlo en cada compilación: ver [`scripts/setup-signing.sh`](scripts/setup-signing.sh) y [Lanzar una versión](docs/RELEASING.md).
@@ -116,7 +116,7 @@ gnome-extensions enable ceibo@fcireza.github.io   # en Wayland: cerrá sesión y
 
 ## Privacidad
 
-Todo ocurre en tu equipo. Ceibo no sube nada, no pide cuentas y no tiene telemetría. Los videos se guardan en `~/Movies/Grabaciones` (macOS) o en tu carpeta de Videos, dentro de `Grabaciones`. Solo pide los permisos de pantalla y, si activás el micrófono, el de micrófono.
+Todo ocurre en tu equipo. Ceibo Cap no sube nada, no pide cuentas y no tiene telemetría. Los videos se guardan en `~/Movies/Grabaciones` (macOS) o en tu carpeta de Videos, dentro de `Grabaciones`. Solo pide los permisos de pantalla y, si activás el micrófono, el de micrófono.
 
 ## Estructura
 

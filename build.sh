@@ -1,10 +1,10 @@
 #!/bin/zsh
-# Builds Ceibo.app (menu-bar app). A real .app bundle is needed so macOS asks for
-# screen/mic permissions for "Ceibo" instead of attributing them to Terminal.
+# Builds CeiboCap.app (menu-bar app). A real .app bundle is needed so macOS asks for
+# screen/mic permissions for "Ceibo Cap" instead of attributing them to Terminal.
 set -euo pipefail
 cd "$(dirname "$0")"
 swift build -c release
-APP=build/Ceibo.app
+APP=build/CeiboCap.app
 rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS"
 cp .build/release/ceibo "$APP/Contents/MacOS/ceibo"
 cp Info.plist "$APP/Contents/Info.plist"

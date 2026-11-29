@@ -57,8 +57,8 @@ pub fn stop_label(elapsed_secs: u64) -> String {
 
 pub fn tooltip(recording: Option<u64>) -> String {
     match recording {
-        Some(secs) => format!("Ceibo — Grabando {}", format_elapsed(secs)),
-        None => "Ceibo".into(),
+        Some(secs) => format!("Ceibo Cap — Grabando {}", format_elapsed(secs)),
+        None => "Ceibo Cap".into(),
     }
 }
 
@@ -136,7 +136,7 @@ pub fn stopping_entries() -> Vec<Entry> {
 pub const SAVING_TEXT: &str = "Guardando…";
 
 pub fn stopping_tooltip() -> String {
-    format!("Ceibo — {SAVING_TEXT}")
+    format!("Ceibo Cap — {SAVING_TEXT}")
 }
 
 #[cfg(test)]
@@ -150,7 +150,7 @@ mod tests {
             &e[0],
             Entry::Item { id, enabled: false, .. } if id == ID_SAVING
         ));
-        assert_eq!(stopping_tooltip(), "Ceibo — Guardando…");
+        assert_eq!(stopping_tooltip(), "Ceibo Cap — Guardando…");
     }
 
     fn texts(entries: &[Entry]) -> Vec<String> {
@@ -280,7 +280,7 @@ mod tests {
 
     #[test]
     fn tooltip_shows_timer_only_while_recording() {
-        assert_eq!(tooltip(None), "Ceibo");
-        assert_eq!(tooltip(Some(75)), "Ceibo — Grabando 01:15");
+        assert_eq!(tooltip(None), "Ceibo Cap");
+        assert_eq!(tooltip(Some(75)), "Ceibo Cap — Grabando 01:15");
     }
 }

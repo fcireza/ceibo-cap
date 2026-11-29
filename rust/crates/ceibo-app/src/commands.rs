@@ -98,7 +98,7 @@ pub fn save_settings(
         };
         if let Err(e) = r {
             warning = Some(format!(
-                "No se pudo cambiar «Abrir Ceibo al iniciar sesión»: {e}"
+                "No se pudo cambiar «Abrir Ceibo Cap al iniciar sesión»: {e}"
             ));
             settings.launch_at_login = current;
         }
