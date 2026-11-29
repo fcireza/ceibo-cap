@@ -117,19 +117,25 @@ private struct Caption: View {
     var body: some View { Text(text).font(.caption).foregroundStyle(.secondary) }
 }
 
-/// Same green as the active-preset dot in design 02 (`--ok`).
-private let presetDotColor = Color(red: 0.12, green: 0.54, blue: 0.23)
+extension QualityPreset {
+    /// The preset an arrow key moves to: `step` places along `allCases`, clamped at both ends.
+    /// With nothing selected (custom values) → goes to the first preset, ← to the last.
+    static func moved(from current: QualityPreset?, by step: Int) -> QualityPreset {
+        let all = allCases
+        guard let current, let i = all.firstIndex(of: current) else { return step < 0 ? all[all.count - 1] : all[0] }
+        return all[min(max(i + step, 0), all.count - 1)]
+    }
+}
 
 /// Segmented control for the quality presets; the active one carries a green dot (design 02).
 /// Focusable, with ←/→ moving the selection like the native segmented control.
 private struct PresetPicker: View {
     @Binding var selection: QualityPreset?
 
-    private func move(_ step: Int) {
-        let all = QualityPreset.allCases
-        guard let current = selection, let i = all.firstIndex(of: current) else { selection = all.first; return }
-        selection = all[min(max(i + step, 0), all.count - 1)]
-    }
+    /// Same green as the active-preset dot in design 02 (`--ok`).
+    private static let dotColor = Color(red: 0.12, green: 0.54, blue: 0.23)
+
+    private func move(_ step: Int) { selection = QualityPreset.moved(from: selection, by: step) }
 
     var body: some View {
         HStack(spacing: 2) {
@@ -137,7 +143,7 @@ private struct PresetPicker: View {
                 let active = selection == preset
                 Button { selection = preset } label: {
                     HStack(spacing: 6) {
-                        if active { Circle().fill(presetDotColor).frame(width: 7, height: 7) }
+                        if active { Circle().fill(Self.dotColor).frame(width: 7, height: 7) }
                         Text(preset.shortName).fontWeight(active ? .semibold : .regular)
                     }
                     .frame(maxWidth: .infinity, minHeight: 28)
