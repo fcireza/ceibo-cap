@@ -75,14 +75,17 @@ import Testing
 }
 
 @Suite struct SettingsDraftTests {
-    private func draft(path: String) -> SettingsDraft {
+    private func draft(path: String, autoUpdate: Bool = false) -> SettingsDraft {
         SettingsDraft(resolution: .original, fps: 30, codec: .h264, audio: .high, systemAudio: true, mic: false,
                       notifySaved: true, notifyStart: false, notifyDisk: true, notifyBig: true, notifyBigGB: 5,
-                      launchAtLogin: false, recordingsPath: path)
+                      launchAtLogin: false, autoUpdate: autoUpdate, recordingsPath: path)
     }
     @Test func recordingsPathMakesDraftDirty() {
         #expect(draft(path: "") == draft(path: ""))
         #expect(draft(path: "") != draft(path: "/tmp/x"))
+    }
+    @Test func autoUpdateMakesDraftDirty() {
+        #expect(draft(path: "", autoUpdate: false) != draft(path: "", autoUpdate: true))
     }
 }
 
