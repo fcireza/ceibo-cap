@@ -10,7 +10,7 @@ cp .build/release/ceibo "$APP/Contents/MacOS/ceibo"
 cp Info.plist "$APP/Contents/Info.plist"
 mkdir -p "$APP/Contents/Resources"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
-cp Resources/MenuBar*.png "$APP/Contents/Resources/"
+cp Resources/MenuBar*.png Resources/Watermark.png "$APP/Contents/Resources/"
 # Release builds stamp the version (e.g. CEIBO_VERSION=1.2.3 CEIBO_BUILD=45).
 if [ -n "${CEIBO_VERSION:-}" ]; then
   /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $CEIBO_VERSION" "$APP/Contents/Info.plist"

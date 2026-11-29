@@ -117,34 +117,84 @@ private struct Caption: View {
     var body: some View { Text(text).font(.caption).foregroundStyle(.secondary) }
 }
 
+/// Segmented control for the quality presets; the active one carries a green dot (design 02).
+private struct PresetPicker: View {
+    @Binding var selection: QualityPreset?
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(QualityPreset.allCases, id: \.self) { preset in
+                let active = selection == preset
+                Button { selection = preset } label: {
+                    HStack(spacing: 6) {
+                        if active { Circle().fill(Color(red: 0.12, green: 0.54, blue: 0.23)).frame(width: 7, height: 7) }
+                        Text(preset.shortName).fontWeight(active ? .semibold : .regular)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 28)
+                    .background(RoundedRectangle(cornerRadius: 7).fill(active ? Color(nsColor: .controlBackgroundColor) : .clear)
+                        .shadow(color: .black.opacity(active ? 0.2 : 0), radius: 1, y: 1))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(preset.shortName)
+                .accessibilityAddTraits(active ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(RoundedRectangle(cornerRadius: 9).fill(Color.primary.opacity(0.08)))
+    }
+}
+
+/// Logo watermark behind the form (design 02: 17 % opacity, the REC dot on the window's vertical axis).
+/// Quietly absent when the resource is missing, e.g. when running outside the .app bundle.
+private struct Watermark: View {
+    private static let image: NSImage? = Bundle.main.url(forResource: "Watermark", withExtension: "png").flatMap { NSImage(contentsOf: $0) }
+
+    var body: some View {
+        GeometryReader { geo in
+            if let image = Self.image {
+                let side = geo.size.height * 1.04
+                Image(nsImage: image)
+                    .resizable()
+                    .frame(width: side, height: side)
+                    .position(x: geo.size.width / 2 - 0.116 * side, y: geo.size.height / 2) // REC dot at 61.6 % of the logo width
+                    .opacity(0.17)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 struct SettingsView: View {
     @ObservedObject var model: SettingsModel
     /// The window shows 700 pt and scrolls; snapshots pass a taller value to capture every section.
     var height: CGFloat = 700
 
     var body: some View {
-        VStack(spacing: 0) {
-            Form {
-                quality
-                general
-                sound
-                video
-                notices
+        ZStack {
+            Watermark()
+            VStack(spacing: 0) {
+                Form {
+                    quality
+                    general
+                    sound
+                    video
+                    notices
+                }
+                .formStyle(.grouped)
+                .scrollContentBackground(.hidden)
+                Divider()
+                footer
             }
-            .formStyle(.grouped)
-            Divider()
-            footer
         }
         .frame(width: 540, height: height)
+        .background(Color(nsColor: .windowBackgroundColor))
     }
 
     private var quality: some View {
         Section {
-            Picker("Calidad", selection: $model.draft.preset) {
-                ForEach(QualityPreset.allCases, id: \.self) { Text($0.shortName).tag(Optional($0)) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
+            PresetPicker(selection: $model.draft.preset)
             Caption(model.draft.preset?.hint ?? "Personalizada: elegiste valores de video o audio a mano.")
                 .frame(maxWidth: .infinity, alignment: .center)
             Picker("Apariencia", selection: $model.appearance) {
