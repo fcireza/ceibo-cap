@@ -1,6 +1,8 @@
-<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rec — Ajustes (una página, por secciones)</title>
+<!doctype html><html lang="es" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ceibo Cap — Ajustes</title>
 <style>:root{--bg:#ececec;--win:#f6f6f6;--panel:#fff;--text:#1d1d1f;--muted:#5c5c63;--line:#d0d0d5;--accent:#0a60d0;--on-accent:#fff;--rec:#c8261b;--soft:#e8f0fb}
 @media (prefers-color-scheme:dark){:root{--bg:#1b1b1d;--win:#2a2a2d;--panel:#363639;--text:#f2f2f4;--muted:#b4b4bb;--line:#4a4a50;--accent:#4c9bff;--on-accent:#06142a;--rec:#ff6b5e;--soft:#243a58}}
+html[data-theme="light"]{--bg:#ececec;--win:#f6f6f6;--panel:#fff;--text:#1d1d1f;--muted:#5c5c63;--line:#d0d0d5;--accent:#0a60d0;--on-accent:#fff;--rec:#c8261b;--soft:#e8f0fb}
+html[data-theme="dark"]{--bg:#1b1b1d;--win:#2a2a2d;--panel:#363639;--text:#f2f2f4;--muted:#b4b4bb;--line:#4a4a50;--accent:#4c9bff;--on-accent:#06142a;--rec:#ff6b5e;--soft:#243a58}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--text);font:13px/1.45 -apple-system,"SF Pro Text",system-ui,sans-serif}
 .win{width:640px;background:var(--win);border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 50px rgba(0,0,0,.25);overflow:hidden}
@@ -44,31 +46,52 @@ details .row{border-top:1px solid var(--line)}
 .status.saved .dot{background:#1f8a3b;border-color:#1f8a3b}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
 .btn:disabled{opacity:.45;cursor:default}
+.theme{position:fixed;top:14px;right:14px;display:flex;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:3px}
+.theme button{border:0;background:none;border-radius:6px;padding:4px 10px;cursor:pointer}
+.theme button[aria-pressed=true]{background:var(--accent);color:var(--on-accent);font-weight:600}
+.tlogo{display:inline-flex;vertical-align:middle;margin-right:8px}.tlogo svg{width:20px;height:20px;display:block}
+#hint{text-align:center}
+details.sec{border:0;background:none}
+details.sec>summary{list-style:none;padding:0 2px 6px;display:flex;align-items:center;gap:6px;cursor:pointer}
+details.sec>summary::-webkit-details-marker{display:none}
+details.sec>summary::before{content:"▸";color:var(--muted);transition:transform .15s}
+details.sec[open]>summary::before{transform:rotate(90deg)}
+details.sec>summary h2{margin:0}
+details.sec .row{border-top:0}details.sec .row+.row{border-top:1px solid var(--line)}
+@media (prefers-reduced-motion:reduce){details.sec>summary::before{transition:none}}
 </style></head><body>
-<main class="win" aria-label="Ajustes de Rec">
-<div class="titlebar"><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div><div class="title">Rec — Ajustes</div></div>
+<div class="theme" role="group" aria-label="Tema"><button type="button" data-t="light" aria-pressed="true">Claro</button><button type="button" data-t="dark" aria-pressed="false">Oscuro</button><button type="button" data-t="auto" aria-pressed="false">Auto</button></div>
+<main class="win" aria-label="Ajustes de Ceibo Cap">
+<div class="titlebar"><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div><div class="title"><span class="tlogo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-9.57 3.50 96.68 96.68"><defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7a3a"/><stop offset=".55" stop-color="#ec3a22"/><stop offset="1" stop-color="#b8161c"/></linearGradient><linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb04a"/><stop offset=".6" stop-color="#ff6a2c"/><stop offset="1" stop-color="#e8351e"/></linearGradient></defs><g transform="translate(50 90)"><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="url(#g1)" fill-opacity="0.35" transform="rotate(22)"/><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="url(#g1)" fill-opacity="0.5" transform="rotate(11)"/><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="url(#g2)" fill-opacity="0.65" transform="rotate(0)"/><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="url(#g1)" fill-opacity="0.8" transform="rotate(-11)"/><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="url(#g2)" fill-opacity="1" transform="rotate(-22)"/><circle r="5" cy="-1" fill="#d4121a" stroke="#ffffff" stroke-width="1.90"/></g></svg></span>Ceibo Cap — Ajustes</div></div>
 <form id="f" autocomplete="off">
+ <details class="sec" open><summary><h2 id="h-s">Sonido</h2></summary>
+  <div class="card">
+   <div class="row"><span>Audio del sistema<small>Lo que suena en la Mac (reuniones, videos)</small></span><input class="switch" name="sys" type="checkbox" role="switch" aria-label="Audio del sistema" checked></div>
+   <div class="row"><span>Micrófono<small>Tu voz</small></span><input class="switch" name="mic" type="checkbox" role="switch" aria-label="Micrófono"></div>
+   <div class="row"><span>Calidad de audio</span><select name="aq" aria-label="Calidad de audio"><option selected>Alta (48 kHz)</option><option>Media (24 kHz)</option><option>Baja (16 kHz, mono)</option></select></div>
+  </div>
+ </details>
+ <details class="sec" open><summary><h2 id="h-g">General</h2></summary>
+  <div class="card">
+   <div class="row"><span>Atajo<small>Iniciar o detener la grabación</small></span><kbd>⌥⌘R</kbd></div>
+   <div class="row"><span>Abrir al iniciar sesión</span><input class="switch" name="login" type="checkbox" role="switch" aria-label="Abrir al iniciar sesión" checked></div>
+   <div class="row"><span>Guardar en<small>~/Movies/Grabaciones</small></span><button type="button" class="btn">Cambiar…</button></div>
+  </div>
+ </details>
  <section aria-labelledby="h-q"><h2 id="h-q">Calidad</h2>
   <div class="seg" role="radiogroup" aria-label="Calidad">
    <label><input type="radio" name="q" value="small">Pequeña</label><label><input type="radio" name="q" value="normal" checked>Normal</label><label><input type="radio" name="q" value="high">Alta</label>
   </div>
   <p class="muted" id="hint"></p>
  </section>
- <section aria-labelledby="h-v"><h2 id="h-v">Video</h2>
+ <details class="sec" open><summary><h2 id="h-v">Video</h2></summary>
   <div class="card">
    <div class="row"><span>Resolución<small>Original es la de tu pantalla</small></span><select name="res" aria-label="Resolución"><option value="orig">Original</option><option value="1080" selected>1080p</option><option value="720">720p</option></select></div>
    <div class="row"><span>Fotogramas por segundo<small>Más fps, más fluido y más pesado</small></span><select name="fps" aria-label="Fotogramas por segundo"><option>15</option><option selected>30</option><option>60</option></select></div>
    <div class="row"><span>Códec<small>HEVC pesa menos; H.264 abre en todos lados</small></span><select name="codec" aria-label="Códec"><option selected>H.264</option><option>HEVC</option></select></div>
   </div>
- </section>
- <section aria-labelledby="h-s"><h2 id="h-s">Sonido</h2>
-  <div class="card">
-   <div class="row"><span>Audio del sistema<small>Lo que suena en la Mac (reuniones, videos)</small></span><input class="switch" name="sys" type="checkbox" role="switch" aria-label="Audio del sistema" checked></div>
-   <div class="row"><span>Micrófono<small>Tu voz</small></span><input class="switch" name="mic" type="checkbox" role="switch" aria-label="Micrófono"></div>
-   <div class="row"><span>Calidad de audio</span><select name="aq" aria-label="Calidad de audio"><option selected>Alta (48 kHz)</option><option>Media (24 kHz)</option><option>Baja (16 kHz, mono)</option></select></div>
-  </div>
- </section>
- <section aria-labelledby="h-n"><h2 id="h-n">Avisos</h2>
+ </details>
+ <details class="sec"><summary><h2 id="h-n">Avisos</h2></summary>
   <div class="card">
    <div class="row"><span>Grabación guardada<small>Con el peso del archivo; un clic lo muestra</small></span><input class="switch" name="n_saved" type="checkbox" role="switch" aria-label="Aviso de grabación guardada" checked></div>
    <div class="row"><span>Grabación iniciada<small>Útil si grabás con el atajo sin mirar el ícono</small></span><input class="switch" name="n_start" type="checkbox" role="switch" aria-label="Aviso de grabación iniciada"></div>
@@ -76,14 +99,7 @@ details .row{border-top:1px solid var(--line)}
    <div class="row"><span>Archivo muy grande<small>Avisa una vez cuando la grabación pasa de…</small></span><span><select name="n_big_gb" aria-label="Tamaño que dispara el aviso"><option>2 GB</option><option selected>5 GB</option><option>10 GB</option></select> <input class="switch" name="n_big" type="checkbox" role="switch" aria-label="Aviso de archivo muy grande" checked></span></div>
    <div class="row"><span>Falta un permiso<small>Siempre se avisa, con un botón para abrir Ajustes del Sistema</small></span><span class="muted">Siempre</span></div>
   </div>
- </section>
- <section aria-labelledby="h-g"><h2 id="h-g">General</h2>
-  <div class="card">
-   <div class="row"><span>Atajo<small>Iniciar o detener la grabación</small></span><kbd>⌥⌘R</kbd></div>
-   <div class="row"><span>Abrir Rec al iniciar sesión</span><input class="switch" name="login" type="checkbox" role="switch" aria-label="Abrir Rec al iniciar sesión" checked></div>
-   <div class="row"><span>Guardar en<small>~/Movies/Grabaciones</small></span><button type="button" class="btn">Cambiar…</button></div>
-  </div>
- </section>
+ </details>
 </form>
 <div class="foot">
  <div class="status" id="status" role="status" aria-live="polite"><span class="dot" aria-hidden="true"></span><span id="msg">Sin cambios</span></div>
@@ -92,6 +108,8 @@ details .row{border-top:1px solid var(--line)}
 </div>
 </main>
 <script>
+document.querySelectorAll('.theme button').forEach(b=>b.addEventListener('click',()=>{const t=b.dataset.t;t==='auto'?document.documentElement.removeAttribute('data-theme'):document.documentElement.setAttribute('data-theme',t);document.querySelectorAll('.theme button').forEach(x=>x.setAttribute('aria-pressed',x===b))}));
+
 const f=document.getElementById('f'),st=document.getElementById('status'),msg=document.getElementById('msg'),save=document.getElementById('save'),cancel=document.getElementById('cancel');
 const presets={small:{res:'720',fps:'15',codec:'HEVC',aq:'Media (24 kHz)'},normal:{res:'1080',fps:'30',codec:'H.264',aq:'Alta (48 kHz)'},high:{res:'orig',fps:'30',codec:'H.264',aq:'Alta (48 kHz)'}};
 const hints={small:'720p · 15 fps · HEVC · audio medio. El más liviano.',normal:'1080p · 30 fps · H.264 · audio alto. Equilibrado.',high:'Resolución original · 30 fps · H.264. ≈10 GB por hora (medido en tu Mac).',custom:'Personalizada: elegiste valores de video o audio a mano.'};
