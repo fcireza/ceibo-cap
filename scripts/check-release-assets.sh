@@ -22,7 +22,10 @@ platform_asset() {
   for f in $1; do [ -e "$f" ] && { expected+=("$f"); found=1; }; done
   [ "$found" = 1 ] || err "no asset matching $1"
 }
-if [ "$linux" = 1 ]; then platform_asset "ceibo-${version}-linux-*.tar.gz"; fi
+if [ "$linux" = 1 ]; then
+  platform_asset "ceibo-${version}-linux-*.tar.gz"
+  platform_asset "ceibo@*.shell-extension.zip"   # the GNOME extension is packaged by linux/build.sh
+fi
 if [ "$windows" = 1 ]; then platform_asset "ceibo-${version}-windows-*.zip"; fi
 
 for f in "${expected[@]}"; do

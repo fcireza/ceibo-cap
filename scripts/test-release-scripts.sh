@@ -5,6 +5,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 d="$tmp/dist"; mkdir "$d"
 echo a > "$d/CeiboCap-1.2.3.dmg"; echo b > "$d/CeiboCap-1.2.3.dSYM.zip"; echo c > "$d/ceibo-1.2.3-linux-x86_64.tar.gz"
+echo e > "$d/ceibo@fcireza.github.io.shell-extension.zip"
 "$here/release-checksums.sh" "$d" >/dev/null
 "$here/check-release-assets.sh" "$d" 1.2.3 --linux >/dev/null || { echo "gate failed on a complete release" >&2; exit 1; }
 # expect_fail <message fragment> <gate args...>: the gate must fail AND say why.
