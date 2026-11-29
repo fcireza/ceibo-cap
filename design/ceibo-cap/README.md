@@ -8,7 +8,7 @@ The designs behind Ceibo Cap. They are mockups and demos, **not screenshots of t
 | `04-menu-barra.html` | The bar menu, the same on every system (idle and recording). |
 | `05-plataformas.html` | The menu and the Settings window next to each other on macOS, Windows and Linux, with how each system's bar differs. |
 | `06-demo-macos.html`, `07-demo-windows.html`, `08-demo-linux.html` | One functional demo per system: click the icon to record, right click for the menu, Menu → Ajustes… for Settings with a working Save. Sizes are simulated. |
-| `09`–`15` `-logo-*.html` | The logo directions explored (flower, bunch, C, hybrids, bouquet of C), kept for reference. The chosen one is **14, "F"**. |
+| `09-logo.html` | The chosen logo: a bunch of C-shaped petals fading like shadows. Explored and discarded directions live in the git history. |
 | `brand-gallery.html` | The final brand files (logo, menu-bar icons, app icon, banner) from `../../brand/`. |
 | `implemented/` | Screenshots of the real macOS Settings view and the Windows and Linux web interface. |
 | `design.json` | The manifest the gentle-design canvas reads (open this folder as a design). |

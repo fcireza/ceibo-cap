@@ -1,6 +1,6 @@
 {
   "title": "Ceibo Cap: Ajustes, menú, demos por sistema y logo",
-  "brief": "Design of Ceibo Cap (Ceibo Capture), a one-click screen recorder for macOS, Windows and Linux: Settings (02), bar menu (04), per-system view (05), functional demos (06-08) and the logo directions explored (09-15, chosen: 14).",
+  "brief": "Design of Ceibo Cap (Ceibo Capture), a one-click screen recorder for macOS, Windows and Linux: Settings (02), bar menu (04), per-system view (05), functional demos (06-08) and the chosen logo (09). Explored and discarded directions live in the git history.",
   "feature": "odd/tasks/ceibo-menubar.md",
   "artboards": [
     {
@@ -46,51 +46,9 @@
       "height": 820
     },
     {
-      "file": "09-logo-flor.html",
-      "title": "Logo A · Flor de ceibo",
-      "tradeoff": "La más reconocible como flor y la más amable; con pétalos finos pierde detalle a 16 px",
-      "width": 1200,
-      "height": 850
-    },
-    {
-      "file": "10-logo-racimo.html",
-      "title": "Logo B · Racimo",
-      "tradeoff": "Muy legible chico y con aire de llama; se lee menos como flor y más como fuego",
-      "width": 1200,
-      "height": 850
-    },
-    {
-      "file": "11-logo-c.html",
-      "title": "Logo C · Pétalo en C",
-      "tradeoff": "La más sobria y la que mejor funciona a 16 px y en gris; puede leerse como luna con un punto",
-      "width": 1200,
-      "height": 850
-    },
-    {
-      "file": "12-logo-c-racimo-a.html",
-      "title": "Logo D · C con racimo adentro",
-      "tradeoff": "Une B y C; a 16 px el racimo interior se vuelve una mancha, en la barra conviene una versión simplificada",
-      "width": 1200,
-      "height": 850
-    },
-    {
-      "file": "13-logo-c-racimo-b.html",
-      "title": "Logo E · C abierta en racimo (cáliz)",
-      "tradeoff": "Se lee como flor completa y es la más distintiva; la más compleja de simplificar a 16 px",
-      "width": 1200,
-      "height": 850
-    },
-    {
-      "file": "14-logo-c-ramo-a.html",
-      "title": "Logo F · Ramo de C con sombras",
-      "tradeoff": "Compacta, con efecto de estela; las transparencias se mezclan al superponerse y en gris pierden contraste entre capas",
-      "width": 1200,
-      "height": 850
-    },
-    {
-      "file": "15-logo-c-ramo-b.html",
-      "title": "Logo G · Ramo de C simétrico",
-      "tradeoff": "Más equilibrada y estable pero se parece a un loto; pierde el movimiento del abanico",
+      "file": "09-logo.html",
+      "title": "Logo: ramo de C con sombras",
+      "tradeoff": "El logo elegido: cinco C casi pegadas que se desvanecen como sombras desde un mismo punto; la barra usa una versión de tres pétalos y un punto más grande",
       "width": 1200,
       "height": 850
     }
