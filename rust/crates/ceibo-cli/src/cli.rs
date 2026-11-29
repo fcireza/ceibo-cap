@@ -2,7 +2,7 @@
 
 use ceibo_core::quality::{AudioQuality, QualityPreset, VideoCodec, VideoResolution, FPS_VALUES};
 use ceibo_core::record::TargetOs;
-use ceibo_core::settings::{Settings, BIG_GB_VALUES};
+use ceibo_core::settings::{Appearance, Settings, BIG_GB_VALUES};
 use std::path::PathBuf;
 
 pub const HELP: &str = "\
@@ -30,6 +30,7 @@ Claves de `settings set`:
   notify-big       on | off
   notify-big-gb    2 | 5 | 10
   launch-at-login  on | off
+  appearance       light | auto | dark
 
 Opciones de record y dry-run:
   --window <id-o-título>  Graba una ventana (Linux: id X11; Windows: título)
@@ -229,6 +230,14 @@ pub fn apply_setting(settings: &mut Settings, key: &str, value: &str) -> Result<
         "notify-big" => settings.notify_big = parse_bool(value)?,
         "notify-big-gb" => settings.notify_big_gb = parse_choice(value, &BIG_GB_VALUES, key)?,
         "launch-at-login" => settings.launch_at_login = parse_bool(value)?,
+        "appearance" => {
+            settings.appearance = match value {
+                "light" => Appearance::Light,
+                "auto" => Appearance::Auto,
+                "dark" => Appearance::Dark,
+                _ => return Err(invalid(value, key, "light, auto, dark")),
+            }
+        }
         _ => return Err(format!("Clave desconocida: {key}. Mira `ceibo help`.")),
     }
     Ok(())
@@ -329,6 +338,9 @@ mod tests {
         apply_setting(&mut s, "notify-big", "off").expect("n");
         apply_setting(&mut s, "notify-big-gb", "10").expect("gb");
         apply_setting(&mut s, "launch-at-login", "on").expect("l");
+        apply_setting(&mut s, "appearance", "dark").expect("a");
+        assert_eq!(s.appearance, Appearance::Dark);
+        assert!(apply_setting(&mut s, "appearance", "neon").is_err());
         assert!(!s.system_audio && s.mic && !s.notify_saved && s.notify_start);
         assert!(!s.notify_disk && !s.notify_big && s.launch_at_login);
         assert_eq!(s.notify_big_gb, 10);

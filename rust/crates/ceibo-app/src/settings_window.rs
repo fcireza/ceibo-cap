@@ -12,7 +12,7 @@ pub fn show(app: &AppHandle) {
         return;
     }
     let built = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html".into()))
-        .title("Ceibo Cap — Ajustes")
+        .title("Ajustes — Ceibo Cap")
         .inner_size(540.0, 700.0)
         .resizable(false)
         .maximizable(false)

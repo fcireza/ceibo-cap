@@ -95,8 +95,23 @@ enum QualityPreset: CaseIterable {
 // MARK: preset-end
 
 /// Persisted in UserDefaults. Defaults reproduce the previous fixed behavior.
+/// Window and menu appearance chosen by the user; `.auto` follows the system.
+enum Appearance: String, CaseIterable {
+    case light, auto, dark
+
+    var label: String { self == .light ? "Claro" : self == .auto ? "Auto" : "Oscuro" }
+    var symbol: String { self == .light ? "sun.max" : self == .auto ? "circle.lefthalf.filled" : "moon" }
+    var nsAppearance: NSAppearance? {
+        self == .light ? NSAppearance(named: .aqua) : self == .dark ? NSAppearance(named: .darkAqua) : nil
+    }
+}
+
 enum Prefs {
     private static let d = UserDefaults.standard
+    static var appearance: Appearance {
+        get { Appearance(rawValue: d.string(forKey: "appearance") ?? "") ?? .auto }
+        set { d.set(newValue.rawValue, forKey: "appearance") }
+    }
     static var resolution: VideoResolution {
         get { VideoResolution(rawValue: d.object(forKey: "resolution") as? Int ?? 0) ?? .original }
         set { d.set(newValue.rawValue, forKey: "resolution") }
@@ -192,6 +207,7 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
     var isRecording: Bool { stream != nil }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.appearance = Prefs.appearance.nsAppearance
         statusMenu.delegate = self
         item.button?.target = self
         item.button?.action = #selector(statusClicked)
@@ -273,9 +289,20 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
             m.state = mic ? .on : .off
         }
         menu.addItem(.separator())
-        add(menu, "Ajustes…", #selector(showSettings), key: ",")
-        menu.addItem(.separator())
         add(menu, "Abrir carpeta de grabaciones", #selector(openFolder))
+        let look = NSMenuItem(title: "Apariencia", action: nil, keyEquivalent: "")
+        let lookMenu = NSMenu()
+        for a in Appearance.allCases {
+            let mi = NSMenuItem(title: a.label, action: #selector(setAppearance(_:)), keyEquivalent: "")
+            mi.target = self
+            mi.representedObject = a.rawValue
+            mi.image = NSImage(systemSymbolName: a.symbol, accessibilityDescription: a.label)
+            mi.state = Prefs.appearance == a ? .on : .off
+            lookMenu.addItem(mi)
+        }
+        look.submenu = lookMenu
+        menu.addItem(look)
+        add(menu, "Ajustes…", #selector(showSettings), key: ",")
         menu.addItem(.separator())
         add(menu, "Salir", #selector(quit), key: "q")
         Task { await refreshSources() }
@@ -370,6 +397,12 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
     @objc private func showSettings() { settings.show() }
 
     @objc private func startScreen() { begin(target: "screen") }
+
+    @objc private func setAppearance(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let a = Appearance(rawValue: raw) else { return }
+        Prefs.appearance = a
+        NSApp.appearance = a.nsAppearance
+    }
 
     @objc private func startApp(_ sender: NSMenuItem) {
         guard let app = sender.representedObject as? SCRunningApplication else { return }

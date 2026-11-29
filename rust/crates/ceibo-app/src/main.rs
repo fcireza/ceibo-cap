@@ -17,7 +17,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::menu::Menu;
-use tauri::{RunEvent, Wry};
+use tauri::{Manager, RunEvent, Wry};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 pub struct AppState {
@@ -61,6 +61,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_settings,
+            commands::set_appearance,
             commands::save_settings,
             commands::get_launch_at_login,
             commands::get_platform,
@@ -69,6 +70,11 @@ fn main() {
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
+            tray::apply_appearance(
+                &handle,
+                ceibo_core::settings::Settings::load(&app.state::<AppState>().settings_path)
+                    .appearance,
+            );
             if settings_only {
                 settings_window::show(&handle);
                 return Ok(());

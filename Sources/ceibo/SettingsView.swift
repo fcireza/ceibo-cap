@@ -51,11 +51,21 @@ final class SettingsModel: ObservableObject {
     @Published var draft = SettingsDraft.load()
     @Published private(set) var saved = SettingsDraft.load()
     @Published private(set) var justSaved = false
+    /// Which sections are open (Notificaciones starts closed). Kept here, not in @State, so it builds without the SwiftUI macro plugin.
+    @Published var openGeneral = true
+    @Published var openSound = true
+    @Published var openVideo = true
+    @Published var openNotices = false
+    /// Applies at once (not part of the draft): a look preference needs no Guardar.
+    @Published var appearance = Prefs.appearance {
+        didSet { Prefs.appearance = appearance; NSApp.appearance = appearance.nsAppearance }
+    }
 
     var isDirty: Bool { draft != saved }
 
     func reload() {
         saved = .load(); draft = saved; justSaved = false
+        if appearance != Prefs.appearance { appearance = Prefs.appearance }
     }
 
     func save() {
@@ -113,10 +123,10 @@ struct SettingsView: View {
         VStack(spacing: 0) {
             Form {
                 quality
-                video
-                sound
-                notices
                 general
+                sound
+                video
+                notices
             }
             .formStyle(.grouped)
             Divider()
@@ -133,11 +143,19 @@ struct SettingsView: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             Caption(model.draft.preset?.hint ?? "Personalizada: elegiste valores de video o audio a mano.")
+                .frame(maxWidth: .infinity, alignment: .center)
+            Picker("Apariencia", selection: $model.appearance) {
+                ForEach(Appearance.allCases, id: \.self) { Image(systemName: $0.symbol).help($0.label).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .frame(maxWidth: .infinity, alignment: .center)
         } header: { Text("Calidad") }
     }
 
     private var video: some View {
-        Section {
+        Section(isExpanded: $model.openVideo) {
             VStack(alignment: .leading, spacing: 2) {
                 Picker("Resolución", selection: $model.draft.resolution) {
                     ForEach(VideoResolution.allCases, id: \.self) { Text($0.label).tag($0) }
@@ -161,7 +179,7 @@ struct SettingsView: View {
     }
 
     private var sound: some View {
-        Section {
+        Section(isExpanded: $model.openSound) {
             VStack(alignment: .leading, spacing: 2) {
                 Toggle("Audio del sistema", isOn: $model.draft.systemAudio)
                 Caption("Lo que suena en la Mac (reuniones, videos)")
@@ -177,7 +195,7 @@ struct SettingsView: View {
     }
 
     private var notices: some View {
-        Section {
+        Section(isExpanded: $model.openNotices) {
             VStack(alignment: .leading, spacing: 2) {
                 Toggle("Grabación guardada", isOn: $model.draft.notifySaved)
                 Caption("Con el peso del archivo; un clic lo muestra")
@@ -213,11 +231,11 @@ struct SettingsView: View {
                     Caption("Siempre se avisa, con un botón para abrir Ajustes del Sistema")
                 }
             }
-        } header: { Text("Avisos") }
+        } header: { Text("Notificaciones") }
     }
 
     private var general: some View {
-        Section {
+        Section(isExpanded: $model.openGeneral) {
             LabeledContent {
                 Text("⌥⌘R").foregroundStyle(.secondary)
             } label: {
@@ -274,7 +292,8 @@ final class SettingsWindow {
         model.reload()
         if window == nil {
             let w = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
-            w.title = "Ceibo Cap — Ajustes"
+            w.title = "Ajustes"
+            w.subtitle = "Ceibo Cap"
             w.isReleasedWhenClosed = false
             w.sharingType = .none
             w.contentView = NSHostingView(rootView: SettingsView(model: model))

@@ -2,6 +2,8 @@
 <title>Ceibo Cap — demo funcional (macOS)</title>
 <style>:root{--bg:#ececec;--win:#f6f6f6;--panel:#fff;--text:#1d1d1f;--muted:#5c5c63;--line:#d0d0d5;--accent:#0a60d0;--on-accent:#fff;--rec:#c8261b;--soft:#e8f0fb}
 @media (prefers-color-scheme:dark){:root{--bg:#1b1b1d;--win:#2a2a2d;--panel:#363639;--text:#f2f2f4;--muted:#b4b4bb;--line:#4a4a50;--accent:#4c9bff;--on-accent:#06142a;--rec:#ff6b5e;--soft:#243a58}}
+html[data-theme="light"]{--bg:#ececec;--win:#f6f6f6;--panel:#fff;--text:#1d1d1f;--muted:#5c5c63;--line:#d0d0d5;--accent:#0a60d0;--on-accent:#fff;--rec:#c8261b;--soft:#e8f0fb}
+html[data-theme="dark"]{--bg:#1b1b1d;--win:#2a2a2d;--panel:#363639;--text:#f2f2f4;--muted:#b4b4bb;--line:#4a4a50;--accent:#4c9bff;--on-accent:#06142a;--rec:#ff6b5e;--soft:#243a58}
 *{box-sizing:border-box}
 h2{font-size:13px;margin:0 0 6px}
 .muted{color:var(--muted)}
@@ -37,6 +39,26 @@ details .row{border-top:1px solid var(--line)}
 .status.saved .dot{background:#1f8a3b;border-color:#1f8a3b}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
 .btn:disabled{opacity:.45;cursor:default}
+.mode{display:flex;justify-content:center;margin-top:12px}
+.theme{display:flex;gap:2px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px}
+.theme button{display:grid;place-items:center;width:40px;height:30px;border:0;background:none;border-radius:7px;cursor:pointer;color:var(--text)}
+.theme button svg{width:18px;height:18px}
+.theme button[aria-pressed=true]{background:var(--panel);box-shadow:0 1px 3px rgba(0,0,0,.25);color:var(--accent)}
+.theme button:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
+.wm{position:absolute;inset:0;display:flex;align-items:center;justify-content:flex-start;pointer-events:none;opacity:.17}
+.wm svg{position:absolute;left:50%;top:50%;height:104%;width:auto;aspect-ratio:1/1;max-width:none;transform:translate(-61.6%,-50%);filter:saturate(1.3)}/* el punto REC (61,6 % del ancho del logo) queda siempre en el centro horizontal de la ventana; el logo escala con el alto */
+.card{background:color-mix(in srgb,var(--panel) 86%,transparent)}
+.title small{font-weight:500;color:var(--muted);font-size:11px}
+.seg label:has(input:checked)::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#1f8a3b;margin-right:7px;vertical-align:middle}
+#hint{text-align:center}
+details.sec{border:0;background:none}
+details.sec>summary{list-style:none;padding:0 2px 6px;display:flex;align-items:center;gap:6px;cursor:pointer}
+details.sec>summary::-webkit-details-marker{display:none}
+details.sec>summary::before{content:"▸";color:var(--muted);transition:transform .15s}
+details.sec[open]>summary::before{transform:rotate(90deg)}
+details.sec>summary h2{margin:0}
+details.sec .row{border-top:0}details.sec .row+.row{border-top:1px solid var(--line)}
+@media (prefers-reduced-motion:reduce){details.sec>summary::before{transition:none}}
 
 html,body{height:100%}
 [hidden]{display:none!important}
@@ -121,30 +143,38 @@ section{display:grid;gap:6px}
 <div class="desktop" id="desktop">
  <header class="bar"><span aria-hidden="true">Ceibo Cap</span><span class="grow"></span><button class="tray" id="tray" aria-label="Ceibo Cap" type="button"><span class="logo idle"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-15.99 0.14 103.40 103.40"><defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7a3a"/><stop offset=".55" stop-color="#ec3a22"/><stop offset="1" stop-color="#b8161c"/></linearGradient><linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb04a"/><stop offset=".6" stop-color="#ff6a2c"/><stop offset="1" stop-color="#e8351e"/></linearGradient></defs><g transform="translate(50 90)"><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="#8e8e93" fill-opacity="0.55" transform="rotate(11)"/><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="#8e8e93" fill-opacity="0.78" transform="rotate(0)"/><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="#8e8e93" fill-opacity="1" transform="rotate(-11)"/><circle r="8" cy="-1" fill="#8e8e93"/></g></svg></span><span class="logo rec"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-15.99 0.14 103.40 103.40"><g transform="translate(50 90)"><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="url(#g1)" fill-opacity="0.55" transform="rotate(11)"/><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="url(#g2)" fill-opacity="0.78" transform="rotate(0)"/><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="url(#g1)" fill-opacity="1" transform="rotate(-11)"/><circle r="8" cy="-1" fill="#d4121a" stroke="#ffffff" stroke-width="3.04"/></g></svg></span><span class="timer" id="timer"></span></button><button class="caret" id="caret" aria-label="Abrir menú" aria-haspopup="menu" type="button">▾</button><span class="clock" aria-hidden="true"></span></header>
  <ul class="menu" id="menu" role="menu" hidden aria-label="Ceibo Cap"></ul>
- <div class="window" id="win" role="dialog" aria-label="Ceibo Cap — Ajustes" hidden>
-  <div class="chrome"><div class="lights"><button class="c" id="wc" aria-label="Cerrar" type="button"></button><button class="m" aria-label="Minimizar" type="button"></button><button class="z" aria-label="Zoom" type="button"></button></div><div class="t">Ceibo Cap — Ajustes</div></div>
+ <div class="window" id="win" role="dialog" aria-label="Ajustes — Ceibo Cap" hidden>
+  <div class="chrome"><div class="lights"><button class="c" id="wc" aria-label="Cerrar" type="button"></button><button class="m" aria-label="Minimizar" type="button"></button><button class="z" aria-label="Zoom" type="button"></button></div><div class="t">Ajustes — Ceibo Cap</div></div>
   <form id="f" autocomplete="off" onsubmit="return false">
  <section aria-labelledby="h-q"><h2 id="h-q">Calidad</h2>
   <div class="seg" role="radiogroup" aria-label="Calidad">
    <label><input type="radio" name="q" value="small">Pequeña</label><label><input type="radio" name="q" value="normal" checked>Normal</label><label><input type="radio" name="q" value="high">Alta</label>
   </div>
   <p class="muted" id="hint"></p>
+  <div class="mode"><div class="theme" role="group" aria-label="Apariencia"><button type="button" data-t="light" aria-pressed="true" aria-label="Claro" title="Claro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button><button type="button" data-t="auto" aria-pressed="false" aria-label="Auto (según el sistema)" title="Auto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button><button type="button" data-t="dark" aria-pressed="false" aria-label="Oscuro" title="Oscuro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button></div></div>
  </section>
- <section aria-labelledby="h-v"><h2 id="h-v">Video</h2>
+ <details class="sec" open><summary><h2 id="h-g">General</h2></summary>
   <div class="card">
-   <div class="row"><span>Resolución<small>Original es la de tu pantalla</small></span><select name="res" aria-label="Resolución"><option value="orig">Original</option><option value="1080" selected>1080p</option><option value="720">720p</option></select></div>
-   <div class="row"><span>Fotogramas por segundo<small>Más fps, más fluido y más pesado</small></span><select name="fps" aria-label="Fotogramas por segundo"><option>15</option><option selected>30</option><option>60</option></select></div>
-   <div class="row"><span>Códec<small>HEVC pesa menos; H.264 abre en todos lados</small></span><select name="codec" aria-label="Códec"><option selected>H.264</option><option>HEVC</option></select></div>
+   <div class="row"><span>Atajo<small>Iniciar o detener la grabación</small></span><kbd>⌥⌘R</kbd></div>
+   <div class="row"><span>Abrir al iniciar sesión</span><input class="switch" name="login" type="checkbox" role="switch" aria-label="Abrir al iniciar sesión" checked></div>
+   <div class="row"><span>Guardar en<small id="dir"></small></span><button type="button" class="btn" id="choose">Cambiar…</button></div>
   </div>
- </section>
- <section aria-labelledby="h-s"><h2 id="h-s">Sonido</h2>
+ </details>
+ <details class="sec" open><summary><h2 id="h-s">Sonido</h2></summary>
   <div class="card">
    <div class="row"><span>Audio del sistema<em id="sysnote" hidden></em><small>Lo que suena en la Mac (reuniones, videos)</small></span><input class="switch" name="sys" type="checkbox" role="switch" aria-label="Audio del sistema" checked></div>
    <div class="row"><span>Micrófono<small>Tu voz</small></span><input class="switch" name="mic" type="checkbox" role="switch" aria-label="Micrófono"></div>
    <div class="row"><span>Calidad de audio</span><select name="aq" aria-label="Calidad de audio"><option selected>Alta (48 kHz)</option><option>Media (24 kHz)</option><option>Baja (16 kHz, mono)</option></select></div>
   </div>
- </section>
- <section aria-labelledby="h-n"><h2 id="h-n">Avisos</h2>
+ </details>
+ <details class="sec" open><summary><h2 id="h-v">Video</h2></summary>
+  <div class="card">
+   <div class="row"><span>Resolución<small>Original es la de tu pantalla</small></span><select name="res" aria-label="Resolución"><option value="orig">Original</option><option value="1080" selected>1080p</option><option value="720">720p</option></select></div>
+   <div class="row"><span>Fotogramas por segundo<small>Más fps, más fluido y más pesado</small></span><select name="fps" aria-label="Fotogramas por segundo"><option>15</option><option selected>30</option><option>60</option></select></div>
+   <div class="row"><span>Códec<small>HEVC pesa menos; H.264 abre en todos lados</small></span><select name="codec" aria-label="Códec"><option selected>H.264</option><option>HEVC</option></select></div>
+  </div>
+ </details>
+ <details class="sec"><summary><h2 id="h-n">Notificaciones</h2></summary>
   <div class="card">
    <div class="row"><span>Grabación guardada<small>Con el peso del archivo; un clic lo muestra</small></span><input class="switch" name="n_saved" type="checkbox" role="switch" aria-label="Aviso de grabación guardada" checked></div>
    <div class="row"><span>Grabación iniciada<small>Útil si grabás con el atajo sin mirar el ícono</small></span><input class="switch" name="n_start" type="checkbox" role="switch" aria-label="Aviso de grabación iniciada"></div>
@@ -152,14 +182,7 @@ section{display:grid;gap:6px}
    <div class="row"><span>Archivo muy grande<small>Avisa una vez cuando la grabación pasa de…</small></span><span><select name="n_big_gb" aria-label="Tamaño que dispara el aviso"><option>2 GB</option><option selected>5 GB</option><option>10 GB</option></select> <input class="switch" name="n_big" type="checkbox" role="switch" aria-label="Aviso de archivo muy grande" checked></span></div>
    <div class="row"><span>Falta un permiso<small>Siempre se avisa, con un botón para abrir Ajustes del Sistema</small></span><span class="muted">Siempre</span></div>
   </div>
- </section>
- <section aria-labelledby="h-g"><h2 id="h-g">General</h2>
-  <div class="card">
-   <div class="row"><span>Atajo<small>Iniciar o detener la grabación</small></span><kbd>⌥⌘R</kbd></div>
-   <div class="row"><span>Abrir Rec al iniciar sesión</span><input class="switch" name="login" type="checkbox" role="switch" aria-label="Abrir Rec al iniciar sesión" checked></div>
-   <div class="row"><span>Guardar en<small id="dir"></small></span><button type="button" class="btn" id="choose">Cambiar…</button></div>
-  </div>
- </section>
+ </details>
 </form>
   <div class="foot"><div class="status" id="status" role="status" aria-live="polite"><span class="dot" aria-hidden="true"></span><span id="msg">Sin cambios</span></div>
    <button type="button" class="btn" id="cancel" disabled>Cancelar</button><button type="button" class="btn primary" id="save" disabled>Guardar</button></div>
@@ -212,6 +235,9 @@ function draw(light){tm.textContent=rec?fmt(elapsed()):'';tray.setAttribute('ari
 tray.addEventListener('click',e=>{closeMenu();toggleRec()});
 tray.addEventListener('contextmenu',e=>{e.preventDefault();openMenu()});
 $('#caret').addEventListener('click',e=>{e.stopPropagation();$('#menu').hidden?openMenu():closeMenu()});
+let theme='auto';
+function setTheme(v){theme=v;v==='auto'?document.documentElement.removeAttribute('data-theme'):document.documentElement.setAttribute('data-theme',v);document.querySelectorAll('.theme button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===v))}
+document.addEventListener('click',e=>{const b=e.target.closest('.theme button');if(b)setTheme(b.dataset.t)});
 /* ---------- menu ---------- */
 const menu=$('#menu');
 function item(label,o={}){const li=document.createElement('li');li.setAttribute('role',o.role||'menuitem');li.tabIndex=0;li.textContent=label;if(o.on)li.classList.add('on');if(o.head)li.classList.add('head');if(o.k){const k=document.createElement('span');k.className='k';k.textContent=o.k;li.appendChild(k)}
@@ -223,7 +249,9 @@ function buildMenu(){menu.innerHTML='';
   const sub=item('Grabar '+(OS==='macos'?'una app':'una ventana'),{});sub.classList.add('sub');const ul=document.createElement('ul');ul.className='submenu';
   ['Google Chrome','Zoom','Terminal'].forEach(a=>ul.append(item(a,{on:target===a,fn:()=>{target=a;persist();startRec()}})));sub.append(ul);menu.append(sub);
   menu.append(hr(),item('Audio del sistema',{on:S.sys,fn:()=>{S.sys=!S.sys;persist();syncForm();toast('Audio del sistema',S.sys?'Activado':'Desactivado')}}),item('Micrófono',{on:S.mic,fn:()=>{S.mic=!S.mic;persist();syncForm();toast('Micrófono',S.mic?'Activado':'Desactivado')}}))}
- menu.append(hr(),item('Ajustes…',{k:'⌘,',fn:openWin}),hr(),item('Abrir carpeta de grabaciones',{fn:()=>toast('Abriendo carpeta',S.folder)}),hr(),item('Salir',{k:'⌘Q',fn:()=>{if(rec)stopRec();quit=true;$('#gone').classList.add('on');$('#desktop').classList.add('quit')}}))}
+ const look=item('Apariencia',{});look.classList.add('sub');const lul=document.createElement('ul');lul.className='submenu';
+ [['light','Claro'],['auto','Auto'],['dark','Oscuro']].forEach(([v,l])=>lul.append(item(l,{on:theme===v,fn:()=>setTheme(v)})));look.append(lul);
+ menu.append(hr(),item('Abrir carpeta de grabaciones',{fn:()=>toast('Abriendo carpeta',S.folder)}),look,item('Ajustes…',{k:'⌘,',fn:openWin}),hr(),item('Salir',{k:'⌘Q',fn:()=>{if(rec)stopRec();quit=true;$('#gone').classList.add('on');$('#desktop').classList.add('quit')}}))}
 function openMenu(){buildMenu();menu.hidden=false;menu.querySelector('li').focus()}
 function closeMenu(){menu.hidden=true}
 document.addEventListener('mousedown',e=>{if(!menu.hidden&&!menu.contains(e.target)&&!e.target.closest('.tray,.caret'))closeMenu()});

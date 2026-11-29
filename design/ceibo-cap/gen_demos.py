@@ -125,7 +125,7 @@ SHELL = r"""<!doctype html><html lang="es"><head><meta charset="utf-8"><meta nam
 <div class="desktop" id="desktop">
  @@BAR@@
  <ul class="menu" id="menu" role="menu" hidden aria-label="Ceibo Cap"></ul>
- <div class="window" id="win" role="dialog" aria-label="Ceibo Cap — Ajustes" hidden>
+ <div class="window" id="win" role="dialog" aria-label="Ajustes — Ceibo Cap" hidden>
   @@CHROME@@
   @@FORM@@
   <div class="foot"><div class="status" id="status" role="status" aria-live="polite"><span class="dot" aria-hidden="true"></span><span id="msg">Sin cambios</span></div>
@@ -179,6 +179,9 @@ function draw(light){tm.textContent=rec?fmt(elapsed()):'';tray.setAttribute('ari
 tray.addEventListener('click',e=>{closeMenu();toggleRec()});
 tray.addEventListener('contextmenu',e=>{e.preventDefault();openMenu()});
 $('#caret').addEventListener('click',e=>{e.stopPropagation();$('#menu').hidden?openMenu():closeMenu()});
+let theme='auto';
+function setTheme(v){theme=v;v==='auto'?document.documentElement.removeAttribute('data-theme'):document.documentElement.setAttribute('data-theme',v);document.querySelectorAll('.theme button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===v))}
+document.addEventListener('click',e=>{const b=e.target.closest('.theme button');if(b)setTheme(b.dataset.t)});
 /* ---------- menu ---------- */
 const menu=$('#menu');
 function item(label,o={}){const li=document.createElement('li');li.setAttribute('role',o.role||'menuitem');li.tabIndex=0;li.textContent=label;if(o.on)li.classList.add('on');if(o.head)li.classList.add('head');if(o.k){const k=document.createElement('span');k.className='k';k.textContent=o.k;li.appendChild(k)}
@@ -190,7 +193,9 @@ function buildMenu(){menu.innerHTML='';
   const sub=item('Grabar '+(OS==='macos'?'una app':'una ventana'),{});sub.classList.add('sub');const ul=document.createElement('ul');ul.className='submenu';
   ['Google Chrome','Zoom','Terminal'].forEach(a=>ul.append(item(a,{on:target===a,fn:()=>{target=a;persist();startRec()}})));sub.append(ul);menu.append(sub);
   menu.append(hr(),item('Audio del sistema',{on:S.sys,fn:()=>{S.sys=!S.sys;persist();syncForm();toast('Audio del sistema',S.sys?'Activado':'Desactivado')}}),item('Micrófono',{on:S.mic,fn:()=>{S.mic=!S.mic;persist();syncForm();toast('Micrófono',S.mic?'Activado':'Desactivado')}}))}
- menu.append(hr(),item('Ajustes…',{k:'@@PREFS@@',fn:openWin}),hr(),item('Abrir carpeta de grabaciones',{fn:()=>toast('Abriendo carpeta',S.folder)}),hr(),item('Salir',{k:'@@QUIT@@',fn:()=>{if(rec)stopRec();quit=true;$('#gone').classList.add('on');$('#desktop').classList.add('quit')}}))}
+ const look=item('Apariencia',{});look.classList.add('sub');const lul=document.createElement('ul');lul.className='submenu';
+ [['light','Claro'],['auto','Auto'],['dark','Oscuro']].forEach(([v,l])=>lul.append(item(l,{on:theme===v,fn:()=>setTheme(v)})));look.append(lul);
+ menu.append(hr(),item('Abrir carpeta de grabaciones',{fn:()=>toast('Abriendo carpeta',S.folder)}),look,item('Ajustes…',{k:'@@PREFS@@',fn:openWin}),hr(),item('Salir',{k:'@@QUIT@@',fn:()=>{if(rec)stopRec();quit=true;$('#gone').classList.add('on');$('#desktop').classList.add('quit')}}))}
 function openMenu(){buildMenu();menu.hidden=false;menu.querySelector('li').focus()}
 function closeMenu(){menu.hidden=true}
 document.addEventListener('mousedown',e=>{if(!menu.hidden&&!menu.contains(e.target)&&!e.target.closest('.tray,.caret'))closeMenu()});
@@ -255,15 +260,15 @@ def build(os_id):
     c = OS[os_id]
     if os_id == "macos":
         bar = '<header class="bar"><span aria-hidden="true">Ceibo Cap</span><span class="grow"></span><button class="tray" id="tray" aria-label="Ceibo Cap" type="button">' + LOGO + '<span class="timer" id="timer"></span></button><button class="caret" id="caret" aria-label="Abrir menú" aria-haspopup="menu" type="button">▾</button><span class="clock" aria-hidden="true"></span></header>'
-        chrome = '<div class="chrome"><div class="lights"><button class="c" id="wc" aria-label="Cerrar" type="button"></button><button class="m" aria-label="Minimizar" type="button"></button><button class="z" aria-label="Zoom" type="button"></button></div><div class="t">Ceibo Cap — Ajustes</div></div>'
+        chrome = '<div class="chrome"><div class="lights"><button class="c" id="wc" aria-label="Cerrar" type="button"></button><button class="m" aria-label="Minimizar" type="button"></button><button class="z" aria-label="Zoom" type="button"></button></div><div class="t">Ajustes — Ceibo Cap</div></div>'
         winbtns = "$('#wc').onclick=closeWin;"
     elif os_id == "windows":
         bar = '<header class="bar"><span aria-hidden="true">⌃</span><button class="tray" id="tray" aria-label="Ceibo Cap" type="button">' + LOGO + '<span class="timer" id="timer"></span></button><button class="caret" id="caret" aria-label="Abrir menú" aria-haspopup="menu" type="button">▴</button><span class="clock" aria-hidden="true"></span></header>'
-        chrome = '<div class="chrome"><div class="t" style="text-align:left">Ceibo Cap — Ajustes</div><div class="wctl"><button aria-label="Minimizar" type="button">–</button><button aria-label="Maximizar" type="button">□</button><button class="x" id="wc" aria-label="Cerrar" type="button">✕</button></div></div>'
+        chrome = '<div class="chrome"><div class="t" style="text-align:left">Ajustes — Ceibo Cap</div><div class="wctl"><button aria-label="Minimizar" type="button">–</button><button aria-label="Maximizar" type="button">□</button><button class="x" id="wc" aria-label="Cerrar" type="button">✕</button></div></div>'
         winbtns = "$('#wc').onclick=closeWin;"
     else:
         bar = '<header class="bar"><span aria-hidden="true">Actividades</span><span class="clock" aria-hidden="true"></span><span style="display:flex;gap:6px;align-items:center"><button class="tray" id="tray" aria-label="Ceibo Cap" type="button">' + LOGO + '<span class="timer" id="timer"></span></button><button class="caret" id="caret" aria-label="Abrir menú" aria-haspopup="menu" type="button">▾</button><span aria-hidden="true">⏻</span></span></header>'
-        chrome = '<div class="chrome"><div class="t">Ceibo Cap — Ajustes</div><button class="gx" id="wc" aria-label="Cerrar" type="button">✕</button></div>'
+        chrome = '<div class="chrome"><div class="t">Ajustes — Ceibo Cap</div><button class="gx" id="wc" aria-label="Cerrar" type="button">✕</button></div>'
         winbtns = "$('#wc').onclick=closeWin;"
     f2 = form
     f2 = f2.replace('Lo que suena en la Mac (reuniones, videos)', 'Lo que suena en la Mac (reuniones, videos)' if os_id == 'macos' else 'Lo que suena en el equipo (reuniones, videos)')

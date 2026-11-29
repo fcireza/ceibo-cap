@@ -24,6 +24,7 @@ ceibo help                          Show the help
 | `notify-saved`, `notify-start`, `notify-disk`, `notify-big` | `on`, `off` |
 | `notify-big-gb` | `2`, `5`, `10` |
 | `launch-at-login` | `on`, `off` (only stores the value) |
+| `appearance` | `light`, `auto`, `dark` (applied by the Settings window when it opens) |
 
 Booleans also accept `true/false`, `yes/no`, `si/sí` and `1/0`. An invalid value exits with code 2 and a message listing the options.
 
