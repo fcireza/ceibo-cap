@@ -224,6 +224,8 @@ pub fn stop_blocking(app: &AppHandle) {
     let result = process::stop_gracefully(&mut active.child);
     if let Ok(mut g) = state.recorder.lock() {
         g.stop_finished();
+        // Con el candado tomado, para que un `tick` o un inicio no se cuelen entre medias;
+        // `show_idle` no vuelve a bloquear el estado (ver su documentación).
         tray::show_idle(app);
     }
     let size = std::fs::metadata(&active.output)

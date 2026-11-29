@@ -89,8 +89,14 @@ pub fn refresh_idle_menu(app: &AppHandle) {
     }
 }
 
+/// Pone el menú de reposo SIN consultar el estado del grabador: quien llama ya tiene bloqueado
+/// `AppState::recorder` (`std::sync::Mutex` no es reentrante), así que volver a bloquearlo aquí
+/// dejaría la aplicación colgada. Para el resto de los casos usa `refresh_idle_menu`.
 pub fn show_idle(app: &AppHandle) {
-    refresh_idle_menu(app);
+    match idle_menu(app) {
+        Ok(m) => set_menu(app, m, &tooltip(None), false),
+        Err(e) => eprintln!("ceibo: no se pudo construir el menú: {e}"),
+    }
 }
 
 pub fn show_stopping(app: &AppHandle) {
