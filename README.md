@@ -24,11 +24,15 @@ Español | [English](README.en.md)
 
 ## Documentación
 
-- [Lanzar una versión](docs/RELEASING.md): cómo se publica, qué archivos salen y cómo firmar.
-- [Linux y Windows](docs/PLATFORMS.md): plan, estado y límites de cada sistema.
-- [Extensión de GNOME](gnome-extension/README.md): indicador nativo en la barra superior.
-- [Diseño](docs/design/): maquetas de Ajustes, menú y demos funcionales por sistema.
-- [Seguridad](SECURITY.md): qué hace la app, qué permisos pide y cómo reportar un problema.
+- [Índice](docs/es/README.md): punto de partida de la documentación en español.
+- [Instalación](docs/es/install.md): macOS, Windows, Linux y GNOME; actualizar y quitar.
+- [Uso](docs/es/usage.md): grabar, el menú, los atajos y dónde quedan los videos.
+- [Ajustes](docs/es/settings.md): cada ajuste, los presets y los valores por defecto.
+- [Línea de comandos](docs/es/cli.md): el comando `ceibo` de Windows y Linux.
+- [Cómo funciona](docs/es/how-it-works.md): arquitectura, captura por sistema, datos y privacidad.
+- [Solución de problemas](docs/es/troubleshooting.md): síntomas, causas y soluciones.
+- [Desarrollo](docs/es/development.md): compilar, probar, CI, releases, marca y diseño.
+- [Lanzar una versión](docs/RELEASING.md), [Linux y Windows](docs/PLATFORMS.md), [Extensión de GNOME](gnome-extension/README.md), [Diseño](docs/design/README.md) y [Seguridad](SECURITY.md).
 
 ## Cómo se usa
 
