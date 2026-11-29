@@ -55,8 +55,6 @@
 
 The menu is the same everywhere: **Record full screen**, **Record an app / window**, **System audio**, **Microphone**, **Settings…**, **Open recordings folder** and **Quit**. (The app's own text is in Spanish.) If you quit while recording, Ceibo Cap stops and saves before closing.
 
-<p align="center"><img src="docs/images/design-plataformas.png" alt="Ceibo Cap on macOS, Windows and Linux: bar icon, menu and Settings window" width="860"><br><sub>The Ceibo Cap design on every system: the same menu and the same Settings; only the frame and the tray change.</sub></p>
-
 ## Settings
 
 One window with the same sections on every system and an explicit **Save** (and **Cancel** to go back):

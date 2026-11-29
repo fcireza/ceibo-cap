@@ -58,7 +58,7 @@ python3 brand/gen_assets.py     # brand/svg y brand/png
 
 ## Diseño
 
-Las maquetas están en `design/ceibo-cap/` (Ajustes, menú y vista por sistema) y las demos funcionales por sistema se generan con:
+Las maquetas están en `design/ceibo-cap/` (Ajustes y menú de la barra) y las demos funcionales por sistema se generan con:
 
 ```sh
 python3 design/ceibo-cap/gen_demos.py

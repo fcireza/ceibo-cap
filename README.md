@@ -55,8 +55,6 @@ Español | [English](README.en.md)
 
 El menú es el mismo en todos los sistemas: **Grabar pantalla completa**, **Grabar una app / ventana**, **Audio del sistema**, **Micrófono**, **Ajustes…**, **Abrir carpeta de grabaciones** y **Salir**. Si salís mientras grabás, Ceibo Cap detiene y guarda antes de cerrar.
 
-<p align="center"><img src="docs/images/design-plataformas.png" alt="Ceibo Cap en macOS, Windows y Linux: ícono en la barra, menú y ventana de Ajustes" width="860"><br><sub>El diseño de Ceibo Cap en cada sistema: el mismo menú y los mismos Ajustes; cambian el marco y la bandeja.</sub></p>
-
 ## Ajustes
 
 Una sola ventana, con las mismas secciones en todos los sistemas y un **Guardar** explícito (con **Cancelar** para volver atrás):

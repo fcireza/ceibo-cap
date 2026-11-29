@@ -58,7 +58,7 @@ python3 brand/gen_assets.py     # brand/svg and brand/png
 
 ## Design
 
-The mockups live in `design/ceibo-cap/` (Settings, menu and per-system view) and the functional per-system demos are generated with:
+The mockups live in `design/ceibo-cap/` (Settings and the bar menu) and the functional per-system demos are generated with:
 
 ```sh
 python3 design/ceibo-cap/gen_demos.py

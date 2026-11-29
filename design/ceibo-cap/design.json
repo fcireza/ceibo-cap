@@ -1,6 +1,6 @@
 {
   "title": "Ceibo Cap: Ajustes, menú, demos por sistema y logo",
-  "brief": "Design of Ceibo Cap (Ceibo Capture), a one-click screen recorder for macOS, Windows and Linux: Settings (02), bar menu (04), per-system view (05), functional demos (06-08) and the chosen logo (09). Explored and discarded directions live in the git history.",
+  "brief": "Design of Ceibo Cap (Ceibo Capture), a one-click screen recorder for macOS, Windows and Linux: Settings (02), bar menu (04), functional demos (06-08) and the chosen logo (09). Explored and discarded directions live in the git history.",
   "feature": "odd/tasks/ceibo-menubar.md",
   "artboards": [
     {
@@ -16,13 +16,6 @@
       "tradeoff": "Menú mínimo y único para macOS, Windows y Linux; Ajustes siempre disponible, Salir a secas",
       "width": 900,
       "height": 560
-    },
-    {
-      "file": "05-plataformas.html",
-      "title": "Ceibo en macOS, Windows y Linux",
-      "tradeoff": "Mismo contenido en los tres; cambia el marco y la bandeja del sistema. En Linux/GNOME el clic único abre el menú",
-      "width": 1200,
-      "height": 900
     },
     {
       "file": "06-demo-macos.html",
@@ -47,8 +40,8 @@
     },
     {
       "file": "09-logo.html",
-      "title": "Logo: ramo de C con sombras",
-      "tradeoff": "El logo elegido: cinco C casi pegadas que se desvanecen como sombras desde un mismo punto; la barra usa una versión de tres pétalos y un punto más grande",
+      "title": "Logo y banners (escritorio y mobile)",
+      "tradeoff": "El logo elegido: cinco C casi pegadas que se desvanecen como sombras; banner ancho para escritorio y banner vertical para pantallas angostas",
       "width": 1200,
       "height": 850
     }
