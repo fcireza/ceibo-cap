@@ -1,35 +1,148 @@
-<p align="center"><img src="brand/png/banner.png" alt="Ceibo, grabador de pantalla de un clic" width="720"></p>
+<p align="center"><img src="brand/png/banner.png" alt="Ceibo, grabador de pantalla de un clic" width="760"></p>
 
-# Ceibo
+Español | [English](README.en.md)
 
-A one-click screen recorder that lives in the macOS menu bar. Records the whole screen or a single
-app, with or without system audio and microphone, and saves MP4 files to `~/Movies/Grabaciones/`.
+**Un clic y graba.** Ceibo vive en la barra de menú (o en la bandeja) y graba tu pantalla completa o una sola app, con el audio del sistema, tu micrófono o ninguno. Sin cuentas, sin nube, sin ventanas de más: los videos quedan en tu carpeta de Videos.
 
-- **Left click** the icon: start or stop (repeats the last target). **Right click**: menu.
-- **⌥⌘R**: global start/stop shortcut.
-- **Ajustes…**: quality presets (Pequeña, Normal, Alta), video, sound, notifications, launch at login.
+<p align="center">
+  <img src="https://img.shields.io/badge/macOS-15%2B-1A1218?labelColor=1A1218&color=EC3A22&style=for-the-badge" alt="macOS 15+">
+  <img src="https://img.shields.io/badge/Windows-11-1A1218?labelColor=1A1218&color=FF7A3A&style=for-the-badge" alt="Windows 11">
+  <img src="https://img.shields.io/badge/Linux-X11%20%C2%B7%20GNOME-1A1218?labelColor=1A1218&color=B8161C&style=for-the-badge" alt="Linux X11 y GNOME">
+  <img src="https://img.shields.io/badge/sin%20cuentas%20%C2%B7%20sin%20nube-1A1218?labelColor=1A1218&color=8E8E93&style=for-the-badge" alt="Sin cuentas, sin nube">
+</p>
 
-Requires macOS 15 or later on Apple Silicon. Swift, no third-party dependencies.
+<p align="center">
+  <img src="https://img.shields.io/badge/Swift-macOS-1A1218?labelColor=1A1218&color=F05138&style=flat-square" alt="Swift">
+  <img src="https://img.shields.io/badge/Rust-Windows%20%C2%B7%20Linux-1A1218?labelColor=1A1218&color=DEA584&style=flat-square" alt="Rust">
+  <img src="https://img.shields.io/badge/Tauri-2-1A1218?labelColor=1A1218&color=24C8DB&style=flat-square" alt="Tauri 2">
+  <img src="https://img.shields.io/badge/ScreenCaptureKit-%C2%B7-1A1218?labelColor=1A1218&color=0A84FF&style=flat-square" alt="ScreenCaptureKit">
+</p>
 
-## Build
+<p align="center">
+  <a href="https://github.com/Gentleman-Programming/gentle-ai"><img src="https://raw.githubusercontent.com/Gentleman-Programming/gentle-ai/main/docs/assets/brand/built-with-gentle-ai.png" height="64" alt="Built with Gentle-AI"></a>
+</p>
+
+## Documentación
+
+- [Lanzar una versión](docs/RELEASING.md): cómo se publica, qué archivos salen y cómo firmar.
+- [Linux y Windows](docs/PLATFORMS.md): plan, estado y límites de cada sistema.
+- [Extensión de GNOME](gnome-extension/README.md): indicador nativo en la barra superior.
+- [Diseño](docs/design/): maquetas de Ajustes, menú y demos funcionales por sistema.
+- [Seguridad](SECURITY.md): qué hace la app, qué permisos pide y cómo reportar un problema.
+
+## Cómo se usa
+
+1. **Clic en el ícono** de la barra: empieza a grabar. Otro clic: se detiene y te avisa dónde quedó el archivo.
+2. **Clic derecho** (o el menú en Linux): elegís pantalla completa o una app, activás el audio del sistema o el micrófono, y abrís **Ajustes…**.
+3. El ícono te dice el estado de un vistazo: **gris** cuando no graba; **a color con un punto rojo** y el cronómetro cuando graba.
+
+<p align="center">
+  <img src="brand/png/menubar-idle@2x.png" alt="Ceibo en reposo, gris" height="48">
+  &nbsp;&nbsp;➜&nbsp;&nbsp;
+  <img src="brand/png/menubar-recording@2x.png" alt="Ceibo grabando, a color con punto rojo" height="48">
+</p>
+
+| Acción | macOS | Windows | Linux / GNOME |
+| --- | --- | --- | --- |
+| Grabar o detener | clic en el ícono | clic en el ícono | clic en el ícono (extensión) o primer ítem del menú |
+| Menú | clic derecho | clic derecho | clic derecho (extensión) o clic |
+| Atajo global | ⌥⌘R | Ctrl+Alt+R | Ctrl+Alt+R |
+| Ajustes | menú → Ajustes… (⌘,) | menú → Ajustes… | menú → Ajustes… |
+
+El menú es el mismo en todos los sistemas: **Grabar pantalla completa**, **Grabar una app / ventana**, **Audio del sistema**, **Micrófono**, **Ajustes…**, **Abrir carpeta de grabaciones** y **Salir**. Si salís mientras grabás, Ceibo detiene y guarda antes de cerrar.
+
+## Ajustes
+
+Una sola ventana, con las mismas secciones en todos los sistemas y un **Guardar** explícito (con **Cancelar** para volver atrás):
+
+| Sección | Qué configurás |
+| --- | --- |
+| **Calidad** | Tres presets: **Pequeña** (720p · 15 fps · HEVC), **Normal** (1080p · 30 fps · H.264) y **Alta** (resolución original). Si tocás un valor a mano pasa a «Personalizada». |
+| **Video** | Resolución, fotogramas por segundo y códec. |
+| **Sonido** | Audio del sistema, micrófono y calidad del audio. |
+| **Avisos** | Grabación guardada, grabación iniciada, poco espacio en disco, archivo muy grande, falta un permiso. |
+| **General** | Atajo, abrir al iniciar sesión y carpeta de destino (macOS). |
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/settings-macos.png" alt="Ajustes en macOS" width="300"><br><b>macOS</b></td>
+    <td align="center"><img src="docs/images/settings-windows.png" alt="Ajustes en Windows" width="300"><br><b>Windows</b></td>
+    <td align="center"><img src="docs/images/settings-linux.png" alt="Ajustes en Linux" width="300"><br><b>Linux</b></td>
+  </tr>
+</table>
+
+> macOS es una captura de la vista real de la app, tomada sin la ventana activa (por eso los interruptores se ven grises) y sin el pie con Guardar. Windows y Linux son la interfaz web de la app de Tauri renderizada con datos de prueba, sin el marco de la ventana ni la bandeja del sistema.
+
+## Estado por sistema
+
+| Sistema | App | Captura | Audio del sistema | Estado |
+| --- | --- | --- | --- | --- |
+| **macOS 15+** (Apple Silicon) | Swift nativo, barra de menú | ScreenCaptureKit | Sí | La más completa. Pantalla completa o una app, sistema y micrófono. |
+| **Windows 11** | Tauri 2 (Rust), bandeja | `ffmpeg` + `gdigrab` | **Todavía no** (graba sin él y avisa) | Compila y pasa los tests en CI; sin probar en una PC real. |
+| **Linux** | Tauri 2 (Rust), bandeja | `ffmpeg` + `x11grab` | Sí (PulseAudio / PipeWire) | **Solo X11**; **Wayland todavía no**. Sin probar en una máquina real. |
+| **GNOME** | Extensión de Shell | igual que Linux | igual que Linux | Indicador nativo con clic izquierdo y derecho; sin probar en un GNOME real. |
+
+Pendiente: captura por Wayland (portal + PipeWire), audio del sistema en Windows (WASAPI), lista de ventanas y firma/notarización de las builds.
+
+## Instalar
+
+Todavía no hay versiones publicadas: por ahora se compila desde el código.
+
+### macOS
 
 ```sh
-./build.sh                 # build/Ceibo.app
-./scripts/make-dmg.sh      # build/Ceibo.dmg
-./scripts/install.sh       # copies to ~/Applications
+git clone https://github.com/fcireza/ceibo.git && cd ceibo
+./scripts/install.sh     # compila y copia Ceibo.app a ~/Applications
 ```
 
-Signing, permissions and releases: see `scripts/setup-signing.sh` and `docs/RELEASING.md`.
-Linux and Windows are planned (see `docs/PLATFORMS.md`).
+Aceptá el permiso de **Grabación de pantalla y audio del sistema** la primera vez. Sin una identidad de firma estable macOS vuelve a pedirlo en cada compilación: ver [`scripts/setup-signing.sh`](scripts/setup-signing.sh) y [Lanzar una versión](docs/RELEASING.md).
 
-## Design snapshots
+### Windows y Linux
 
-`.build/release/ceibo --snapshot <dir>` renders the real Settings view to `macos-claro.png` and
-`macos-oscuro.png` without opening a window on screen (used to review the implemented design).
+Requisitos: `ffmpeg` en el `PATH` y [Rust](https://rustup.rs). En Linux también `libwebkit2gtk-4.1` y `libayatana-appindicator`.
 
-## Brand
+```sh
+cd rust && cargo build --release -p ceibo-app -p ceibo-cli
+./target/release/ceibo-app          # bandeja + Ajustes
+./target/release/ceibo --help       # línea de comandos: settings, record, dry-run
+```
 
-The logo is a bunch of C-shaped ceibo petals, a few degrees apart and increasingly transparent
-like trailing shadows, growing from the record dot. In the menu bar it is gray when idle and full
-color with the red dot while recording. `python3 brand/gen_assets.py` regenerates every asset
-(`brand/svg`, `brand/png`) from one geometry; `./scripts/make-icns.sh` updates the macOS resources.
+### Extensión de GNOME
+
+```sh
+./gnome-extension/install.sh
+gnome-extensions enable ceibo@fcireza.github.io   # en Wayland: cerrá sesión y volvé a entrar
+```
+
+## Privacidad
+
+Todo ocurre en tu equipo. Ceibo no sube nada, no pide cuentas y no tiene telemetría. Los videos se guardan en `~/Movies/Grabaciones` (macOS) o en tu carpeta de Videos, dentro de `Grabaciones`. Solo pide los permisos de pantalla y, si activás el micrófono, el de micrófono.
+
+## Estructura
+
+```
+Sources/ceibo/        app de macOS (Swift: barra de menú, Ajustes, grabación)
+rust/                 núcleo compartido, CLI `ceibo` y app de bandeja `ceibo-app` (Windows y Linux)
+gnome-extension/      extensión de GNOME Shell
+brand/                logo y assets generados desde una sola geometría
+docs/                 releases, plataformas, diseño y capturas
+scripts/  linux/  windows/    instalación, empaquetado y firma
+.github/workflows/    CI, release en borrador y escaneos
+```
+
+## La marca
+
+El logo es un ramo de pétalos en C de la flor del ceibo, casi pegados y cada vez más transparentes, como sombras que se arrastran desde el mismo punto: el punto rojo de grabar. `python3 brand/gen_assets.py` regenera todos los archivos (`brand/svg`, `brand/png`) y `./scripts/make-icns.sh` actualiza los recursos de macOS.
+
+## Desarrollo
+
+```sh
+swift build -c release                         # app de macOS
+cd rust && cargo test --workspace --locked      # núcleo, CLI y app de bandeja
+```
+
+El CI corre en cada pull request y a mano: compilación y empaquetado en macOS, Rust en Ubuntu y Windows, validación de la extensión, escaneo de secretos y auditoría de los workflows. Las releases salen como **borrador** para que las publiques vos.
+
+## Licencia
+
+Todavía sin definir.
