@@ -1,0 +1,39 @@
+# Uso
+
+## Grabar y detener
+
+1. **Clic en el ícono** de la barra de menú (o de la bandeja): empieza a grabar lo último que elegiste (la primera vez, la pantalla completa).
+2. El ícono pasa de **gris** a **color con un punto rojo** y muestra el cronómetro.
+3. **Otro clic** detiene y guarda. Si activaste el aviso, llega una notificación con el nombre y el peso del archivo.
+
+El atajo global también alterna: **⌥⌘R** en macOS y **Ctrl+Alt+R** en Windows y Linux.
+
+## El menú
+
+Clic derecho sobre el ícono (en Linux, sin la extensión de GNOME, un clic). Es el mismo en todos los sistemas:
+
+| Ítem | Qué hace |
+| --- | --- |
+| **Grabar pantalla completa** | Graba toda la pantalla. Lleva una ✓ si es el destino actual. |
+| **Grabar una app / ventana** | Elige una app (macOS) o una ventana (Windows y Linux). En Windows y Linux la lista de ventanas todavía no está disponible. |
+| **Audio del sistema** | Activa o desactiva lo que suena en el equipo. |
+| **Micrófono** | Activa o desactiva tu voz. |
+| **Ajustes…** | Abre la ventana de [Ajustes](settings.md). Siempre disponible, también grabando; en macOS la ventana no sale en el video. |
+| **Abrir carpeta de grabaciones** | Abre la carpeta de destino. |
+| **Salir** | Cierra Ceibo Cap. Si estás grabando, primero detiene y guarda. |
+
+Mientras graba, el menú muestra **Detener grabación mm:ss** en lugar de las opciones de grabar. Después de detener, durante unos segundos dice **Guardando…** hasta que el archivo se cierra del todo.
+
+## Dónde quedan los videos
+
+| Sistema | Carpeta por defecto |
+| --- | --- |
+| macOS | `~/Movies/Grabaciones` (se puede cambiar en Ajustes → General → Guardar en) |
+| Windows | `Videos\Grabaciones` |
+| Linux | la carpeta de Videos de XDG, dentro de `Grabaciones` |
+
+Los archivos se llaman `ceibo-AAAA-MM-DD_HH-mm-ss.mp4`.
+
+## Avisos
+
+Se configuran en Ajustes → Avisos: grabación guardada, grabación iniciada, poco espacio en disco (menos de 10 GB libres), archivo muy grande (2, 5 o 10 GB) y falta de un permiso o de `ffmpeg`. Los de espacio y tamaño se muestran una sola vez por grabación.

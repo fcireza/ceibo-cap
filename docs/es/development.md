@@ -1,0 +1,73 @@
+# Desarrollo
+
+## Estructura del repositorio
+
+```
+Sources/ceibo/        app de macOS (Swift: barra de menú, Ajustes, grabación)
+Tests/ceiboTests/     tests de Swift (necesitan Xcode completo)
+rust/                 núcleo compartido, CLI `ceibo` y app de bandeja `ceibo-app`
+gnome-extension/      extensión de GNOME Shell
+brand/                logo y assets generados desde una sola geometría
+docs/                 documentación, diseño y capturas
+scripts/  linux/  windows/    instalación, empaquetado y firma
+.github/workflows/    CI, release en borrador y escaneos
+odd/tasks/            especificaciones y tareas del proyecto
+```
+
+## Compilar y probar
+
+```sh
+swift build -c release                          # app de macOS
+swift test                                      # solo con Xcode completo (CI lo corre)
+cd rust && cargo fmt --all --check
+cd rust && cargo clippy --workspace --all-targets --locked -- -D warnings
+cd rust && cargo test --workspace --locked
+node rust/crates/ceibo-app/ui/logic.test.js     # lógica de la ventana de Ajustes
+cd gnome-extension && node --test lib.test.mjs  # funciones puras de la extensión
+```
+
+Las herramientas de línea de comandos de Xcode no traen el plugin de swift-testing: `swift test` solo corre con Xcode completo. En esta máquina de desarrollo los tests de Swift los ejecuta el CI.
+
+## Integración continua
+
+Corre en cada pull request y a mano (`workflow_dispatch`). Los chequeos:
+
+| Chequeo | Qué hace |
+| --- | --- |
+| `macos` | Compila, corre `swift test`, arma `CeiboCap.app` y el `.dmg`. |
+| `rust (ubuntu-latest)` y `rust (windows-2025)` | Formato, `clippy`, tests y empaquetado. |
+| `gnome-extension` | Sintaxis, esquema, tests de las funciones puras y empaquetado. |
+| `workflows-lint` | Audita los workflows con zizmor. |
+| `secrets-scan` | Busca secretos en todo el historial con gitleaks. |
+
+Las acciones están fijadas por SHA de commit, los permisos por defecto son de solo lectura y el workflow de release solo crea **borradores**.
+
+## Lanzar una versión
+
+Ver [Lanzar una versión](../RELEASING.md) (en inglés): se corre el workflow **Release** con una versión o se empuja un tag `vX.Y.Z`; genera los paquetes, los `SHA256SUMS` y un borrador para publicar a mano.
+
+## Marca
+
+El logo sale de una sola geometría. Para regenerar todos los archivos (hace falta Google Chrome):
+
+```sh
+python3 brand/gen_assets.py     # brand/svg y brand/png
+./scripts/make-icns.sh          # recursos de macOS
+```
+
+## Diseño
+
+Las maquetas están en `docs/design/` (Ajustes, menú y vista por sistema) y las demos funcionales por sistema se generan con:
+
+```sh
+python3 docs/design/gen_demos.py docs/design/demos
+```
+
+`.build/release/ceibo --snapshot <carpeta>` renderiza la vista real de Ajustes de macOS a PNG, sin abrir ventanas. Ver [docs/design/README.md](../design/README.md).
+
+## Convenciones
+
+- Commits en inglés con **Conventional Commits** (`feat:`, `fix:`, `docs:`, `ci:`…), pequeños y con las pruebas y la documentación junto al cambio.
+- Los cambios de riesgo (CI, entrega, firma, concurrencia) se revisan antes de integrar; la revisión se hace por tramos chicos.
+- La rama principal es `main`; el trabajo va en ramas y se integra con un pull request.
+- El texto que ve la persona usuaria está en español; el código, los commits y los documentos técnicos de entrega, en inglés.
