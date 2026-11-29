@@ -297,7 +297,7 @@ if(hash==='menu')openMenu();
 if(hash==='settings')openWin();
 if(hash==='recording'){startRec();rec.skip=125;draw()}
 if(hash==='recording-menu'){startRec();rec.skip=125;draw();openMenu()}
-if(hash==='showcase'){document.querySelector('.panel').hidden=true;startRec();rec.skip=125;draw();openWin();openMenu()}
+if(hash==='showcase'){setTheme('light');document.querySelector('.panel').hidden=true;startRec();rec.skip=125;draw();openWin();openMenu()}
 if(hash==='selftest'){(async()=>{const out=[],ok=(c,m)=>out.push((c?'ok ':'FAIL ')+m);
  try{ok(!vis(win)&&!vis(menu),'window and menu start hidden');tray.click();ok(!!rec,'click on the icon starts recording');ok(document.body.classList.contains('rec'),'icon turns red');
   rec.skip=3600*3;draw();ok(sizeGB()>1,'size grows with time');stopRec();ok(!rec,'click stops recording');

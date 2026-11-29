@@ -19,7 +19,7 @@ python3 design/ceibo-cap/gen_demos.py     # the three demos
 python3 brand/gen_assets.py                            # logo, menu-bar icons, banner (needs Chrome)
 ```
 
-`gen_demos.py` builds each demo from `02-una-pagina.html` and the real logo files in `brand/svg/`. Each demo has a `#selftest` mode that runs a scripted flow and prints the result in the page (used in headless Chrome); `#showcase` opens it with the menu and Settings visible, which is how the README images are made.
+`gen_demos.py` builds each demo from `02-una-pagina.html` and the real logo files in `brand/svg/`. Each demo has a `#selftest` mode that runs a scripted flow and prints the result in the page (used in headless Chrome); `#showcase` opens it in the light theme with the menu and Settings visible; the README images (`docs/images/design-*.png`) are headless-Chrome screenshots of it at 960×615, device scale factor 2.
 
 ## Differences between the design and the apps
 
