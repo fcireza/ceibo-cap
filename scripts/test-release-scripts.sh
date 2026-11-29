@@ -28,4 +28,7 @@ rm "$d/CeiboCap-1.2.3.dSYM.zip"
 expect_fail "missing or empty asset: CeiboCap-1.2.3.dSYM.zip" "$d" 1.2.3 --linux
 rm "$d/SHA256SUMS"
 expect_fail "missing SHA256SUMS" "$d" 1.2.3 --linux
+echo h > "$d/.hidden"; "$here/release-checksums.sh" "$d" >/dev/null           # a stray hidden file is still caught
+cp "$tmp/dmg.bak" "$d/CeiboCap-1.2.3.dSYM.zip"; "$here/release-checksums.sh" "$d" >/dev/null
+expect_fail "unexpected asset: .hidden" "$d" 1.2.3 --linux
 echo "release scripts: ok"
