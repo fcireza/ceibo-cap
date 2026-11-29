@@ -2,6 +2,21 @@ import Foundation
 import Testing
 @testable import ceibo
 
+@Suite struct PresetKeyboardTests {
+    @Test func arrowsMoveAndClampAtTheEnds() {
+        #expect(QualityPreset.moved(from: .small, by: 1) == .normal)
+        #expect(QualityPreset.moved(from: .normal, by: 1) == .high)
+        #expect(QualityPreset.moved(from: .high, by: 1) == .high)
+        #expect(QualityPreset.moved(from: .normal, by: -1) == .small)
+        #expect(QualityPreset.moved(from: .small, by: -1) == .small)
+    }
+
+    @Test func customValuesEnterFromTheArrowsDirection() {
+        #expect(QualityPreset.moved(from: nil, by: 1) == .small)
+        #expect(QualityPreset.moved(from: nil, by: -1) == .high)
+    }
+}
+
 @Suite struct RecordingsFolderTests {
     private func scratch() throws -> URL {
         try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask,

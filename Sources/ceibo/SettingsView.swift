@@ -117,34 +117,115 @@ private struct Caption: View {
     var body: some View { Text(text).font(.caption).foregroundStyle(.secondary) }
 }
 
+extension QualityPreset {
+    /// The preset an arrow key moves to: `step` places along `allCases`, clamped at both ends.
+    /// With nothing selected (custom values) → goes to the first preset, ← to the last.
+    static func moved(from current: QualityPreset?, by step: Int) -> QualityPreset {
+        let all = allCases
+        guard let current, let i = all.firstIndex(of: current) else { return step < 0 ? all[all.count - 1] : all[0] }
+        return all[min(max(i + step, 0), all.count - 1)]
+    }
+}
+
+/// Segmented control for the quality presets; the active one carries a green dot (design 02).
+/// Focusable, with ←/→ moving the selection like the native segmented control.
+private struct PresetPicker: View {
+    @Binding var selection: QualityPreset?
+
+    /// Same green as the active-preset dot in design 02 (`--ok`).
+    private static let dotColor = Color(red: 0.12, green: 0.54, blue: 0.23)
+
+    private func move(_ step: Int) { selection = QualityPreset.moved(from: selection, by: step) }
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(QualityPreset.allCases, id: \.self) { preset in
+                let active = selection == preset
+                Button { selection = preset } label: {
+                    HStack(spacing: 6) {
+                        if active { Circle().fill(Self.dotColor).frame(width: 7, height: 7) }
+                        Text(preset.shortName).fontWeight(active ? .semibold : .regular)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 28)
+                    .background(RoundedRectangle(cornerRadius: 7).fill(active ? Color(nsColor: .controlBackgroundColor) : .clear)
+                        .shadow(color: .black.opacity(active ? 0.2 : 0), radius: 1, y: 1))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(preset.shortName)
+                .accessibilityAddTraits(active ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(RoundedRectangle(cornerRadius: 9).fill(Color.primary.opacity(0.08)))
+        .focusable()
+        .onMoveCommand { direction in
+            switch direction {
+            case .left: move(-1)
+            case .right: move(1)
+            default: break
+            }
+        }
+    }
+}
+
+/// Logo watermark behind the form, as in design 02. Quietly absent when the resource is missing,
+/// e.g. when running outside the .app bundle.
+private struct Watermark: View {
+    /// Design 02: the logo is 104 % of the window height, at 17 % opacity.
+    private static let heightFactor: CGFloat = 1.04
+    private static let opacity = 0.17
+    /// The REC dot sits at 61.6 % of the logo's width; shifting the centre left by (0.616 - 0.5) of it
+    /// puts the dot on the window's vertical axis. Revisit if Resources/Watermark.png changes.
+    private static let centerShift: CGFloat = 0.616 - 0.5
+
+    private static let image: NSImage? = Bundle.main.url(forResource: "Watermark", withExtension: "png").flatMap { NSImage(contentsOf: $0) }
+
+    var body: some View {
+        GeometryReader { geo in
+            if let image = Self.image {
+                let side = geo.size.height * Self.heightFactor
+                Image(nsImage: image)
+                    .resizable()
+                    .frame(width: side, height: side)
+                    .position(x: geo.size.width / 2 - Self.centerShift * side, y: geo.size.height / 2)
+                    .opacity(Self.opacity)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 struct SettingsView: View {
     @ObservedObject var model: SettingsModel
     /// The window shows 700 pt and scrolls; snapshots pass a taller value to capture every section.
     var height: CGFloat = 700
 
     var body: some View {
-        VStack(spacing: 0) {
-            Form {
-                quality
-                general
-                sound
-                video
-                notices
+        ZStack {
+            Watermark()
+            VStack(spacing: 0) {
+                Form {
+                    quality
+                    general
+                    sound
+                    video
+                    notices
+                }
+                .formStyle(.grouped)
+                .scrollContentBackground(.hidden)
+                Divider()
+                footer
             }
-            .formStyle(.grouped)
-            Divider()
-            footer
         }
         .frame(width: 540, height: height)
+        .background(Color(nsColor: .windowBackgroundColor))
     }
 
     private var quality: some View {
         Section {
-            Picker("Calidad", selection: $model.draft.preset) {
-                ForEach(QualityPreset.allCases, id: \.self) { Text($0.shortName).tag(Optional($0)) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
+            PresetPicker(selection: $model.draft.preset)
             Caption(model.draft.preset?.hint ?? "Personalizada: elegiste valores de video o audio a mano.")
                 .frame(maxWidth: .infinity, alignment: .center)
             Picker("Apariencia", selection: $model.appearance) {
