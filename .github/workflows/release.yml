@@ -1,13 +1,18 @@
 name: Release
 
-# Two ways to cut a release:
-#   1. Run this workflow manually (Actions → Release → Run workflow) with a version like 1.2.3:
+# Three ways to cut a release:
+#   1. Merge to main (push): the version is computed from the Conventional Commits since the last
+#      v* tag (feat -> minor, fix/perf -> patch, "!" or BREAKING CHANGE -> major; before 1.0 a major
+#      bump is a minor one). Nothing releasable (docs, chore, ci, ...) means no release. The tag and
+#      the PUBLISHED release are created by the workflow.
+#   2. Run this workflow manually (Actions -> Release -> Run workflow) with a version like 1.2.3:
 #      builds every platform and creates a DRAFT release v1.2.3 targeting the current main commit.
-#   2. Push an annotated tag v1.2.3 yourself: same pipeline, the draft attaches to that tag.
-# The release stays a draft until a human reviews and publishes it.
+#   3. Push an annotated tag v1.2.3 yourself: same pipeline, the draft attaches to that tag.
+# Manual and tag releases stay drafts until a human reviews and publishes them.
 
 on:
   push:
+    branches: [main]
     tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
   workflow_dispatch:
     inputs:
@@ -36,7 +41,12 @@ jobs:
     outputs:
       tag: ${{ steps.v.outputs.tag }}
       version: ${{ steps.v.outputs.version }}
+      release: ${{ steps.v.outputs.release }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - id: v
         name: Validate and derive the version
         env:
@@ -46,7 +56,34 @@ jobs:
           REF: ${{ github.ref }}
         run: |
           set -euo pipefail
-          if [ "$EVENT" = "workflow_dispatch" ]; then
+          if [ "$EVENT" = "push" ] && [ "$REF" = "refs/heads/main" ]; then
+            last=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -Ev -- '-' | head -n 1 || true)
+            if [ -z "$last" ]; then range="HEAD"; else range="$last..HEAD"; fi
+            subjects=$(git log --format='%s' "$range")
+            bodies=$(git log --format='%b' "$range")
+            bump=none
+            if printf '%s\n' "$subjects" | grep -Eq '^[a-z]+(\([^)]*\))?!: ' || printf '%s\n' "$bodies" | grep -Eq '^BREAKING[ -]CHANGE:'; then
+              bump=major
+            elif printf '%s\n' "$subjects" | grep -Eq '^feat(\([^)]*\))?: '; then
+              bump=minor
+            elif printf '%s\n' "$subjects" | grep -Eq '^(fix|perf)(\([^)]*\))?: '; then
+              bump=patch
+            fi
+            if [ "$bump" = none ]; then
+              echo "No releasable commits since ${last:-the start}: no release."
+              echo "release=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [ -z "$last" ]; then
+              version="0.1.0"
+            else
+              IFS=. read -r major minor patch <<< "${last#v}"
+              if [ "$bump" = major ] && [ "$major" -ge 1 ]; then major=$((major + 1)); minor=0; patch=0
+              elif [ "$bump" = major ] || [ "$bump" = minor ]; then minor=$((minor + 1)); patch=0
+              else patch=$((patch + 1)); fi
+              version="$major.$minor.$patch"
+            fi
+          elif [ "$EVENT" = "workflow_dispatch" ]; then
             [ "$REF" = "refs/heads/main" ] || { echo "Run releases from main only." >&2; exit 1; }
             version="$INPUT_VERSION"
           else
@@ -55,11 +92,13 @@ jobs:
           if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
             echo "Invalid version: $version" >&2; exit 1
           fi
+          echo "release=true" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
 
   build-macos:
     needs: prepare
+    if: ${{ needs.prepare.outputs.release == 'true' }}
     runs-on: macos-15
     timeout-minutes: 30
     permissions:
@@ -87,7 +126,7 @@ jobs:
   # containing the files to attach to the release. The publish job picks up every dist-*.
   # Enable one by setting the repository variable BUILD_LINUX / BUILD_WINDOWS to "true".
   build-linux:
-    if: ${{ vars.BUILD_LINUX == 'true' }}
+    if: ${{ needs.prepare.outputs.release == 'true' && vars.BUILD_LINUX == 'true' }}
     needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -114,7 +153,7 @@ jobs:
           if-no-files-found: error
 
   build-windows:
-    if: ${{ vars.BUILD_WINDOWS == 'true' }}
+    if: ${{ needs.prepare.outputs.release == 'true' && vars.BUILD_WINDOWS == 'true' }}
     needs: prepare
     runs-on: windows-2025
     timeout-minutes: 30
@@ -139,7 +178,7 @@ jobs:
 
   publish:
     needs: [prepare, build-macos, build-linux, build-windows]
-    if: ${{ !cancelled() && needs.build-macos.result == 'success' && !contains(needs.*.result, 'failure') }}
+    if: ${{ !cancelled() && needs.prepare.outputs.release == 'true' && needs.build-macos.result == 'success' && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -153,8 +192,10 @@ jobs:
       - name: Checksums
         working-directory: dist
         run: shasum -a 256 -- * > SHA256SUMS && cat SHA256SUMS
-      - name: Create the draft release
+      - name: Create the release (published for merges to main, draft otherwise)
         env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.prepare.outputs.tag }}
@@ -162,6 +203,7 @@ jobs:
           PRERELEASE: ${{ inputs.prerelease }}
         run: |
           set -euo pipefail
-          args=(--draft --generate-notes --target "$TARGET" --title "$TAG")
+          args=(--generate-notes --target "$TARGET" --title "$TAG")
+          if [ "$EVENT" = "push" ] && [ "$REF" = "refs/heads/main" ]; then args+=(--latest); else args+=(--draft); fi
           [ "$PRERELEASE" = "true" ] && args+=(--prerelease)
           gh release create "$TAG" dist/* "${args[@]}"
