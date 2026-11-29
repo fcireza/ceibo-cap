@@ -46,12 +46,14 @@ details .row{border-top:1px solid var(--line)}
 .status.saved .dot{background:#1f8a3b;border-color:#1f8a3b}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
 .btn:disabled{opacity:.45;cursor:default}
-.theme{position:fixed;top:14px;right:14px;display:flex;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:3px}
-.theme button{border:0;background:none;border-radius:6px;padding:4px 10px;cursor:pointer}
-.theme button[aria-pressed=true]{background:var(--accent);color:var(--on-accent);font-weight:600}
+.theme{position:fixed;top:14px;right:14px;z-index:50;display:flex;gap:2px;background:var(--panel,var(--menu));border:1px solid var(--line);border-radius:10px;padding:3px}
+.theme button{display:grid;place-items:center;width:34px;height:30px;border:0;background:none;border-radius:7px;cursor:pointer;color:var(--text)}
+.theme button svg{width:18px;height:18px}
+.theme button[aria-pressed=true]{background:var(--accent,var(--hover));color:var(--on-accent,#fff)}
+.theme button:focus-visible{outline:3px solid var(--accent,var(--hover));outline-offset:1px}
 .win{position:relative}
 .wm{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;opacity:.08}
-.wm svg{width:380px;height:380px}
+.wm svg{width:780px;height:780px;max-width:none;flex:none}
 .titlebar,form,.foot{position:relative;z-index:1}
 .card{background:color-mix(in srgb,var(--panel) 86%,transparent)}
 .title{display:flex;flex-direction:column;align-items:center;line-height:1.25}
@@ -67,7 +69,7 @@ details.sec>summary h2{margin:0}
 details.sec .row{border-top:0}details.sec .row+.row{border-top:1px solid var(--line)}
 @media (prefers-reduced-motion:reduce){details.sec>summary::before{transition:none}}
 </style></head><body>
-<div class="theme" role="group" aria-label="Tema"><button type="button" data-t="light" aria-pressed="true">Claro</button><button type="button" data-t="dark" aria-pressed="false">Oscuro</button><button type="button" data-t="auto" aria-pressed="false">Auto</button></div>
+<div class="theme" role="group" aria-label="Tema"><button type="button" data-t="light" aria-pressed="true" aria-label="Claro" title="Claro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button><button type="button" data-t="auto" aria-pressed="false" aria-label="Auto (según el sistema)" title="Auto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button><button type="button" data-t="dark" aria-pressed="false" aria-label="Oscuro" title="Oscuro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button></div>
 <main class="win" aria-label="Ajustes de Ceibo Cap">
 <div class="wm" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-9.57 3.50 96.68 96.68"><defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7a3a"/><stop offset=".55" stop-color="#ec3a22"/><stop offset="1" stop-color="#b8161c"/></linearGradient><linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb04a"/><stop offset=".6" stop-color="#ff6a2c"/><stop offset="1" stop-color="#e8351e"/></linearGradient></defs><g transform="translate(50 90)"><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="url(#g1)" fill-opacity="0.35" transform="rotate(22)"/><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="url(#g1)" fill-opacity="0.5" transform="rotate(11)"/><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="url(#g2)" fill-opacity="0.65" transform="rotate(0)"/><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="url(#g1)" fill-opacity="0.8" transform="rotate(-11)"/><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="url(#g2)" fill-opacity="1" transform="rotate(-22)"/><circle r="5" cy="-1" fill="#d4121a" stroke="#ffffff" stroke-width="1.90"/></g></svg></div>
 <div class="titlebar"><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div><div class="title"><b>Ajustes</b><small>Ceibo Cap</small></div></div>
