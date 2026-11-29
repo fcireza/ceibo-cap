@@ -38,4 +38,25 @@ grep -q "  .hidden\$" "$d/SHA256SUMS" || { echo "SHA256SUMS does not list the hi
 expect_fail "unexpected asset: .hidden" "$d" 1.2.3 --linux
 rm "$d/.hidden" "$d/.hidden.sha256"; "$here/release-checksums.sh" "$d" >/dev/null
 "$here/check-release-assets.sh" "$d" 1.2.3 --linux >/dev/null || { echo "gate failed on a complete release (dotglob regression)" >&2; exit 1; }
+
+# --- more behaviors -------------------------------------------------------------------------
+w="$tmp/win"; mkdir "$w"
+echo a > "$w/CeiboCap-2.0.0.dmg"; echo b > "$w/CeiboCap-2.0.0.dSYM.zip"
+echo l > "$w/ceibo-2.0.0-linux-x86_64.tar.gz"; echo e > "$w/ceibo@fcireza.github.io.shell-extension.zip"
+echo w > "$w/ceibo-2.0.0-windows-x86_64.zip"
+"$here/release-checksums.sh" "$w" >/dev/null
+"$here/check-release-assets.sh" "$w" 2.0.0 --linux --windows >/dev/null || { echo "gate failed on a complete linux+windows release" >&2; exit 1; }
+
+: > "$w/CeiboCap-2.0.0.dSYM.zip"                    # a zero-byte asset is not an asset
+"$here/release-checksums.sh" "$w" >/dev/null
+expect_fail "missing or empty asset: CeiboCap-2.0.0.dSYM.zip" "$w" 2.0.0 --linux --windows
+
+# A name that only matches SHA256SUMS as a regex (dots) must not count as listed.
+echo b > "$w/CeiboCap-2.0.0.dSYM.zip"; "$here/release-checksums.sh" "$w" >/dev/null
+sed -i.bak 's/ceibo@fcireza.github.io.shell-extension.zip/ceibo@fcireza-github-io-shell-extension.zip/' "$w/SHA256SUMS"; rm "$w/SHA256SUMS.bak"
+expect_fail "ceibo@fcireza.github.io.shell-extension.zip is not listed" "$w" 2.0.0 --linux --windows
+
+expect_fail "Unknown option: --bogus" "$w" 2.0.0 --bogus
+mkdir "$tmp/empty"
+if "$here/release-checksums.sh" "$tmp/empty" >/dev/null 2>&1; then echo "release-checksums.sh should fail on an empty directory" >&2; exit 1; fi
 echo "release scripts: ok"

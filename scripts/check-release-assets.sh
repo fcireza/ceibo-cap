@@ -45,7 +45,8 @@ if [ -s SHA256SUMS ]; then
   shasum -a 256 -c SHA256SUMS >/dev/null 2>&1 || err "SHA256SUMS does not verify"
   for f in *; do
     case "$f" in SHA256SUMS|*.sha256) continue ;; esac
-    grep -q "  $f\$" SHA256SUMS || err "$f is not listed in SHA256SUMS"
+    # Exact match on the name column ("<64 hex>  <name>"); no regex, so dots in names cannot over-match.
+    awk -v n="$f" 'substr($0, 67) == n { found = 1 } END { exit !found }' SHA256SUMS || err "$f is not listed in SHA256SUMS"
     [ -s "$f.sha256" ] && { shasum -a 256 -c "$f.sha256" >/dev/null 2>&1 || err "$f.sha256 does not verify"; }
   done
 fi
