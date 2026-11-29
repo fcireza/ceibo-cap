@@ -24,6 +24,7 @@ ceibo help                          Muestra la ayuda
 | `notify-saved`, `notify-start`, `notify-disk`, `notify-big` | `on`, `off` |
 | `notify-big-gb` | `2`, `5`, `10` |
 | `launch-at-login` | `on`, `off` (solo guarda el valor) |
+| `appearance` | `light`, `auto`, `dark` (Claro, Auto, Oscuro; la ventana de Ajustes lo aplica al abrirse) |
 
 Los booleanos también aceptan `true/false`, `yes/no`, `si/sí` y `1/0`. Un valor inválido sale con código 2 y un mensaje que lista las opciones.
 

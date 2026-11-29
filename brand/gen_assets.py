@@ -91,6 +91,20 @@ def banner_svg():
             + '<text x="334" y="268" fill="#cdb5ac" font-family="-apple-system,\'SF Pro Text\',\'Segoe UI\',system-ui,sans-serif" font-size="22">macOS · Windows · Linux · sin cuentas, sin nube</text></svg>')
 
 
+def banner_mobile_svg():
+    """Portrait-ish banner for phones: mark on top, name and subtitle centered (900x600)."""
+    x, y, side = layout(FULL, 22, 5)
+    k = 250 / side
+    return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 600" width="900" height="600" role="img" aria-label="Ceibo Cap, grabador de pantalla de un clic">'
+            + GRAD + '<defs><linearGradient id="bgm" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14161d"/><stop offset=".7" stop-color="#2a1514"/><stop offset="1" stop-color="#3a1b12"/></linearGradient></defs>'
+            + '<rect width="900" height="600" rx="28" fill="url(#bgm)"/>'
+            + f'<g transform="translate({450 - (x + side / 2) * k:.1f} {40 - y * k:.1f}) scale({k:.4f})">{mark(FULL, "color", 5, 22)}</g>'
+            + '<text x="450" y="398" text-anchor="middle" fill="#fff" font-family="ui-rounded,\'SF Pro Rounded\',Nunito,\'Segoe UI\',system-ui,sans-serif" font-size="92" font-weight="800" letter-spacing="-2">Ceibo Cap</text>'
+            + '<text x="450" y="458" text-anchor="middle" fill="#e9d6cf" font-family="-apple-system,\'SF Pro Text\',\'Segoe UI\',system-ui,sans-serif" font-size="30">Grabador de pantalla de un clic</text>'
+            + '<text x="450" y="512" text-anchor="middle" fill="#cdb5ac" font-family="-apple-system,\'SF Pro Text\',\'Segoe UI\',system-ui,sans-serif" font-size="22">macOS · Windows · Linux</text>'
+            + '<text x="450" y="548" text-anchor="middle" fill="#cdb5ac" font-family="-apple-system,\'SF Pro Text\',\'Segoe UI\',system-ui,sans-serif" font-size="22">sin cuentas, sin nube</text></svg>')
+
+
 def raster(svg_text, w, h, out, transparent=True):
     with tempfile.TemporaryDirectory() as d:
         page = pathlib.Path(d) / "p.html"
@@ -123,6 +137,7 @@ def main():
         "menubar-recording.svg": svg_icon(LITE, "color", 8, 11),
         "app-icon.svg": app_icon_svg(),
         "banner.svg": banner_svg(),
+        "banner-mobile.svg": banner_mobile_svg(),
     }
     for name, text in files.items():
         (SVG / name).write_text(text)
@@ -140,6 +155,8 @@ def main():
         raster(app, n, n, PNG / f"app-icon-{n}.png")
     raster((SVG / "banner.svg").read_text(), 1280, 320, PNG / "banner.png")
     raster((SVG / "banner.svg").read_text(), 2560, 640, PNG / "banner@2x.png")
+    raster((SVG / "banner-mobile.svg").read_text(), 900, 600, PNG / "banner-mobile.png")
+    raster((SVG / "banner-mobile.svg").read_text(), 1800, 1200, PNG / "banner-mobile@2x.png")
     ico([PNG / f"app-icon-{n}.png" for n in (16, 32, 48, 64, 128, 256)], PNG / "app-icon.ico")
     print("done:", ", ".join(sorted(p.name for p in PNG.iterdir()))[:300])
 

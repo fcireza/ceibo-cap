@@ -1,14 +1,14 @@
 //! Bandeja del sistema: construye los menús reales a partir de `menu_model`.
 
 use crate::menu_model::{
-    idle_entries, recording_entries, stopping_entries, stopping_tooltip, tooltip, Entry, ID_MIC,
-    ID_OPEN_FOLDER, ID_QUIT, ID_RECORD_SCREEN, ID_SETTINGS, ID_STOP, ID_SYSTEM_AUDIO,
-    ID_WINDOW_PREFIX,
+    idle_entries, recording_entries, stopping_entries, stopping_tooltip, tooltip, Entry,
+    ID_APPEARANCE, ID_APPEARANCE_PREFIX, ID_MIC, ID_OPEN_FOLDER, ID_QUIT, ID_RECORD_SCREEN,
+    ID_SETTINGS, ID_STOP, ID_SYSTEM_AUDIO, ID_WINDOW_PREFIX,
 };
 use crate::{icon, recorder, settings_window, AppState};
 use ceibo_core::paths::recordings_dir;
 use ceibo_core::record::Target;
-use ceibo_core::settings::Settings;
+use ceibo_core::settings::{Appearance, Settings};
 use tauri::menu::{
     CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu,
 };
@@ -107,7 +107,13 @@ pub fn show_stopping(app: &AppHandle) {
 }
 
 pub fn show_recording(app: &AppHandle, secs: u64) {
-    match build_menu(app, &recording_entries(secs)) {
+    match build_menu(
+        app,
+        &recording_entries(
+            secs,
+            &Settings::load(&app.state::<AppState>().settings_path),
+        ),
+    ) {
         Ok(m) => {
             if let Ok(mut slot) = app.state::<AppState>().recording_menu.lock() {
                 *slot = Some(m.clone());
@@ -140,6 +146,35 @@ fn toggle_setting(app: &AppHandle, f: impl FnOnce(&mut Settings)) {
     refresh_idle_menu(app);
 }
 
+/// Aplica el modo a las ventanas de la app; `Auto` vuelve a seguir al sistema.
+pub fn apply_appearance(app: &AppHandle, appearance: Appearance) {
+    app.set_theme(match appearance {
+        Appearance::Light => Some(tauri::Theme::Light),
+        Appearance::Dark => Some(tauri::Theme::Dark),
+        Appearance::Auto => None,
+    });
+}
+
+/// Guarda el modo, lo aplica y deja marcado solo ese en el menú de grabando
+/// (el de reposo se vuelve a armar solo).
+fn set_appearance(app: &AppHandle, appearance: Appearance) {
+    toggle_setting(app, |s| s.appearance = appearance);
+    apply_appearance(app, appearance);
+    let state = app.state::<AppState>();
+    let slot = state.recording_menu.lock().ok();
+    let sub = slot
+        .as_ref()
+        .and_then(|m| m.as_ref())
+        .and_then(|m| m.get(ID_APPEARANCE));
+    if let Some(MenuItemKind::Submenu(sub)) = sub {
+        for (a, key, _) in crate::menu_model::APPEARANCES {
+            if let Some(MenuItemKind::Check(c)) = sub.get(&format!("{ID_APPEARANCE_PREFIX}{key}")) {
+                let _ = c.set_checked(a == appearance);
+            }
+        }
+    }
+}
+
 fn open_folder(app: &AppHandle) {
     let dir = recordings_dir();
     if let Err(e) = std::fs::create_dir_all(&dir) {
@@ -169,7 +204,14 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
         ID_OPEN_FOLDER => open_folder(app),
         ID_QUIT => recorder::quit(app),
         other => {
-            if let Some(window) = other.strip_prefix(ID_WINDOW_PREFIX) {
+            if let Some(key) = other.strip_prefix(ID_APPEARANCE_PREFIX) {
+                if let Some((a, _, _)) = crate::menu_model::APPEARANCES
+                    .iter()
+                    .find(|(_, k, _)| *k == key)
+                {
+                    set_appearance(app, *a);
+                }
+            } else if let Some(window) = other.strip_prefix(ID_WINDOW_PREFIX) {
                 recorder::start(app, Target::Window(window.to_string()));
             }
         }

@@ -220,12 +220,26 @@ export default class CeiboExtension extends Extension {
         menu.addMenuItem(it.mic);
         menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
-        const prefs = new PopupMenu.PopupMenuItem('Ajustes…');
-        prefs.connect('activate', () => this._openSettingsWindow());
-        menu.addMenuItem(prefs);
         const folder = new PopupMenu.PopupMenuItem('Abrir carpeta de grabaciones');
         folder.connect('activate', () => this._openFolder());
         menu.addMenuItem(folder);
+        // Apariencia de la ventana de Ajustes: la guarda `ceibo settings set appearance`.
+        it.appearance = new PopupMenu.PopupSubMenuMenuItem('Apariencia');
+        it.appearanceItems = {};
+        for (const [value, label] of [['light', 'Claro'], ['auto', 'Auto'], ['dark', 'Oscuro']]) {
+            const mi = new PopupMenu.PopupMenuItem(label);
+            mi.connect('activate', () => {
+                this._setCeiboSetting('appearance', value);
+                this._markAppearance(value);
+            });
+            it.appearanceItems[value] = mi;
+            it.appearance.menu.addMenuItem(mi);
+        }
+        this._markAppearance('auto');
+        menu.addMenuItem(it.appearance);
+        const prefs = new PopupMenu.PopupMenuItem('Ajustes…');
+        prefs.connect('activate', () => this._openSettingsWindow());
+        menu.addMenuItem(prefs);
         menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
         const quit = new PopupMenu.PopupMenuItem('Salir');
@@ -258,6 +272,17 @@ export default class CeiboExtension extends Extension {
             return;
         this._items.systemAudio.setToggleState(!!settings.systemAudio);
         this._items.mic.setToggleState(!!settings.mic);
+        this._markAppearance(settings.appearance);
+    }
+
+    // Marca con una ✓ el modo guardado; un valor desconocido cuenta como Auto.
+    _markAppearance(value) {
+        const items = this._items.appearanceItems;
+        if (!items)
+            return;
+        const current = items[value] ? value : 'auto';
+        for (const [v, mi] of Object.entries(items))
+            mi.setOrnament(v === current ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
     }
 
     // ---- binarios ----

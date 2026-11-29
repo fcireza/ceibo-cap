@@ -14,7 +14,10 @@ use tauri_plugin_autostart::ManagerExt;
 /// Guarda los valores editados en Ajustes. `last_target` lo maneja el menú,
 /// así que se conserva el del disco (la ventana puede llevar uno viejo).
 pub fn store_settings(path: &Path, mut incoming: Settings) -> io::Result<Settings> {
-    incoming.last_target = Settings::load(path).last_target;
+    let disk = Settings::load(path);
+    incoming.last_target = disk.last_target;
+    // La apariencia se aplica al instante (menú o ventana), no con Guardar.
+    incoming.appearance = disk.appearance;
     incoming.save(path)?;
     Ok(incoming)
 }
@@ -58,6 +61,22 @@ pub struct SaveResult {
 #[tauri::command]
 pub fn get_settings(state: State<'_, AppState>) -> Settings {
     Settings::load(&state.settings_path)
+}
+
+/// Cambia la apariencia al instante, sin pasar por Guardar.
+#[tauri::command]
+pub fn set_appearance(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    appearance: ceibo_core::settings::Appearance,
+) -> Result<(), String> {
+    let mut s = Settings::load(&state.settings_path);
+    s.appearance = appearance;
+    s.save(&state.settings_path)
+        .map_err(|e| format!("No se pudieron guardar los ajustes: {e}"))?;
+    crate::tray::apply_appearance(&app, appearance);
+    crate::tray::refresh_idle_menu(&app);
+    Ok(())
 }
 
 #[tauri::command]

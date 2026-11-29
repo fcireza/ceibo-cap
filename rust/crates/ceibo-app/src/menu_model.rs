@@ -3,7 +3,7 @@
 
 use crate::format::format_elapsed;
 use crate::window_list::WindowEntry;
-use ceibo_core::settings::Settings;
+use ceibo_core::settings::{Appearance, Settings};
 
 pub const ID_RECORD_SCREEN: &str = "record_screen";
 pub const ID_WINDOWS: &str = "windows";
@@ -13,6 +13,8 @@ pub const ID_SYSTEM_AUDIO: &str = "system_audio";
 pub const ID_MIC: &str = "mic";
 pub const ID_SETTINGS: &str = "settings";
 pub const ID_OPEN_FOLDER: &str = "open_folder";
+pub const ID_APPEARANCE: &str = "appearance";
+pub const ID_APPEARANCE_PREFIX: &str = "appearance:";
 pub const ID_QUIT: &str = "quit";
 pub const ID_STOP: &str = "stop";
 pub const ID_SAVING: &str = "saving";
@@ -62,6 +64,31 @@ pub fn tooltip(recording: Option<u64>) -> String {
     }
 }
 
+/// Valor guardado de cada modo de apariencia, en el orden del menú.
+pub const APPEARANCES: [(Appearance, &str, &str); 3] = [
+    (Appearance::Light, "light", "Claro"),
+    (Appearance::Auto, "auto", "Auto"),
+    (Appearance::Dark, "dark", "Oscuro"),
+];
+
+/// Submenú «Apariencia» con el modo actual marcado.
+fn appearance_menu(current: Appearance) -> Entry {
+    Entry::Submenu {
+        id: ID_APPEARANCE.into(),
+        text: "Apariencia".into(),
+        items: APPEARANCES
+            .iter()
+            .map(|(a, key, label)| {
+                check(
+                    &format!("{ID_APPEARANCE_PREFIX}{key}"),
+                    label,
+                    *a == current,
+                )
+            })
+            .collect(),
+    }
+}
+
 /// Menú en reposo, en el orden exacto del diseño.
 pub fn idle_entries(settings: &Settings, windows: &[WindowEntry]) -> Vec<Entry> {
     let window_items = if windows.is_empty() {
@@ -98,22 +125,22 @@ pub fn idle_entries(settings: &Settings, windows: &[WindowEntry]) -> Vec<Entry> 
         check(ID_SYSTEM_AUDIO, "Audio del sistema", settings.system_audio),
         check(ID_MIC, "Micrófono", settings.mic),
         Entry::Separator,
-        item(ID_SETTINGS, "Ajustes…"),
-        Entry::Separator,
         item(ID_OPEN_FOLDER, "Abrir carpeta de grabaciones"),
+        appearance_menu(settings.appearance),
+        item(ID_SETTINGS, "Ajustes…"),
         Entry::Separator,
         item(ID_QUIT, "Salir"),
     ]
 }
 
 /// Menú mientras se graba: «Detener grabación» reemplaza los ítems de grabar.
-pub fn recording_entries(elapsed_secs: u64) -> Vec<Entry> {
+pub fn recording_entries(elapsed_secs: u64, settings: &Settings) -> Vec<Entry> {
     vec![
         item(ID_STOP, &stop_label(elapsed_secs)),
         Entry::Separator,
-        item(ID_SETTINGS, "Ajustes…"),
-        Entry::Separator,
         item(ID_OPEN_FOLDER, "Abrir carpeta de grabaciones"),
+        appearance_menu(settings.appearance),
+        item(ID_SETTINGS, "Ajustes…"),
         Entry::Separator,
         item(ID_QUIT, "Salir"),
     ]
@@ -175,9 +202,9 @@ mod tests {
                 "Audio del sistema",
                 "Micrófono",
                 "---",
-                "Ajustes…",
-                "---",
                 "Abrir carpeta de grabaciones",
+                "Apariencia",
+                "Ajustes…",
                 "---",
                 "Salir"
             ]
@@ -186,15 +213,15 @@ mod tests {
 
     #[test]
     fn recording_menu_replaces_record_items_and_keeps_the_rest() {
-        let e = recording_entries(42);
+        let e = recording_entries(42, &Settings::default());
         assert_eq!(
             texts(&e),
             [
                 "Detener grabación  00:42",
                 "---",
-                "Ajustes…",
-                "---",
                 "Abrir carpeta de grabaciones",
+                "Apariencia",
+                "Ajustes…",
                 "---",
                 "Salir"
             ]
@@ -282,5 +309,51 @@ mod tests {
     fn tooltip_shows_timer_only_while_recording() {
         assert_eq!(tooltip(None), "Ceibo Cap");
         assert_eq!(tooltip(Some(75)), "Ceibo Cap — Grabando 01:15");
+    }
+
+    #[test]
+    fn appearance_submenu_marks_the_saved_mode_in_both_menus() {
+        let s = Settings {
+            appearance: Appearance::Dark,
+            ..Settings::default()
+        };
+        for entries in [idle_entries(&s, &[]), recording_entries(1, &s)] {
+            let sub = entries
+                .iter()
+                .find_map(|e| match e {
+                    Entry::Submenu { id, items, .. } if id == ID_APPEARANCE => Some(items.clone()),
+                    _ => None,
+                })
+                .expect("submenu");
+            let state: Vec<_> = sub
+                .iter()
+                .map(|e| match e {
+                    Entry::Item {
+                        id, text, checked, ..
+                    } => (id.clone(), text.clone(), *checked),
+                    _ => unreachable!(),
+                })
+                .collect();
+            assert_eq!(
+                state,
+                [
+                    (
+                        "appearance:light".to_string(),
+                        "Claro".to_string(),
+                        Some(false)
+                    ),
+                    (
+                        "appearance:auto".to_string(),
+                        "Auto".to_string(),
+                        Some(false)
+                    ),
+                    (
+                        "appearance:dark".to_string(),
+                        "Oscuro".to_string(),
+                        Some(true)
+                    ),
+                ]
+            );
+        }
     }
 }

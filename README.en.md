@@ -32,7 +32,7 @@
 - [How it works](docs/en/how-it-works.md): architecture, capture per system, data and privacy.
 - [Troubleshooting](docs/en/troubleshooting.md): symptoms, causes and fixes.
 - [Development](docs/en/development.md): build, test, CI, releases, brand and design.
-- [Releasing](docs/RELEASING.md), [Linux and Windows](docs/PLATFORMS.md), [GNOME extension](gnome-extension/README.md), [Design](docs/design/README.md) and [Security](SECURITY.md).
+- [Releasing](docs/RELEASING.md), [Linux and Windows](docs/PLATFORMS.md), [GNOME extension](gnome-extension/README.md), [Design](design/ceibo-cap/README.md) and [Security](SECURITY.md).
 
 ## How to use it
 
@@ -54,8 +54,6 @@
 | Settings | menu → Ajustes… (⌘,) | menu → Ajustes… | menu → Ajustes… |
 
 The menu is the same everywhere: **Record full screen**, **Record an app / window**, **System audio**, **Microphone**, **Settings…**, **Open recordings folder** and **Quit**. (The app's own text is in Spanish.) If you quit while recording, Ceibo Cap stops and saves before closing.
-
-<p align="center"><img src="docs/images/design-plataformas.png" alt="Ceibo Cap on macOS, Windows and Linux: bar icon, menu and Settings window" width="860"><br><sub>The Ceibo Cap design on every system: the same menu and the same Settings; only the frame and the tray change.</sub></p>
 
 ## Settings
 
@@ -129,7 +127,8 @@ Sources/ceibo/        macOS app (Swift: menu bar, Settings, recording)
 rust/                 shared core, `ceibo` CLI and `ceibo-app` tray app (Windows and Linux)
 gnome-extension/      GNOME Shell extension
 brand/                logo and assets generated from a single geometry
-docs/                 releases, platforms, design and screenshots
+docs/                 documentation (es and en), releases, platforms and screenshots
+design/ceibo-cap/     design: Settings, menu, per-system demos and the logo
 scripts/  linux/  windows/    install, packaging and signing
 .github/workflows/    CI, draft release and scans
 ```

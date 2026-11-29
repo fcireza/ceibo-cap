@@ -6,6 +6,16 @@ use serde::{Deserialize, Serialize};
 use std::io;
 use std::path::{Path, PathBuf};
 
+/// Apariencia de la ventana y del menú; `Auto` sigue al sistema.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Appearance {
+    Light,
+    #[default]
+    Auto,
+    Dark,
+}
+
 pub const BIG_GB_VALUES: [u32; 3] = [2, 5, 10];
 
 /// Un valor inválido o de tipo incorrecto cae al default solo en ese campo.
@@ -60,6 +70,8 @@ pub struct Settings {
     pub notify_big_gb: u32,
     #[serde(deserialize_with = "lenient")]
     pub launch_at_login: bool,
+    #[serde(deserialize_with = "lenient")]
+    pub appearance: Appearance,
 }
 
 fn lenient_true<'de, D: Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
@@ -106,6 +118,7 @@ impl Default for Settings {
             notify_big: true,
             notify_big_gb: default_big_gb(),
             launch_at_login: false,
+            appearance: Appearance::Auto,
         }
     }
 }
@@ -268,5 +281,18 @@ mod tests {
         if let Some(p) = default_settings_path() {
             assert!(p.ends_with("ceibo/settings.json"));
         }
+    }
+
+    #[test]
+    fn appearance_defaults_to_auto_and_survives_bad_values() {
+        assert_eq!(Settings::default().appearance, Appearance::Auto);
+        let d = tmp();
+        let path = d.path().join("s.json");
+        std::fs::write(&path, r#"{"appearance":"dark"}"#).expect("write");
+        assert_eq!(Settings::load(&path).appearance, Appearance::Dark);
+        std::fs::write(&path, r#"{"appearance":"neon","mic":true}"#).expect("write");
+        let s = Settings::load(&path);
+        assert_eq!(s.appearance, Appearance::Auto);
+        assert!(s.mic);
     }
 }

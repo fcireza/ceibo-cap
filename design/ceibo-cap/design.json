@@ -1,0 +1,49 @@
+{
+  "title": "Ceibo Cap: Ajustes, menú, demos por sistema y logo",
+  "brief": "Design of Ceibo Cap (Ceibo Capture), a one-click screen recorder for macOS, Windows and Linux: Settings (02), bar menu (04), functional demos (06-08) and the chosen logo (09). Explored and discarded directions live in the git history.",
+  "feature": "odd/tasks/ceibo-menubar.md",
+  "artboards": [
+    {
+      "file": "02-una-pagina.html",
+      "title": "Una página, por secciones, con Guardar",
+      "tradeoff": "Secciones claras (Calidad, Video, Sonido, Avisos, General) con todo visible y Guardar explícito; más larga, sin nada escondido",
+      "width": 900,
+      "height": 980
+    },
+    {
+      "file": "04-menu-barra.html",
+      "title": "Menú de la barra (todos los sistemas)",
+      "tradeoff": "Menú mínimo y único para macOS, Windows y Linux; Ajustes siempre disponible, Salir a secas",
+      "width": 900,
+      "height": 560
+    },
+    {
+      "file": "06-demo-macos.html",
+      "title": "Demo funcional: macOS",
+      "tradeoff": "Barra de menú → Ajustes, con grabación simulada, avisos y Guardar real; pesos simulados",
+      "width": 1280,
+      "height": 820
+    },
+    {
+      "file": "07-demo-windows.html",
+      "title": "Demo funcional: Windows 11",
+      "tradeoff": "Bandeja → Ajustes; avisa que el audio del sistema no está disponible; pesos simulados",
+      "width": 1280,
+      "height": 820
+    },
+    {
+      "file": "08-demo-linux.html",
+      "title": "Demo funcional: Linux (GNOME)",
+      "tradeoff": "Barra superior → Ajustes; selector X11/Wayland para ver el aviso de Wayland; pesos simulados",
+      "width": 1280,
+      "height": 820
+    },
+    {
+      "file": "09-logo.html",
+      "title": "Logo y banners (escritorio y mobile)",
+      "tradeoff": "El logo elegido: cinco C casi pegadas que se desvanecen como sombras; banner ancho para escritorio y banner vertical para pantallas angostas",
+      "width": 1200,
+      "height": 850
+    }
+  ]
+}

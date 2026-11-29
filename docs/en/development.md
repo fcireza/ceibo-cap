@@ -8,7 +8,8 @@ Tests/ceiboTests/     Swift tests (need the full Xcode)
 rust/                 shared core, `ceibo` CLI and `ceibo-app` tray app
 gnome-extension/      GNOME Shell extension
 brand/                logo and assets generated from a single geometry
-docs/                 documentation, design and screenshots
+docs/                 documentation (es and en), releases, platforms and screenshots
+design/ceibo-cap/     design: Settings, menu, per-system demos and the logo
 scripts/  linux/  windows/    install, packaging and signing
 .github/workflows/    CI, draft release and scans
 odd/tasks/            project specs and tasks
@@ -57,13 +58,13 @@ python3 brand/gen_assets.py     # brand/svg and brand/png
 
 ## Design
 
-The mockups live in `docs/design/` (Settings, menu and per-system view) and the functional per-system demos are generated with:
+The mockups live in `design/ceibo-cap/` (Settings and the bar menu) and the functional per-system demos are generated with:
 
 ```sh
-python3 docs/design/gen_demos.py docs/design/demos
+python3 design/ceibo-cap/gen_demos.py
 ```
 
-`.build/release/ceibo --snapshot <folder>` renders the real macOS Settings view to PNG without opening any window. See [docs/design/README.md](../design/README.md).
+`.build/release/ceibo --snapshot <folder>` renders the real macOS Settings view to PNG without opening any window. See [design/ceibo-cap/README.md](../../design/ceibo-cap/README.md).
 
 ## Conventions
 

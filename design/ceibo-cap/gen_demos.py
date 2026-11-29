@@ -1,46 +1,45 @@
-<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ceibo Cap — demo funcional (macOS)</title>
-<style>:root{--bg:#ececec;--win:#f6f6f6;--panel:#fff;--text:#1d1d1f;--muted:#5c5c63;--line:#d0d0d5;--accent:#0a60d0;--on-accent:#fff;--rec:#c8261b;--soft:#e8f0fb}
-@media (prefers-color-scheme:dark){:root{--bg:#1b1b1d;--win:#2a2a2d;--panel:#363639;--text:#f2f2f4;--muted:#b4b4bb;--line:#4a4a50;--accent:#4c9bff;--on-accent:#06142a;--rec:#ff6b5e;--soft:#243a58}}
-*{box-sizing:border-box}
-h2{font-size:13px;margin:0 0 6px}
-.muted{color:var(--muted)}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:10px}
-.row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 14px;min-height:44px}
-.row+.row{border-top:1px solid var(--line)}
-.row small{display:block;color:var(--muted)}
-:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-button,select{font:inherit;color:inherit}
-select{background:var(--win);border:1px solid var(--line);border-radius:7px;padding:5px 8px}
-.switch{appearance:none;width:40px;height:24px;border-radius:12px;background:#9a9aa1;position:relative;cursor:pointer;flex:none}
-.switch::after{content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .15s}
-.switch:checked{background:var(--accent)}.switch:checked::after{left:18px}
-kbd{font:600 12px ui-monospace,Menlo,monospace;background:var(--win);border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:3px 8px}
-.btn{background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:5px 12px;cursor:pointer}
-@media (prefers-reduced-motion:reduce){.switch::after{transition:none}}
+#!/usr/bin/env python3
+"""Generates the three functional demos (macOS, Windows, Linux/GNOME) from design 02.
 
+Usage: python3 design/ceibo-cap/gen_demos.py <out-dir>
+Each demo is one self-contained HTML file: top bar or taskbar with the Ceibo Cap icon,
+a working menu (right click or the caret), a recording timer, notifications and the
+Settings window (design 02) with working Guardar / Cancelar.
+"""
+import re, sys, pathlib
 
-section{display:grid;gap:6px}
-section>p{margin:0 2px}
-.seg{display:grid;grid-template-columns:repeat(3,1fr);background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:3px;gap:3px}
-.seg label{text-align:center;padding:8px 6px;border-radius:7px;cursor:pointer;position:relative}
-.seg input{position:absolute;opacity:0}
-.seg label:has(input:checked){background:var(--panel);box-shadow:0 1px 3px rgba(0,0,0,.25);font-weight:600}
-.seg label:has(input:focus-visible){outline:3px solid var(--accent)}
-details{border:1px solid var(--line);border-radius:10px;background:var(--panel)}
-summary{padding:10px 14px;cursor:pointer;font-weight:600}
-details .row{border-top:1px solid var(--line)}
-.foot{display:flex;align-items:center;gap:10px;padding:12px 22px;border-top:1px solid var(--line);background:var(--win)}
-.status{flex:1;display:flex;align-items:center;gap:8px;color:var(--muted)}
-.status .dot{width:8px;height:8px;border-radius:50%;background:transparent;border:1px solid var(--line)}
-.status.dirty .dot{background:#d98a00;border-color:#d98a00}
-.status.saved .dot{background:#1f8a3b;border-color:#1f8a3b}
-.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
-.btn:disabled{opacity:.45;cursor:default}
+here = pathlib.Path(__file__).resolve().parent
+src = (here / "02-una-pagina.html").read_text()
+brand = here.parent.parent / "brand" / "svg"
+def _inline(name):
+    t = (brand / name).read_text()
+    return re.sub(r'\s(width|height)="[^"]*"', "", t, count=2)
+LOGO_IDLE = _inline("menubar-idle.svg")
+_rec = _inline("menubar-recording.svg")
+# Gradients live in one always-rendered hidden svg: Chrome does not resolve paint servers
+# that sit inside an svg that starts hidden or display:none.
+GRAD_DEFS = re.search(r"<defs>.*?</defs>", _rec, re.S).group(0)
+LOGO_REC = re.sub(r"<defs>.*?</defs>", "", _rec, flags=re.S)
+LOGO = '<span class="logo idle">' + LOGO_IDLE + '</span><span class="logo rec">' + LOGO_REC + '</span>'
+form = re.search(r'(<form id="f".*?</form>)', src, re.S).group(1)
+base_css = re.search(r"<style>(.*?)</style>", src, re.S).group(1)
+# Keep the shared tokens and component rules of design 02, drop the page/window frame rules.
+drop = (r"^body\{", r"^\.win\{", r"^\.titlebar", r"^\.dots", r"^\.title\{", r"^form\{")
+base_css = "\n".join(l for l in base_css.splitlines() if not any(re.match(d, l) for d in drop))
 
+OS = {
+ "macos": dict(label="macOS", short="Mac", kbd="⌥⌘R", folder="~/Movies/Grabaciones", prefs="⌘,", quit="⌘Q",
+   font='-apple-system,"SF Pro Text",system-ui,sans-serif'),
+ "windows": dict(label="Windows 11", short="el equipo", kbd="Ctrl+Alt+R", folder="C:\\\\Users\\\\federico\\\\Videos\\\\Grabaciones", prefs="", quit="",
+   font='"Segoe UI Variable","Segoe UI",system-ui,sans-serif'),
+ "linux": dict(label="Linux · GNOME", short="el equipo", kbd="Ctrl+Alt+R", folder="/home/federico/Videos/Grabaciones", prefs="", quit="",
+   font='Cantarell,"Adwaita Sans",system-ui,sans-serif'),
+}
+
+CSS = r"""
 html,body{height:100%}
 [hidden]{display:none!important}
-body{margin:0;overflow:hidden;font:13px/1.45 -apple-system,"SF Pro Text",system-ui,sans-serif;color:var(--text);background:#2b3a55}
+body{margin:0;overflow:hidden;font:13px/1.45 @@FONT@@;color:var(--text);background:#2b3a55}
 .desktop{position:relative;height:100vh;min-height:640px;background:linear-gradient(150deg,#5f86c0,#26385e 70%)}
 .os-windows .desktop{background:linear-gradient(150deg,#3a78c9,#13294e 70%)}
 .os-linux .desktop{background:linear-gradient(150deg,#7a4a8e,#2a1a3f 70%)}
@@ -116,63 +115,31 @@ section{display:grid;gap:6px}
 .gone.on{display:grid}.gone button{margin-top:10px}
 .sr{position:absolute;left:-9999px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
-</style></head><body class="os-macos">
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7a3a"/><stop offset=".55" stop-color="#ec3a22"/><stop offset="1" stop-color="#b8161c"/></linearGradient><linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb04a"/><stop offset=".6" stop-color="#ff6a2c"/><stop offset="1" stop-color="#e8351e"/></linearGradient></defs></svg>
+"""
+
+SHELL = r"""<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ceibo Cap — demo funcional (@@LABEL@@)</title>
+<style>@@BASE@@
+@@CSS@@</style></head><body class="os-@@OS@@">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">@@GRADDEFS@@</svg>
 <div class="desktop" id="desktop">
- <header class="bar"><span aria-hidden="true">Ceibo Cap</span><span class="grow"></span><button class="tray" id="tray" aria-label="Ceibo Cap" type="button"><span class="logo idle"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-15.99 0.14 103.40 103.40"><defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7a3a"/><stop offset=".55" stop-color="#ec3a22"/><stop offset="1" stop-color="#b8161c"/></linearGradient><linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb04a"/><stop offset=".6" stop-color="#ff6a2c"/><stop offset="1" stop-color="#e8351e"/></linearGradient></defs><g transform="translate(50 90)"><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="#8e8e93" fill-opacity="0.55" transform="rotate(11)"/><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="#8e8e93" fill-opacity="0.78" transform="rotate(0)"/><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="#8e8e93" fill-opacity="1" transform="rotate(-11)"/><circle r="8" cy="-1" fill="#8e8e93"/></g></svg></span><span class="logo rec"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-15.99 0.14 103.40 103.40"><g transform="translate(50 90)"><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="url(#g1)" fill-opacity="0.55" transform="rotate(11)"/><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="url(#g2)" fill-opacity="0.78" transform="rotate(0)"/><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="url(#g1)" fill-opacity="1" transform="rotate(-11)"/><circle r="8" cy="-1" fill="#d4121a" stroke="#ffffff" stroke-width="3.04"/></g></svg></span><span class="timer" id="timer"></span></button><button class="caret" id="caret" aria-label="Abrir menú" aria-haspopup="menu" type="button">▾</button><span class="clock" aria-hidden="true"></span></header>
+ @@BAR@@
  <ul class="menu" id="menu" role="menu" hidden aria-label="Ceibo Cap"></ul>
- <div class="window" id="win" role="dialog" aria-label="Ceibo Cap — Ajustes" hidden>
-  <div class="chrome"><div class="lights"><button class="c" id="wc" aria-label="Cerrar" type="button"></button><button class="m" aria-label="Minimizar" type="button"></button><button class="z" aria-label="Zoom" type="button"></button></div><div class="t">Ceibo Cap — Ajustes</div></div>
-  <form id="f" autocomplete="off" onsubmit="return false">
- <section aria-labelledby="h-q"><h2 id="h-q">Calidad</h2>
-  <div class="seg" role="radiogroup" aria-label="Calidad">
-   <label><input type="radio" name="q" value="small">Pequeña</label><label><input type="radio" name="q" value="normal" checked>Normal</label><label><input type="radio" name="q" value="high">Alta</label>
-  </div>
-  <p class="muted" id="hint"></p>
- </section>
- <section aria-labelledby="h-v"><h2 id="h-v">Video</h2>
-  <div class="card">
-   <div class="row"><span>Resolución<small>Original es la de tu pantalla</small></span><select name="res" aria-label="Resolución"><option value="orig">Original</option><option value="1080" selected>1080p</option><option value="720">720p</option></select></div>
-   <div class="row"><span>Fotogramas por segundo<small>Más fps, más fluido y más pesado</small></span><select name="fps" aria-label="Fotogramas por segundo"><option>15</option><option selected>30</option><option>60</option></select></div>
-   <div class="row"><span>Códec<small>HEVC pesa menos; H.264 abre en todos lados</small></span><select name="codec" aria-label="Códec"><option selected>H.264</option><option>HEVC</option></select></div>
-  </div>
- </section>
- <section aria-labelledby="h-s"><h2 id="h-s">Sonido</h2>
-  <div class="card">
-   <div class="row"><span>Audio del sistema<em id="sysnote" hidden></em><small>Lo que suena en la Mac (reuniones, videos)</small></span><input class="switch" name="sys" type="checkbox" role="switch" aria-label="Audio del sistema" checked></div>
-   <div class="row"><span>Micrófono<small>Tu voz</small></span><input class="switch" name="mic" type="checkbox" role="switch" aria-label="Micrófono"></div>
-   <div class="row"><span>Calidad de audio</span><select name="aq" aria-label="Calidad de audio"><option selected>Alta (48 kHz)</option><option>Media (24 kHz)</option><option>Baja (16 kHz, mono)</option></select></div>
-  </div>
- </section>
- <section aria-labelledby="h-n"><h2 id="h-n">Avisos</h2>
-  <div class="card">
-   <div class="row"><span>Grabación guardada<small>Con el peso del archivo; un clic lo muestra</small></span><input class="switch" name="n_saved" type="checkbox" role="switch" aria-label="Aviso de grabación guardada" checked></div>
-   <div class="row"><span>Grabación iniciada<small>Útil si grabás con el atajo sin mirar el ícono</small></span><input class="switch" name="n_start" type="checkbox" role="switch" aria-label="Aviso de grabación iniciada"></div>
-   <div class="row"><span>Poco espacio en disco<small>Avisa cuando queden menos de 10 GB libres</small></span><input class="switch" name="n_disk" type="checkbox" role="switch" aria-label="Aviso de poco espacio en disco" checked></div>
-   <div class="row"><span>Archivo muy grande<small>Avisa una vez cuando la grabación pasa de…</small></span><span><select name="n_big_gb" aria-label="Tamaño que dispara el aviso"><option>2 GB</option><option selected>5 GB</option><option>10 GB</option></select> <input class="switch" name="n_big" type="checkbox" role="switch" aria-label="Aviso de archivo muy grande" checked></span></div>
-   <div class="row"><span>Falta un permiso<small>Siempre se avisa, con un botón para abrir Ajustes del Sistema</small></span><span class="muted">Siempre</span></div>
-  </div>
- </section>
- <section aria-labelledby="h-g"><h2 id="h-g">General</h2>
-  <div class="card">
-   <div class="row"><span>Atajo<small>Iniciar o detener la grabación</small></span><kbd>⌥⌘R</kbd></div>
-   <div class="row"><span>Abrir Rec al iniciar sesión</span><input class="switch" name="login" type="checkbox" role="switch" aria-label="Abrir Rec al iniciar sesión" checked></div>
-   <div class="row"><span>Guardar en<small id="dir"></small></span><button type="button" class="btn" id="choose">Cambiar…</button></div>
-  </div>
- </section>
-</form>
+ <div class="window" id="win" role="dialog" aria-label="Ajustes — Ceibo Cap" hidden>
+  @@CHROME@@
+  @@FORM@@
   <div class="foot"><div class="status" id="status" role="status" aria-live="polite"><span class="dot" aria-hidden="true"></span><span id="msg">Sin cambios</span></div>
    <button type="button" class="btn" id="cancel" disabled>Cancelar</button><button type="button" class="btn primary" id="save" disabled>Guardar</button></div>
  </div>
  <div class="toasts" id="toasts" aria-live="polite"></div>
- <aside class="panel"><h3>Demo funcional · macOS</h3>
-  <ul><li>Clic en el ícono: graba o detiene</li><li>Clic derecho (o la flecha ▾): menú</li><li>Menú → Ajustes…, o <b>⌥⌘R</b></li></ul>
-  <div class="ctl"><button id="skip" type="button">⏩ +30 min</button><button id="reset" type="button">Reiniciar demo</button></div>
+ <aside class="panel"><h3>Demo funcional · @@LABEL@@</h3>
+  <ul><li>Clic en el ícono: graba o detiene</li><li>Clic derecho (o la flecha ▾): menú</li><li>Menú → Ajustes…, o <b>@@KBD@@</b></li></ul>
+  <div class="ctl"><button id="skip" type="button">⏩ +30 min</button>@@SESSION@@<button id="reset" type="button">Reiniciar demo</button></div>
   <small id="est" style="display:block;margin-top:6px;opacity:.8">Pesos simulados (estimación de la demo, no medidos salvo «Alta» ≈10 GB/h). Disco libre simulado: 12 GB.</small></aside>
  <div class="gone" id="gone"><div>Ceibo Cap está cerrado<br><button class="btn" id="reopen" type="button">Abrir Ceibo Cap</button></div></div>
 </div>
 <script>
-const OS='macos',KBD='⌥⌘R',FOLDER='~/Movies/Grabaciones';
+const OS='@@OS@@',KBD='@@KBD@@',FOLDER='@@FOLDER@@';
 const vis=e=>getComputedStyle(e).display!=='none';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const DEF={q:'high',res:'orig',fps:'30',codec:'H.264',aq:'Alta (48 kHz)',sys:true,mic:false,n_saved:true,n_start:false,n_disk:true,n_big:true,n_big_gb:'5 GB',login:false,folder:FOLDER};
@@ -212,6 +179,9 @@ function draw(light){tm.textContent=rec?fmt(elapsed()):'';tray.setAttribute('ari
 tray.addEventListener('click',e=>{closeMenu();toggleRec()});
 tray.addEventListener('contextmenu',e=>{e.preventDefault();openMenu()});
 $('#caret').addEventListener('click',e=>{e.stopPropagation();$('#menu').hidden?openMenu():closeMenu()});
+let theme='auto';
+function setTheme(v){theme=v;v==='auto'?document.documentElement.removeAttribute('data-theme'):document.documentElement.setAttribute('data-theme',v);document.querySelectorAll('.theme button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===v))}
+document.addEventListener('click',e=>{const b=e.target.closest('.theme button');if(b)setTheme(b.dataset.t)});
 /* ---------- menu ---------- */
 const menu=$('#menu');
 function item(label,o={}){const li=document.createElement('li');li.setAttribute('role',o.role||'menuitem');li.tabIndex=0;li.textContent=label;if(o.on)li.classList.add('on');if(o.head)li.classList.add('head');if(o.k){const k=document.createElement('span');k.className='k';k.textContent=o.k;li.appendChild(k)}
@@ -223,7 +193,9 @@ function buildMenu(){menu.innerHTML='';
   const sub=item('Grabar '+(OS==='macos'?'una app':'una ventana'),{});sub.classList.add('sub');const ul=document.createElement('ul');ul.className='submenu';
   ['Google Chrome','Zoom','Terminal'].forEach(a=>ul.append(item(a,{on:target===a,fn:()=>{target=a;persist();startRec()}})));sub.append(ul);menu.append(sub);
   menu.append(hr(),item('Audio del sistema',{on:S.sys,fn:()=>{S.sys=!S.sys;persist();syncForm();toast('Audio del sistema',S.sys?'Activado':'Desactivado')}}),item('Micrófono',{on:S.mic,fn:()=>{S.mic=!S.mic;persist();syncForm();toast('Micrófono',S.mic?'Activado':'Desactivado')}}))}
- menu.append(hr(),item('Ajustes…',{k:'⌘,',fn:openWin}),hr(),item('Abrir carpeta de grabaciones',{fn:()=>toast('Abriendo carpeta',S.folder)}),hr(),item('Salir',{k:'⌘Q',fn:()=>{if(rec)stopRec();quit=true;$('#gone').classList.add('on');$('#desktop').classList.add('quit')}}))}
+ const look=item('Apariencia',{});look.classList.add('sub');const lul=document.createElement('ul');lul.className='submenu';
+ [['light','Claro'],['auto','Auto'],['dark','Oscuro']].forEach(([v,l])=>lul.append(item(l,{on:theme===v,fn:()=>setTheme(v)})));look.append(lul);
+ menu.append(hr(),item('Abrir carpeta de grabaciones',{fn:()=>toast('Abriendo carpeta',S.folder)}),look,item('Ajustes…',{k:'@@PREFS@@',fn:openWin}),hr(),item('Salir',{k:'@@QUIT@@',fn:()=>{if(rec)stopRec();quit=true;$('#gone').classList.add('on');$('#desktop').classList.add('quit')}}))}
 function openMenu(){buildMenu();menu.hidden=false;menu.querySelector('li').focus()}
 function closeMenu(){menu.hidden=true}
 document.addEventListener('mousedown',e=>{if(!menu.hidden&&!menu.contains(e.target)&&!e.target.closest('.tray,.caret'))closeMenu()});
@@ -247,10 +219,10 @@ f.addEventListener('change',e=>{if(e.target.name==='q'){Object.assign(draft,PRES
 save.onclick=()=>{S=Object.assign({},draft);persist();refresh(true)};
 cancel.onclick=()=>{draft=Object.assign({},S);writeForm(draft);refresh()};
 $('#choose').onclick=()=>{const v=prompt('Carpeta donde guardar las grabaciones',draft.folder);if(v){draft.folder=v;writeForm(draft);refresh()}};
-$('#wc').onclick=closeWin;
+@@WINBTNS@@
 $('#reset').onclick=()=>{localStorage.removeItem(KEY);localStorage.removeItem(KEY+'-t');location.reload()};
 /* ---------- OS specific ---------- */
-
+@@SESSIONJS@@
 if(OS==='windows'){$('#sysnote').hidden=false}
 const clk=()=>{const d=new Date();return d.toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'})};$$('.clock').forEach(e=>e.textContent=clk());
 draw();
@@ -282,3 +254,47 @@ if(hash==='selftest'){(async()=>{const out=[],ok=(c,m)=>out.push((c?'ok ':'FAIL 
  }catch(e){ok(false,'exception '+e)}
  localStorage.removeItem(KEY);localStorage.removeItem(KEY+'-t');document.body.dataset.selftest=out.join('\n');})()}
 </script></body></html>
+"""
+
+def build(os_id):
+    c = OS[os_id]
+    if os_id == "macos":
+        bar = '<header class="bar"><span aria-hidden="true">Ceibo Cap</span><span class="grow"></span><button class="tray" id="tray" aria-label="Ceibo Cap" type="button">' + LOGO + '<span class="timer" id="timer"></span></button><button class="caret" id="caret" aria-label="Abrir menú" aria-haspopup="menu" type="button">▾</button><span class="clock" aria-hidden="true"></span></header>'
+        chrome = '<div class="chrome"><div class="lights"><button class="c" id="wc" aria-label="Cerrar" type="button"></button><button class="m" aria-label="Minimizar" type="button"></button><button class="z" aria-label="Zoom" type="button"></button></div><div class="t">Ajustes — Ceibo Cap</div></div>'
+        winbtns = "$('#wc').onclick=closeWin;"
+    elif os_id == "windows":
+        bar = '<header class="bar"><span aria-hidden="true">⌃</span><button class="tray" id="tray" aria-label="Ceibo Cap" type="button">' + LOGO + '<span class="timer" id="timer"></span></button><button class="caret" id="caret" aria-label="Abrir menú" aria-haspopup="menu" type="button">▴</button><span class="clock" aria-hidden="true"></span></header>'
+        chrome = '<div class="chrome"><div class="t" style="text-align:left">Ajustes — Ceibo Cap</div><div class="wctl"><button aria-label="Minimizar" type="button">–</button><button aria-label="Maximizar" type="button">□</button><button class="x" id="wc" aria-label="Cerrar" type="button">✕</button></div></div>'
+        winbtns = "$('#wc').onclick=closeWin;"
+    else:
+        bar = '<header class="bar"><span aria-hidden="true">Actividades</span><span class="clock" aria-hidden="true"></span><span style="display:flex;gap:6px;align-items:center"><button class="tray" id="tray" aria-label="Ceibo Cap" type="button">' + LOGO + '<span class="timer" id="timer"></span></button><button class="caret" id="caret" aria-label="Abrir menú" aria-haspopup="menu" type="button">▾</button><span aria-hidden="true">⏻</span></span></header>'
+        chrome = '<div class="chrome"><div class="t">Ajustes — Ceibo Cap</div><button class="gx" id="wc" aria-label="Cerrar" type="button">✕</button></div>'
+        winbtns = "$('#wc').onclick=closeWin;"
+    f2 = form
+    f2 = f2.replace('Lo que suena en la Mac (reuniones, videos)', 'Lo que suena en la Mac (reuniones, videos)' if os_id == 'macos' else 'Lo que suena en el equipo (reuniones, videos)')
+    f2 = re.sub(r'<kbd>[^<]*</kbd>', '<kbd>' + c['kbd'] + '</kbd>', f2)
+    f2 = f2.replace('<small>~/Movies/Grabaciones</small>', '<small id="dir"></small>')
+    f2 = f2.replace('<button type="button" class="btn">Cambiar…</button>', '<button type="button" class="btn" id="choose">Cambiar…</button>')
+    f2 = f2.replace('<p class="muted" id="hint"></p>', '<p class="muted" id="hint"></p>')
+    f2 = f2.replace('<span>Audio del sistema<small>', '<span>Audio del sistema <em id="sysnote" hidden class="muted" style="font-style:normal">· No disponible todavía en Windows</em><small>') if os_id == 'windows' else f2.replace('<span>Audio del sistema<small>', '<span>Audio del sistema<em id="sysnote" hidden></em><small>')
+    if os_id != "macos":
+        f2 = f2.replace('<span>Falta un permiso<small>Siempre se avisa, con un botón para abrir Ajustes del Sistema</small></span>', '<span>Falta ffmpeg<small>Siempre se avisa, con las instrucciones para instalarlo</small></span>')
+        f2 = f2.replace('<button type="button" class="btn" id="choose">Cambiar…</button>', '<span id="choose"></span>')
+    f2 = f2.replace(' autocomplete="off"', ' autocomplete="off" onsubmit="return false"')
+    if os_id == "linux":
+        session = '<label style="display:flex;gap:6px;align-items:center">Sesión <select id="sess"><option value="x11">X11</option><option value="wayland">Wayland</option></select></label>'
+        sessjs = "$('#sess').onchange=e=>{session=e.target.value;toast('Sesión',session==='wayland'?'Wayland: la captura todavía no está disponible':'X11: la captura funciona')};"
+    else:
+        session, sessjs = "", ""
+    html = SHELL
+    for k, v in {"@@BASE@@": base_css, "@@CSS@@": CSS.replace("@@FONT@@", c["font"]), "@@OS@@": os_id, "@@LABEL@@": c["label"],
+                 "@@BAR@@": bar, "@@CHROME@@": chrome, "@@FORM@@": f2, "@@KBD@@": c["kbd"], "@@FOLDER@@": c["folder"],
+                 "@@PREFS@@": c["prefs"], "@@QUIT@@": c["quit"], "@@SESSION@@": session, "@@SESSIONJS@@": sessjs, "@@WINBTNS@@": winbtns, "@@GRADDEFS@@": GRAD_DEFS}.items():
+        html = html.replace(k, v)
+    return html
+
+out = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else pathlib.Path(__file__).resolve().parent)
+out.mkdir(parents=True, exist_ok=True)
+for n, os_id in (("06-demo-macos.html", "macos"), ("07-demo-windows.html", "windows"), ("08-demo-linux.html", "linux")):
+    (out / n).write_text(build(os_id))
+    print("wrote", out / n)

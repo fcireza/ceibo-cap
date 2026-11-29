@@ -12,6 +12,25 @@
   const controls = Array.from(f.querySelectorAll('[data-key]'));
   const radios = Array.from(f.elements.q);
 
+  const themeButtons = Array.from(document.querySelectorAll('.theme button'));
+  function showTheme(a) {
+    if (a === 'auto' || !a) document.documentElement.removeAttribute('data-theme');
+    else document.documentElement.setAttribute('data-theme', a);
+    themeButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.t === (a || 'auto'))));
+  }
+  themeButtons.forEach((b) => b.addEventListener('click', async () => {
+    const a = b.dataset.t;
+    try {
+      await invoke('set_appearance', { appearance: a });
+      showTheme(a);
+      // Se aplica al instante: no cuenta como cambio pendiente.
+      if (saved) saved.appearance = a;
+      if (draft) draft.appearance = a;
+    } catch (err) {
+      msg.textContent = String(err);
+    }
+  }));
+
   let presets = [];
   let saved = null; // lo guardado en disco
   let draft = null; // lo que muestran los controles
@@ -39,6 +58,7 @@
     saved = Object.assign({}, settings, { launchAtLogin: login });
     draft = Object.assign({}, saved);
     justSaved = false;
+    showTheme(saved.appearance);
     render();
   }
 

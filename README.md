@@ -32,7 +32,7 @@ Español | [English](README.en.md)
 - [Cómo funciona](docs/es/how-it-works.md): arquitectura, captura por sistema, datos y privacidad.
 - [Solución de problemas](docs/es/troubleshooting.md): síntomas, causas y soluciones.
 - [Desarrollo](docs/es/development.md): compilar, probar, CI, releases, marca y diseño.
-- [Lanzar una versión](docs/RELEASING.md), [Linux y Windows](docs/PLATFORMS.md), [Extensión de GNOME](gnome-extension/README.md), [Diseño](docs/design/README.md) y [Seguridad](SECURITY.md).
+- [Lanzar una versión](docs/RELEASING.md), [Linux y Windows](docs/PLATFORMS.md), [Extensión de GNOME](gnome-extension/README.md), [Diseño](design/ceibo-cap/README.md) y [Seguridad](SECURITY.md).
 
 ## Cómo se usa
 
@@ -54,8 +54,6 @@ Español | [English](README.en.md)
 | Ajustes | menú → Ajustes… (⌘,) | menú → Ajustes… | menú → Ajustes… |
 
 El menú es el mismo en todos los sistemas: **Grabar pantalla completa**, **Grabar una app / ventana**, **Audio del sistema**, **Micrófono**, **Ajustes…**, **Abrir carpeta de grabaciones** y **Salir**. Si salís mientras grabás, Ceibo Cap detiene y guarda antes de cerrar.
-
-<p align="center"><img src="docs/images/design-plataformas.png" alt="Ceibo Cap en macOS, Windows y Linux: ícono en la barra, menú y ventana de Ajustes" width="860"><br><sub>El diseño de Ceibo Cap en cada sistema: el mismo menú y los mismos Ajustes; cambian el marco y la bandeja.</sub></p>
 
 ## Ajustes
 
@@ -129,7 +127,8 @@ Sources/ceibo/        app de macOS (Swift: barra de menú, Ajustes, grabación)
 rust/                 núcleo compartido, CLI `ceibo` y app de bandeja `ceibo-app` (Windows y Linux)
 gnome-extension/      extensión de GNOME Shell
 brand/                logo y assets generados desde una sola geometría
-docs/                 releases, plataformas, diseño y capturas
+docs/                 documentación (es y en), releases, plataformas y capturas
+design/ceibo-cap/     diseño: Ajustes, menú, demos por sistema y logo
 scripts/  linux/  windows/    instalación, empaquetado y firma
 .github/workflows/    CI, release en borrador y escaneos
 ```
