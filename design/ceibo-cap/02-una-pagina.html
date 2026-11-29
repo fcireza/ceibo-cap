@@ -54,7 +54,7 @@ details .row{border-top:1px solid var(--line)}
 .theme button:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
 .win{position:relative}
 .wm{position:absolute;inset:0;display:flex;align-items:center;justify-content:flex-start;pointer-events:none;opacity:.17}
-.wm svg{height:104%;width:auto;aspect-ratio:1/1;max-width:none;flex:none;margin-left:-55.5%;filter:saturate(1.3)}/* escala con el alto de la ventana y se corre en % de su ancho */
+.wm svg{position:absolute;left:50%;top:50%;height:104%;width:auto;aspect-ratio:1/1;max-width:none;transform:translate(-61.6%,-50%);filter:saturate(1.3)}/* el punto REC (61,6 % del ancho del logo) queda siempre en el centro horizontal de la ventana; el logo escala con el alto */
 .titlebar,form,.foot{position:relative;z-index:1}
 .card{background:color-mix(in srgb,var(--panel) 86%,transparent)}
 .title{display:flex;flex-direction:column;align-items:center;line-height:1.25}
