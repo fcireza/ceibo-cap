@@ -35,10 +35,10 @@ Simplest possible UX; saves into a subfolder of the system Videos dir.
 - [x] T13 (commit daf2e62; tests, clippy, fmt green on macOS) (S16) ceibo-core fixes: local-time file names, RecordPlan with warnings (Windows degrades instead of failing)
 - [x] T14 (builds on macOS; 19 app tests + UI logic check; tray, window, plugins untested on any OS) (S14,S15,S16) ceibo-app (Tauri 2): tray with the Mac menu, Settings window from the approved design with Guardar/Cancelar, notifications, autostart, global shortcut
 - [~] T17 (code written, JS syntax + schema strict compile + scripts checked; untested on a real GNOME Shell) (S17) gnome-extension/: GNOME Shell extension (ESM, shell 46-50) + `ceibo-app --settings` mode + pack/install scripts; needs a real GNOME session to verify
-- [ ] T18 (S18) gnome-extension: start/settings hang, session-modes, readers vs disable, re-enable race, newest-file fallback, testable helpers
-- [ ] T19 (S18) ceibo-app: stopping state until ffmpeg finalizes, last_target after a successful start, tick/stop race, format_size boundary, recorder tests
-- [ ] T20 (S18) ceibo-cli/core: --output overwrite needs --force, warnings for ignored platform flags, record path tests with a fake ffmpeg
-- [ ] T21 (S18) macOS: recordings folder fallback, preset hints from values, --snapshot exits non-zero on failure, tests if feasible
+- [x] T18 (S18) gnome-extension: start/settings hang, session-modes, readers vs disable, re-enable race, newest-file fallback, testable helpers
+- [x] T19 (S18) ceibo-app: stopping state until ffmpeg finalizes, last_target after a successful start, tick/stop race, format_size boundary, recorder tests
+- [x] T20 (S18) ceibo-cli/core: --output overwrite needs --force, warnings for ignored platform flags, record path tests with a fake ffmpeg
+- [x] T21 (swift test unrunnable with Command Line Tools; wired for CI) (S18) macOS: recordings folder fallback, preset hints from values, --snapshot exits non-zero on failure, tests if feasible
 - [ ] T15 (S16) Windows WASAPI loopback system audio (needs a Windows machine)
 - [ ] T16 (S16) Wayland capture through xdg-desktop-portal + PipeWire (needs a Linux machine)
 - [ ] T12 (S13) Real-machine verification on Linux and Windows (needs the user's machines)

@@ -30,6 +30,8 @@ jobs:
           plutil -lint Info.plist
       - name: Build
         run: swift build -c release
+      - name: Swift tests
+        run: swift test
       - name: Bundle and package
         run: |
           ./build.sh
@@ -112,6 +114,8 @@ jobs:
           python3 -c "import json; json.load(open('gnome-extension/metadata.json'))"
           glib-compile-schemas --strict --dry-run gnome-extension/schemas
           bash -n gnome-extension/pack.sh gnome-extension/install.sh
+      - name: Unit tests (pure helpers)
+        run: node --test gnome-extension/lib.test.mjs
       - name: Pack
         run: ./gnome-extension/pack.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
