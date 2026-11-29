@@ -6,6 +6,10 @@ let package = Package(
     platforms: [.macOS(.v15)],
     targets: [
         .executableTarget(name: "ceibo", path: "Sources/ceibo",
-                          swiftSettings: [.swiftLanguageMode(.v5)])
+                          swiftSettings: [.swiftLanguageMode(.v5)]),
+        // Runs where the full Xcode toolchain exists (CI); the Command Line Tools alone lack the
+        // swift-testing macro plugin, so `swift build` never compiles this target.
+        .testTarget(name: "ceiboTests", dependencies: ["ceibo"], path: "Tests/ceiboTests",
+                    swiftSettings: [.swiftLanguageMode(.v5)])
     ]
 )

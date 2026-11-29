@@ -96,13 +96,6 @@ final class SettingsModel: ObservableObject {
 
 private extension QualityPreset {
     var shortName: String { self == .small ? "Pequeña" : self == .normal ? "Normal" : "Alta" }
-    var hint: String {
-        switch self {
-        case .small: "720p · 15 fps · HEVC · audio medio. El más liviano."
-        case .normal: "1080p · 30 fps · H.264 · audio alto. Equilibrado."
-        case .high: "Resolución original · 30 fps · H.264. ≈10 GB por hora (medido en tu Mac)."
-        }
-    }
 }
 
 private struct Caption: View {

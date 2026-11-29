@@ -1,6 +1,16 @@
 import AppKit
 import SwiftUI
 
+struct SnapshotError: Error, CustomStringConvertible {
+    let description: String
+}
+
+/// The directory after `--snapshot`, or nil when the flag is absent or has no value.
+func snapshotDirectory(arguments: [String]) -> URL? {
+    guard let i = arguments.firstIndex(of: "--snapshot"), i + 1 < arguments.count else { return nil }
+    return URL(fileURLWithPath: arguments[i + 1])
+}
+
 /// Design review aid: `ceibo --snapshot <dir>` renders the real Settings view to PNG files
 /// (light and dark) and exits, without opening any window on screen or asking for permissions.
 @MainActor
@@ -22,9 +32,17 @@ func renderSettingsSnapshots(to dir: URL) throws {
         NSApp.activate(ignoringOtherApps: true)
         RunLoop.current.run(until: Date().addingTimeInterval(0.4))
         host.layoutSubtreeIfNeeded()
-        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { continue }
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+            throw SnapshotError(description: "could not create the bitmap for the \(name) snapshot")
+        }
         host.cacheDisplay(in: host.bounds, to: rep)
-        guard let png = rep.representation(using: .png, properties: [:]) else { continue }
-        try png.write(to: dir.appendingPathComponent("macos-\(name).png"))
+        guard let png = rep.representation(using: .png, properties: [:]) else {
+            throw SnapshotError(description: "could not encode the \(name) snapshot as PNG")
+        }
+        let file = dir.appendingPathComponent("macos-\(name).png")
+        try png.write(to: file)
+        guard FileManager.default.fileExists(atPath: file.path) else {
+            throw SnapshotError(description: "\(file.path) is missing after writing")
+        }
     }
 }

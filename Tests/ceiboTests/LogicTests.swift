@@ -1,0 +1,87 @@
+import Foundation
+import Testing
+@testable import ceibo
+
+@Suite struct RecordingsFolderTests {
+    private func scratch() throws -> URL {
+        try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask,
+                                    appropriateFor: FileManager.default.temporaryDirectory, create: true)
+    }
+
+    @Test func emptyCustomUsesDefault() {
+        let d = URL(fileURLWithPath: "/tmp/default-x")
+        #expect(RecordingsFolder.resolve(custom: "", default: d) == .init(url: d, fellBack: false))
+    }
+
+    @Test func existingWritableFolderIsUsed() throws {
+        let dir = try scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let r = RecordingsFolder.resolve(custom: dir.path, default: URL(fileURLWithPath: "/tmp/d"))
+        #expect(r.url.path == dir.path && !r.fellBack)
+    }
+
+    @Test func missingFolderIsCreated() throws {
+        let dir = try scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let sub = dir.appendingPathComponent("nueva").path
+        #expect(!RecordingsFolder.resolve(custom: sub, default: dir).fellBack)
+        #expect(FileManager.default.fileExists(atPath: sub))
+    }
+
+    @Test func fileInsteadOfFolderFallsBack() throws {
+        let dir = try scratch()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("f")
+        try Data().write(to: file)
+        #expect(RecordingsFolder.resolve(custom: file.path, default: dir) == .init(url: dir, fellBack: true))
+    }
+
+    @Test func readOnlyFolderFallsBack() throws {
+        let dir = try scratch()
+        let ro = dir.appendingPathComponent("ro")
+        try FileManager.default.createDirectory(at: ro, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: ro.path)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: ro.path)
+            try? FileManager.default.removeItem(at: dir)
+        }
+        #expect(RecordingsFolder.resolve(custom: ro.path, default: dir) == .init(url: dir, fellBack: true))
+    }
+
+    @Test func uncreatableFolderFallsBack() {
+        let d = URL(fileURLWithPath: "/tmp/d")
+        #expect(RecordingsFolder.resolve(custom: "/dev/null/nope", default: d).fellBack)
+    }
+}
+
+@Suite struct SnapshotArgumentTests {
+    @Test func parsesDirectory() {
+        #expect(snapshotDirectory(arguments: ["ceibo", "--snapshot", "/tmp/x"])?.path == "/tmp/x")
+    }
+    @Test func missingFlagOrValueIsNil() {
+        #expect(snapshotDirectory(arguments: ["ceibo"]) == nil)
+        #expect(snapshotDirectory(arguments: ["ceibo", "--snapshot"]) == nil)
+    }
+}
+
+@Suite struct PresetHintTests {
+    @Test func hintsComeFromValues() {
+        #expect(QualityPreset.small.hint == "720p · 15 fps · HEVC · audio medio. El más liviano.")
+        #expect(QualityPreset.normal.hint == "1080p · 30 fps · H.264 · audio alto. Equilibrado.")
+        #expect(QualityPreset.high.hint.hasPrefix("Resolución original · 30 fps · H.264 · audio alto. "))
+        #expect(QualityPreset.high.hint.contains("≈10 GB por hora"))
+        #expect(!QualityPreset.normal.hint.contains("GB"))
+    }
+}
+
+@Suite struct SettingsDraftTests {
+    private func draft(path: String) -> SettingsDraft {
+        SettingsDraft(resolution: .original, fps: 30, codec: .h264, audio: .high, systemAudio: true, mic: false,
+                      notifySaved: true, notifyStart: false, notifyDisk: true, notifyBig: true, notifyBigGB: 5,
+                      launchAtLogin: false, recordingsPath: path)
+    }
+    @Test func recordingsPathMakesDraftDirty() {
+        #expect(draft(path: "") == draft(path: ""))
+        #expect(draft(path: "") != draft(path: "/tmp/x"))
+    }
+}

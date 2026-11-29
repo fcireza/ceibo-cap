@@ -10,10 +10,27 @@ func defaultRecordingsDirectory() -> URL {
     return movies.appendingPathComponent("Grabaciones", isDirectory: true)
 }
 
-/// The folder chosen in Ajustes → General → Guardar en, or the default one.
-func recordingsDirectory() -> URL {
-    let custom = Prefs.recordingsPath
-    return custom.isEmpty ? defaultRecordingsDirectory() : URL(fileURLWithPath: custom, isDirectory: true)
+/// Picks the folder recordings are written to.
+enum RecordingsFolder {
+    struct Resolution: Equatable {
+        let url: URL
+        /// True when a custom folder was chosen but is unusable, so the default one is used instead.
+        let fellBack: Bool
+    }
+
+    /// The custom folder when it is (or can be created as) a writable directory; otherwise the default one.
+    static func resolve(custom: String, default defaultURL: URL, fileManager: FileManager = .default) -> Resolution {
+        guard !custom.isEmpty else { return Resolution(url: defaultURL, fellBack: false) }
+        let url = URL(fileURLWithPath: custom, isDirectory: true)
+        var isDir: ObjCBool = false
+        if !fileManager.fileExists(atPath: url.path, isDirectory: &isDir) {
+            try? fileManager.createDirectory(at: url, withIntermediateDirectories: true)
+        }
+        if fileManager.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue, fileManager.isWritableFile(atPath: url.path) {
+            return Resolution(url: url, fellBack: false)
+        }
+        return Resolution(url: defaultURL, fellBack: true)
+    }
 }
 
 /// Quality presets. SCRecordingOutput has no bitrate knob, so video quality is
@@ -38,6 +55,7 @@ enum AudioQuality: String, CaseIterable {
         case .low: "Baja (16 kHz mono)"
         }
     }
+    var shortLabel: String { self == .high ? "alto" : self == .medium ? "medio" : "bajo" }
     var sampleRate: Int { self == .high ? 48000 : self == .medium ? 24000 : 16000 }
     var channels: Int { self == .low ? 1 : 2 }
 }
@@ -57,6 +75,17 @@ enum QualityPreset: CaseIterable {
     var fps: Int { self == .small ? 15 : 30 }
     var codec: VideoCodec { self == .small ? .hevc : .h264 }
     var audio: AudioQuality { self == .small ? .medium : .high }
+
+    /// Settings caption built from the preset's real values, so it cannot drift from them.
+    var hint: String {
+        let values = ["\(resolution == .original ? "Resolución original" : resolution.label)", "\(fps) fps",
+                      codec == .hevc ? "HEVC" : "H.264", "audio \(audio.shortLabel)"].joined(separator: " · ")
+        switch self {
+        case .small: return "\(values). El más liviano."
+        case .normal: return "\(values). Equilibrado."
+        case .high: return "\(values). En una grabación medida en esta Mac salió ≈10 GB por hora; no es una garantía."
+        }
+    }
 
     /// The preset whose four values equal the given ones, or nil when customized.
     static func matching(resolution: VideoResolution, fps: Int, codec: VideoCodec, audio: AudioQuality) -> QualityPreset? {
@@ -158,6 +187,7 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
     private var mic: Bool { get { Prefs.mic } set { Prefs.mic = newValue } }
     private let statusMenu = NSMenu()
     private var busy = false
+    private var warnedFolderFallback = false
 
     var isRecording: Bool { stream != nil }
 
@@ -321,6 +351,17 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
             }
         }
     }
+
+    /// The usable recordings folder; tells the user once per launch when the chosen one is unavailable.
+    private func recordingsDirectory() -> URL {
+        let r = RecordingsFolder.resolve(custom: Prefs.recordingsPath, default: defaultRecordingsDirectory())
+        if r.fellBack, !warnedFolderFallback {
+            warnedFolderFallback = true
+            post("Carpeta no disponible", body: "La carpeta elegida no está disponible; se usa ~/Movies/Grabaciones.")
+        }
+        return r.url
+    }
+
     @objc private func openFolder() {
         let dir = recordingsDirectory()
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -508,9 +549,9 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
 }
 
 let app = NSApplication.shared
-if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLine.arguments.count {
+if let dir = snapshotDirectory(arguments: CommandLine.arguments) {
     do {
-        try MainActor.assumeIsolated { try renderSettingsSnapshots(to: URL(fileURLWithPath: CommandLine.arguments[i + 1])) }
+        try MainActor.assumeIsolated { try renderSettingsSnapshots(to: dir) }
         exit(0)
     } catch {
         FileHandle.standardError.write(Data("snapshot failed: \(error)\n".utf8))
