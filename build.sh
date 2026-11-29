@@ -16,14 +16,18 @@ if [ -n "${CEIBO_VERSION:-}" ]; then
   /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $CEIBO_VERSION" "$APP/Contents/Info.plist"
   /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string ${CEIBO_BUILD:-$CEIBO_VERSION}" "$APP/Contents/Info.plist"
 fi
-# Stable identity keeps macOS permissions across rebuilds (see scripts/setup-signing.sh).
-# Without CEIBO_SIGN_IDENTITY it falls back to ad-hoc, which re-asks for permission every build.
+# macOS keeps the screen/audio permission by the app's designated requirement. A plain ad-hoc signature
+# has one tied to the code hash, which changes on every build, so each update would ask again.
+# The ad-hoc signature below carries a fixed requirement (the bundle id) instead, so every build and
+# every release counts as the same app, with no certificate or secret to manage.
+# A real identity (CEIBO_SIGN_IDENTITY, see scripts/setup-signing.sh) still wins when given.
+BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Contents/Info.plist")
 if [ -n "${CEIBO_SIGN_IDENTITY:-}" ]; then
   keychain_args=()
   [ -n "${CEIBO_KEYCHAIN:-}" ] && keychain_args=(--keychain "$CEIBO_KEYCHAIN")
   codesign --force --sign "$CEIBO_SIGN_IDENTITY" "${keychain_args[@]}" "$APP"
 else
-  echo "warning: ad-hoc signing; macOS will ask for permissions again after this build" >&2
-  codesign --force --sign - "$APP"
+  codesign --force --sign - -r="designated => identifier \"$BUNDLE_ID\"" "$APP"
 fi
+codesign --verify --strict "$APP"
 echo "Built $APP"
