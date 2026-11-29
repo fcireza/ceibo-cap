@@ -85,3 +85,27 @@ import Testing
         #expect(draft(path: "") != draft(path: "/tmp/x"))
     }
 }
+
+@Suite struct UpdatesTests {
+    @Test func newerStableVersionsCompareNumerically() {
+        #expect(Updates.isNewer(current: "0.1.0", latest: "0.1.1"))
+        #expect(Updates.isNewer(current: "0.9.0", latest: "0.10.0"))
+        #expect(Updates.isNewer(current: "0.1.0", latest: "v1.0.0"))
+        #expect(!Updates.isNewer(current: "0.2.0", latest: "0.2.0"))
+        #expect(!Updates.isNewer(current: "0.3.0", latest: "0.2.9"))
+    }
+
+    @Test func prereleaseAndMalformedVersionsNeverNotify() {
+        #expect(!Updates.isNewer(current: "0.1.0", latest: "0.2.0-rc.1"))
+        #expect(!Updates.isNewer(current: "0.0.0-dev", latest: "0.1.0"))
+        #expect(!Updates.isNewer(current: "0.1.0", latest: "1.2"))
+    }
+
+    @Test func releaseJSONIsParsedAndDraftsOrPrereleasesIgnored() {
+        let ok = Data(#"{"tagName":"v0.2.0","url":"https://x/y","isPrerelease":false,"isDraft":false}"#.utf8)
+        #expect(Updates.parseRelease(ok) == Updates.Release(version: "0.2.0", url: "https://x/y"))
+        #expect(Updates.parseRelease(Data(#"{"tagName":"v0.2.0","url":"u","isPrerelease":true}"#.utf8)) == nil)
+        #expect(Updates.parseRelease(Data(#"{"tagName":"v0.2.0","url":"u","isDraft":true}"#.utf8)) == nil)
+        #expect(Updates.parseRelease(Data("nope".utf8)) == nil)
+    }
+}

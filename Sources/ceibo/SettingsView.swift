@@ -16,6 +16,7 @@ struct SettingsDraft: Equatable {
     var notifyBig: Bool
     var notifyBigGB: Int
     var launchAtLogin: Bool
+    var checkUpdates: Bool
     /// Custom recordings folder; empty means the default ~/Movies/Grabaciones.
     var recordingsPath: String
 
@@ -24,7 +25,7 @@ struct SettingsDraft: Equatable {
                       systemAudio: Prefs.systemAudio, mic: Prefs.mic,
                       notifySaved: Prefs.notifySaved, notifyStart: Prefs.notifyStart, notifyDisk: Prefs.notifyDisk,
                       notifyBig: Prefs.notifyBig, notifyBigGB: Prefs.notifyBigGB,
-                      launchAtLogin: SMAppService.mainApp.status == .enabled,
+                      launchAtLogin: SMAppService.mainApp.status == .enabled, checkUpdates: Prefs.checkUpdates,
                       recordingsPath: Prefs.recordingsPath)
     }
 
@@ -32,7 +33,7 @@ struct SettingsDraft: Equatable {
         Prefs.resolution = resolution; Prefs.fps = fps; Prefs.codec = codec; Prefs.audio = audio
         Prefs.systemAudio = systemAudio; Prefs.mic = mic
         Prefs.notifySaved = notifySaved; Prefs.notifyStart = notifyStart; Prefs.notifyDisk = notifyDisk
-        Prefs.notifyBig = notifyBig; Prefs.notifyBigGB = notifyBigGB; Prefs.launchAtLogin = launchAtLogin
+        Prefs.notifyBig = notifyBig; Prefs.notifyBigGB = notifyBigGB; Prefs.launchAtLogin = launchAtLogin; Prefs.checkUpdates = checkUpdates
         Prefs.recordingsPath = recordingsPath
     }
 
@@ -245,6 +246,10 @@ struct SettingsView: View {
                 }
             }
             Toggle("Abrir Ceibo Cap al iniciar sesión", isOn: $model.draft.launchAtLogin)
+            VStack(alignment: .leading, spacing: 2) {
+                Toggle("Buscar actualizaciones", isOn: $model.draft.checkUpdates)
+                Caption("Una vez al día; avisa si hay una versión nueva")
+            }
             LabeledContent {
                 Button("Cambiar…") { model.chooseRecordingsFolder() }
             } label: {

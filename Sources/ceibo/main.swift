@@ -108,6 +108,16 @@ enum Appearance: String, CaseIterable {
 
 enum Prefs {
     private static let d = UserDefaults.standard
+    /// Look for a newer release once a day and tell the user (once per version).
+    static var checkUpdates: Bool {
+        get { d.object(forKey: "checkUpdates") as? Bool ?? true }
+        set { d.set(newValue, forKey: "checkUpdates") }
+    }
+    /// Last newer version already announced, so the notice is not repeated.
+    static var notifiedVersion: String {
+        get { d.string(forKey: "notifiedVersion") ?? "" }
+        set { d.set(newValue, forKey: "notifiedVersion") }
+    }
     static var appearance: Appearance {
         get { Appearance(rawValue: d.string(forKey: "appearance") ?? "") ?? .auto }
         set { d.set(newValue.rawValue, forKey: "appearance") }
@@ -208,6 +218,7 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.appearance = Prefs.appearance.nsAppearance
+        scheduleUpdateChecks()
         statusMenu.delegate = self
         item.button?.target = self
         item.button?.action = #selector(statusClicked)
@@ -303,6 +314,7 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
         look.submenu = lookMenu
         menu.addItem(look)
         add(menu, "Ajustes…", #selector(showSettings), key: ",")
+        add(menu, "Buscar actualizaciones…", #selector(checkForUpdates))
         menu.addItem(.separator())
         add(menu, "Salir", #selector(quit), key: "q")
         Task { await refreshSources() }
@@ -397,6 +409,44 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
     @objc private func showSettings() { settings.show() }
 
     @objc private func startScreen() { begin(target: "screen") }
+
+    /// From the menu: always answers. With a newer version it opens the download page.
+    @objc private func checkForUpdates() {
+        Task.detached {
+            let latest = Updates.fetchLatest()
+            await MainActor.run {
+                let current = Updates.currentVersion
+                guard let r = latest else {
+                    self.post("Ceibo Cap", body: "No se pudo buscar actualizaciones (hace falta la CLI gh con sesión).")
+                    return
+                }
+                if Updates.isNewer(current: current, latest: r.version) {
+                    self.post("Ceibo Cap", body: "Hay una versión nueva: \(r.version) (instalada: \(current)).")
+                    if let url = URL(string: r.url) { NSWorkspace.shared.open(url) }
+                } else {
+                    self.post("Ceibo Cap", body: "Estás al día (versión \(current)).")
+                }
+            }
+        }
+    }
+
+    /// Once a day, only if enabled; announces each new version a single time.
+    private func scheduleUpdateChecks() {
+        Task.detached {
+            try? await Task.sleep(for: .seconds(45))
+            while !Task.isCancelled {
+                let latest = Updates.fetchLatest()
+                await MainActor.run {
+                    if Prefs.checkUpdates, let r = latest,
+                       Updates.isNewer(current: Updates.currentVersion, latest: r.version), Prefs.notifiedVersion != r.version {
+                        Prefs.notifiedVersion = r.version
+                        self.post("Ceibo Cap", body: "Hay una versión nueva: \(r.version). Usá «Buscar actualizaciones…» en el menú para descargarla.")
+                    }
+                }
+                try? await Task.sleep(for: .seconds(24 * 60 * 60))
+            }
+        }
+    }
 
     @objc private func setAppearance(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let a = Appearance(rawValue: raw) else { return }

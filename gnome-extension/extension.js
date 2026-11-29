@@ -13,7 +13,7 @@ import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateOutput} from './lib.js';
 
 const STOP_TIMEOUT_SECONDS = 10;
 // Tras disable(): ventana máxima antes de forzar la salida de la CLI.
@@ -240,6 +240,9 @@ export default class CeiboExtension extends Extension {
         const prefs = new PopupMenu.PopupMenuItem('Ajustes…');
         prefs.connect('activate', () => this._openSettingsWindow());
         menu.addMenuItem(prefs);
+        const update = new PopupMenu.PopupMenuItem('Buscar actualizaciones…');
+        update.connect('activate', () => this._checkForUpdates());
+        menu.addMenuItem(update);
         menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
         const quit = new PopupMenu.PopupMenuItem('Salir');
@@ -320,6 +323,24 @@ export default class CeiboExtension extends Extension {
         const out = await runCapture([ceibo, 'settings', 'set', key, state ? 'on' : 'off'], this._cancellable);
         if (out === null && gen === this._gen)
             this._notify('Ceibo Cap', 'No se pudo guardar el ajuste.');
+    }
+
+    // Pregunta a `ceibo update`; con una versión nueva abre la página de descarga.
+    async _checkForUpdates() {
+        const ceibo = this._findProgram('ceibo');
+        if (!ceibo) {
+            this._notifyMissingCeibo();
+            return;
+        }
+        const out = await runCapture([ceibo, 'update'], this._cancellable, 30);
+        if (out === null) {
+            this._notify('Ceibo Cap', 'No se pudo buscar actualizaciones.');
+            return;
+        }
+        const [message, url] = parseUpdateOutput(out);
+        this._notify('Ceibo Cap', message);
+        if (url)
+            Gio.AppInfo.launch_default_for_uri(url, null);
     }
 
     _openSettingsWindow() {

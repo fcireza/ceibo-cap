@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateOutput} from './lib.js';
 
 test('formatElapsed', () => {
     assert.equal(formatElapsed(0), '00:00');
@@ -41,4 +41,12 @@ test('notifyFlags: valores por defecto si falla la lectura', () => {
     assert.deepEqual(notifyFlags(null), {notifyStart: false, notifySaved: true});
     assert.deepEqual(notifyFlags({notifyStart: true, notifySaved: false}), {notifyStart: true, notifySaved: false});
     assert.deepEqual(notifyFlags({}), {notifyStart: false, notifySaved: true});
+});
+
+test('parseUpdateOutput separates the message from the download url', () => {
+    assert.deepEqual(
+        parseUpdateOutput('Hay una versión nueva: 0.2.0 (instalada: 0.1.0).\nhttps://github.com/x/y/releases/tag/v0.2.0\n'),
+        ['Hay una versión nueva: 0.2.0 (instalada: 0.1.0).', 'https://github.com/x/y/releases/tag/v0.2.0']);
+    assert.deepEqual(parseUpdateOutput('Estás al día (0.1.0).\n'), ['Estás al día (0.1.0).', null]);
+    assert.deepEqual(parseUpdateOutput(''), ['No se pudo buscar actualizaciones.', null]);
 });

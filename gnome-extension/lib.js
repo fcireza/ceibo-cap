@@ -44,3 +44,11 @@ export function notifyFlags(settings) {
         notifySaved: settings ? settings.notifySaved !== false : true,
     };
 }
+
+// Salida de `ceibo update`: [mensaje, url]. La url solo aparece si hay una versión nueva.
+export function parseUpdateOutput(text) {
+    const lines = String(text).split('\n').map(l => l.trim()).filter(l => l !== '');
+    const url = lines.find(l => /^https:\/\//.test(l)) ?? null;
+    const message = lines.filter(l => l !== url).join(' ') || 'No se pudo buscar actualizaciones.';
+    return [message, url];
+}
