@@ -1,0 +1,22 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ceibo — Diseño implementado</title>
+<style>
+body{margin:0;background:#ececef;color:#1d1d1f;font:14px/1.5 -apple-system,system-ui,sans-serif;padding:24px}
+h1{margin:0 0 4px;font-size:20px}p{max-width:900px;color:#555}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin:18px 0 28px}
+figure{margin:0;background:#fff;border:1px solid #d0d0d5;border-radius:12px;padding:10px}
+figure img{width:100%;height:auto;border-radius:8px;display:block}
+figcaption{margin-top:8px;font-weight:600}figcaption small{display:block;font-weight:400;color:#666}
+h2{margin:26px 0 0;font-size:16px}
+</style></head><body>
+<h1>Ceibo Cap — diseño implementado</h1>
+<p>Capturas del código real, no de las maquetas. <b>macOS</b>: la vista SwiftUI renderizada fuera de pantalla (<code>ceibo --snapshot</code>); los interruptores se ven grises y el pie con botones sin su fondo porque la ventana no está activa: es un artefacto de la captura, no del diseño. <b>Windows y Linux</b>: la interfaz web de la app Tauri en Chrome sin ventana, con datos de prueba; el marco de la ventana y la bandeja los pone cada sistema.</p>
+<h2>macOS (Swift, SwiftUI)</h2>
+<div class="row"><figure><img src="macos-claro.png" alt="Ajustes en macOS, claro"><figcaption>Claro<small>Ajustes completos</small></figcaption></figure>
+<figure><img src="macos-oscuro.png" alt="Ajustes en macOS, oscuro"><figcaption>Oscuro</figcaption></figure></div>
+<h2>Windows (Tauri, WebView2)</h2>
+<div class="row"><figure><img src="windows-claro.png" alt="Ajustes en Windows, claro"><figcaption>Claro<small>Con la nota «No disponible todavía en Windows»</small></figcaption></figure>
+<figure><img src="windows-oscuro.png" alt="Ajustes en Windows, oscuro"><figcaption>Oscuro</figcaption></figure></div>
+<h2>Linux (Tauri, WebKitGTK)</h2>
+<div class="row"><figure><img src="linux-claro.png" alt="Ajustes en Linux, claro"><figcaption>Claro</figcaption></figure>
+<figure><img src="linux-oscuro.png" alt="Ajustes en Linux, oscuro"><figcaption>Oscuro</figcaption></figure></div>
+</body></html>

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Generates the three Ceibo logo directions as self-contained HTML artboards.
-Usage: python3 gen_brand.py <out-dir>"""
+Usage: python3 design/ceibo-cap/gen_brand.py [out-dir]   (default: this folder)"""
 import sys, pathlib
 
 # Each mark draws into a 100x100 box. Classes: .pet = petals (gray when idle, ceibo gradient when recording),
@@ -126,7 +126,7 @@ PAGE = r"""<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name
 </body></html>
 """
 
-out = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".")
+out = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else pathlib.Path(__file__).resolve().parent)
 out.mkdir(parents=True, exist_ok=True)
 for k, m in MARKS.items():
     html = PAGE

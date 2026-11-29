@@ -32,7 +32,7 @@ Español | [English](README.en.md)
 - [Cómo funciona](docs/es/how-it-works.md): arquitectura, captura por sistema, datos y privacidad.
 - [Solución de problemas](docs/es/troubleshooting.md): síntomas, causas y soluciones.
 - [Desarrollo](docs/es/development.md): compilar, probar, CI, releases, marca y diseño.
-- [Lanzar una versión](docs/RELEASING.md), [Linux y Windows](docs/PLATFORMS.md), [Extensión de GNOME](gnome-extension/README.md), [Diseño](docs/design/README.md) y [Seguridad](SECURITY.md).
+- [Lanzar una versión](docs/RELEASING.md), [Linux y Windows](docs/PLATFORMS.md), [Extensión de GNOME](gnome-extension/README.md), [Diseño](design/ceibo-cap/README.md) y [Seguridad](SECURITY.md).
 
 ## Cómo se usa
 
@@ -129,7 +129,8 @@ Sources/ceibo/        app de macOS (Swift: barra de menú, Ajustes, grabación)
 rust/                 núcleo compartido, CLI `ceibo` y app de bandeja `ceibo-app` (Windows y Linux)
 gnome-extension/      extensión de GNOME Shell
 brand/                logo y assets generados desde una sola geometría
-docs/                 releases, plataformas, diseño y capturas
+docs/                 documentación (es y en), releases, plataformas y capturas
+design/ceibo-cap/     diseño: Ajustes, menú, demos por sistema y logo
 scripts/  linux/  windows/    instalación, empaquetado y firma
 .github/workflows/    CI, release en borrador y escaneos
 ```

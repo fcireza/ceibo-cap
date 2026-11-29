@@ -1,0 +1,98 @@
+{
+  "title": "Ceibo Cap: Ajustes, menú, demos por sistema y logo",
+  "brief": "Design of Ceibo Cap (Ceibo Capture), a one-click screen recorder for macOS, Windows and Linux: Settings (02), bar menu (04), per-system view (05), functional demos (06-08) and the logo directions explored (09-15, chosen: 14).",
+  "feature": "odd/tasks/ceibo-menubar.md",
+  "artboards": [
+    {
+      "file": "02-una-pagina.html",
+      "title": "Una página, por secciones, con Guardar",
+      "tradeoff": "Secciones claras (Calidad, Video, Sonido, Avisos, General) con todo visible y Guardar explícito; más larga, sin nada escondido",
+      "width": 900,
+      "height": 980
+    },
+    {
+      "file": "04-menu-barra.html",
+      "title": "Menú de la barra (todos los sistemas)",
+      "tradeoff": "Menú mínimo y único para macOS, Windows y Linux; Ajustes siempre disponible, Salir a secas",
+      "width": 900,
+      "height": 560
+    },
+    {
+      "file": "05-plataformas.html",
+      "title": "Ceibo en macOS, Windows y Linux",
+      "tradeoff": "Mismo contenido en los tres; cambia el marco y la bandeja del sistema. En Linux/GNOME el clic único abre el menú",
+      "width": 1200,
+      "height": 900
+    },
+    {
+      "file": "06-demo-macos.html",
+      "title": "Demo funcional: macOS",
+      "tradeoff": "Barra de menú → Ajustes, con grabación simulada, avisos y Guardar real; pesos simulados",
+      "width": 1280,
+      "height": 820
+    },
+    {
+      "file": "07-demo-windows.html",
+      "title": "Demo funcional: Windows 11",
+      "tradeoff": "Bandeja → Ajustes; avisa que el audio del sistema no está disponible; pesos simulados",
+      "width": 1280,
+      "height": 820
+    },
+    {
+      "file": "08-demo-linux.html",
+      "title": "Demo funcional: Linux (GNOME)",
+      "tradeoff": "Barra superior → Ajustes; selector X11/Wayland para ver el aviso de Wayland; pesos simulados",
+      "width": 1280,
+      "height": 820
+    },
+    {
+      "file": "09-logo-flor.html",
+      "title": "Logo A · Flor de ceibo",
+      "tradeoff": "La más reconocible como flor y la más amable; con pétalos finos pierde detalle a 16 px",
+      "width": 1200,
+      "height": 850
+    },
+    {
+      "file": "10-logo-racimo.html",
+      "title": "Logo B · Racimo",
+      "tradeoff": "Muy legible chico y con aire de llama; se lee menos como flor y más como fuego",
+      "width": 1200,
+      "height": 850
+    },
+    {
+      "file": "11-logo-c.html",
+      "title": "Logo C · Pétalo en C",
+      "tradeoff": "La más sobria y la que mejor funciona a 16 px y en gris; puede leerse como luna con un punto",
+      "width": 1200,
+      "height": 850
+    },
+    {
+      "file": "12-logo-c-racimo-a.html",
+      "title": "Logo D · C con racimo adentro",
+      "tradeoff": "Une B y C; a 16 px el racimo interior se vuelve una mancha, en la barra conviene una versión simplificada",
+      "width": 1200,
+      "height": 850
+    },
+    {
+      "file": "13-logo-c-racimo-b.html",
+      "title": "Logo E · C abierta en racimo (cáliz)",
+      "tradeoff": "Se lee como flor completa y es la más distintiva; la más compleja de simplificar a 16 px",
+      "width": 1200,
+      "height": 850
+    },
+    {
+      "file": "14-logo-c-ramo-a.html",
+      "title": "Logo F · Ramo de C con sombras",
+      "tradeoff": "Compacta, con efecto de estela; las transparencias se mezclan al superponerse y en gris pierden contraste entre capas",
+      "width": 1200,
+      "height": 850
+    },
+    {
+      "file": "15-logo-c-ramo-b.html",
+      "title": "Logo G · Ramo de C simétrico",
+      "tradeoff": "Más equilibrada y estable pero se parece a un loto; pierde el movimiento del abanico",
+      "width": 1200,
+      "height": 850
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generates the three functional demos (macOS, Windows, Linux/GNOME) from design 02.
 
-Usage: python3 docs/design/gen_demos.py <out-dir>
+Usage: python3 design/ceibo-cap/gen_demos.py <out-dir>
 Each demo is one self-contained HTML file: top bar or taskbar with the Ceibo Cap icon,
 a working menu (right click or the caret), a recording timer, notifications and the
 Settings window (design 02) with working Guardar / Cancelar.
@@ -288,7 +288,7 @@ def build(os_id):
         html = html.replace(k, v)
     return html
 
-out = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".")
+out = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else pathlib.Path(__file__).resolve().parent)
 out.mkdir(parents=True, exist_ok=True)
 for n, os_id in (("06-demo-macos.html", "macos"), ("07-demo-windows.html", "windows"), ("08-demo-linux.html", "linux")):
     (out / n).write_text(build(os_id))
