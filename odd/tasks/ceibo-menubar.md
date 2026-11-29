@@ -19,6 +19,7 @@ Simplest possible UX; saves into a subfolder of the system Videos dir.
 - S15: Stack decision (from the intent "algo similar siempre"): Tauri 2 app crate `rust/crates/ceibo-app` reusing the approved HTML Settings design, official Tauri plugins for notifications, autostart and global shortcut; the Mac app stays native Swift.
 - S16: Fix the listed Linux/Windows limitations: timestamps in local time; Windows records without system audio instead of failing (with a warning) until WASAPI loopback exists; tray UI, notifications, launch at login and global shortcut. Hardware-dependent items (Wayland portal capture, Windows WASAPI loopback) need real machines and come after.
 - S17: "me interesa una extension para gnome" (GNOME Shell extension: native top-bar indicator that, unlike a tray icon, can tell left click from right click; same menu items and order as the Mac app; recording through the `ceibo` CLI; keybinding through GSettings so it also works on Wayland; Settings opened in the shared Tauri window)
+- S18: "vamos.com todas las observaciomes, arrancando esas 4" (address every non-blocking observation of the native reviews, starting with the 4 flagged first: GNOME start hang, GNOME disable on lock, Tauri stop-before-finalize, macOS recordings folder fallback)
 
 ## Tasks
 - [x] T1 (S3,S5) SwiftPM menu-bar app skeleton + .app bundling script, builds
@@ -34,6 +35,10 @@ Simplest possible UX; saves into a subfolder of the system Videos dir.
 - [x] T13 (commit daf2e62; tests, clippy, fmt green on macOS) (S16) ceibo-core fixes: local-time file names, RecordPlan with warnings (Windows degrades instead of failing)
 - [x] T14 (builds on macOS; 19 app tests + UI logic check; tray, window, plugins untested on any OS) (S14,S15,S16) ceibo-app (Tauri 2): tray with the Mac menu, Settings window from the approved design with Guardar/Cancelar, notifications, autostart, global shortcut
 - [~] T17 (code written, JS syntax + schema strict compile + scripts checked; untested on a real GNOME Shell) (S17) gnome-extension/: GNOME Shell extension (ESM, shell 46-50) + `ceibo-app --settings` mode + pack/install scripts; needs a real GNOME session to verify
+- [ ] T18 (S18) gnome-extension: start/settings hang, session-modes, readers vs disable, re-enable race, newest-file fallback, testable helpers
+- [ ] T19 (S18) ceibo-app: stopping state until ffmpeg finalizes, last_target after a successful start, tick/stop race, format_size boundary, recorder tests
+- [ ] T20 (S18) ceibo-cli/core: --output overwrite needs --force, warnings for ignored platform flags, record path tests with a fake ffmpeg
+- [ ] T21 (S18) macOS: recordings folder fallback, preset hints from values, --snapshot exits non-zero on failure, tests if feasible
 - [ ] T15 (S16) Windows WASAPI loopback system audio (needs a Windows machine)
 - [ ] T16 (S16) Wayland capture through xdg-desktop-portal + PipeWire (needs a Linux machine)
 - [ ] T12 (S13) Real-machine verification on Linux and Windows (needs the user's machines)
@@ -61,3 +66,4 @@ Simplest possible UX; saves into a subfolder of the system Videos dir.
 - L19: user: "me gusta el f pero achicaria el icono de rec". Direction F (14-logo-c-ramo-a) chosen; record dot radius reduced from 8 to 5 (of 100). Next: export final assets (app icon, menu-bar icons idle/recording, banner) and wire them into the apps.
 - L20: user: "junta mas las C como si fuera sombras, semipegadas". Logo F rebuilt: five C petals only 11 degrees apart with decreasing opacity (35-100 percent), like trailing shadows from one base point.
 - L21: user: "hermoso, usemos ese". Logo F (tight shadow-like C petals) adopted: brand/gen_assets.py is the single source for SVG/PNG assets; macOS app icon and menu-bar icons (gray idle, color + red dot recording, 3 petals), Tauri tray icons and ICO, GNOME extension icons and the README banner now use them. Tauri bundle identifier aligned to dev.fcireza.ceibo. NOTE: all work since the rename (including the macOS Settings alignment) lives on branch feat/linux-windows, not main.
+- L22: user: "vamos con todas las observaciones, arrancando esas 4". Four parallel writers (disjoint surfaces) for T18-T21 after the native reviews of the five slices (all approved; core needed one correction, e676107).
