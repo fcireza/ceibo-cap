@@ -4,7 +4,7 @@ The designs behind Ceibo Cap. They are mockups and demos, **not screenshots of t
 
 | File | What it is |
 | --- | --- |
-| `02-una-pagina.html` | The Settings window, one page by sections (Quality, Video, Sound, Notices, General) with an explicit Save. The same on every system. |
+| `02-una-pagina.html` | The Settings window, one page by sections (Quality, General, Sound, Video, Notifications) with an explicit Save. The same on every system. |
 | `04-menu-barra.html` | The bar menu, the same on every system (idle and recording). |
 | `06-demo-macos.html`, `07-demo-windows.html`, `08-demo-linux.html` | One functional demo per system: click the icon to record, right click for the menu, Menu → Ajustes… for Settings with a working Save. Sizes are simulated. |
 | `09-logo.html` | The chosen logo (a bunch of C-shaped petals fading like shadows) with the desktop and the mobile banner. Explored and discarded directions live in the git history. |
@@ -24,5 +24,5 @@ python3 brand/gen_assets.py                            # logo, menu-bar icons, b
 ## Differences between the design and the apps
 
 - On Windows and Linux the Tauri app has no "Cambiar…" folder button and shows "Falta ffmpeg" instead of "Falta un permiso"; the demos show it that way.
-- The window list ("Grabar una ventana") is a placeholder in the apps.
+- The window list ("Grabar una app") is a placeholder in the apps.
 - On macOS the Settings footer and switches in the README capture of the real view look inactive because it is rendered off-screen.

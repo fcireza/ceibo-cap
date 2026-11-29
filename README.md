@@ -53,7 +53,7 @@ Español | [English](README.en.md)
 | Atajo global | ⌥⌘R | Ctrl+Alt+R | Ctrl+Alt+R |
 | Ajustes | menú → Ajustes… (⌘,) | menú → Ajustes… | menú → Ajustes… |
 
-El menú es el mismo en todos los sistemas: **Grabar pantalla completa**, **Grabar una app / ventana**, **Audio del sistema**, **Micrófono**, **Ajustes…**, **Abrir carpeta de grabaciones** y **Salir**. Si salís mientras grabás, Ceibo Cap detiene y guarda antes de cerrar.
+El menú es el mismo en todos los sistemas: **Grabar pantalla completa**, **Grabar una app**, **Audio del sistema**, **Micrófono**, **Abrir carpeta de grabaciones**, **Apariencia**, **Ajustes…** y **Salir**. Si salís mientras grabás, Ceibo Cap detiene y guarda antes de cerrar.
 
 ## Ajustes
 

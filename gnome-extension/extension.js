@@ -203,14 +203,15 @@ export default class CeiboExtension extends Extension {
             this._gsettings.set_string('last-target', 'screen');
             this._start();
         });
-        it.windows = new PopupMenu.PopupSubMenuMenuItem('Grabar una ventana');
+        it.windows = new PopupMenu.PopupSubMenuMenuItem('Grabar una app');
         const none = new PopupMenu.PopupMenuItem('No hay ventanas disponibles');
         none.setSensitive(false);
         it.windows.menu.addMenuItem(none);
         menu.addMenuItem(it.stop);
         menu.addMenuItem(it.screen);
         menu.addMenuItem(it.windows);
-        menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        it.sepTargets = new PopupMenu.PopupSeparatorMenuItem();
+        menu.addMenuItem(it.sepTargets);
 
         it.systemAudio = new PopupMenu.PopupSwitchMenuItem('Audio del sistema', true);
         it.systemAudio.connect('toggled', (_i, state) => this._setCeiboSetting('system-audio', state));
@@ -271,6 +272,10 @@ export default class CeiboExtension extends Extension {
         it.stop.visible = recording;
         it.screen.visible = !recording;
         it.windows.visible = !recording;
+        // Grabando, el menú queda como en el diseño: Detener, carpeta, Apariencia, Ajustes…, Salir.
+        it.sepTargets.visible = !recording;
+        it.systemAudio.visible = !recording;
+        it.mic.visible = !recording;
         it.update.visible = !recording && !!this._update;
         const isScreen = this._gsettings.get_string('last-target') === 'screen';
         it.screen.setOrnament(isScreen ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);

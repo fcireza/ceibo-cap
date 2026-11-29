@@ -247,7 +247,7 @@ struct SettingsView: View {
                     Caption("Iniciar o detener la grabación")
                 }
             }
-            Toggle("Abrir Ceibo Cap al iniciar sesión", isOn: $model.draft.launchAtLogin)
+            Toggle("Abrir al iniciar sesión", isOn: $model.draft.launchAtLogin)
             VStack(alignment: .leading, spacing: 2) {
                 Toggle("Actualizaciones", isOn: $model.draft.autoUpdate)
                 if let r = model.availableUpdate {

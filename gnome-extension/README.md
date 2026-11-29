@@ -61,5 +61,5 @@ modified since the recording started (only when save notifications are on).
 - Capture uses the CLI (X11 `x11grab`). On Wayland sessions (default on current Ubuntu and Fedora)
   it cannot capture yet: the extension shows a notification and does not record. Next step (not
   implemented): `org.gnome.Shell.Screencast` D-Bus API or the xdg-desktop-portal ScreenCast route.
-- "Grabar una ventana" lists no windows yet.
+- "Grabar una app" lists no windows yet.
 - Not yet tested on a real GNOME session.

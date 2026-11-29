@@ -22,6 +22,7 @@ GRAD_DEFS = re.search(r"<defs>.*?</defs>", _rec, re.S).group(0)
 LOGO_REC = re.sub(r"<defs>.*?</defs>", "", _rec, flags=re.S)
 LOGO = '<span class="logo idle">' + LOGO_IDLE + '</span><span class="logo rec">' + LOGO_REC + '</span>'
 form = re.search(r'(<form id="f".*?</form>)', src, re.S).group(1)
+wm = re.search(r'(<div class="wm".*?</svg></div>)', src, re.S).group(1)
 base_css = re.search(r"<style>(.*?)</style>", src, re.S).group(1)
 # Keep the shared tokens and component rules of design 02, drop the page/window frame rules.
 drop = (r"^body\{", r"^\.win\{", r"^\.titlebar", r"^\.dots", r"^\.title\{", r"^form\{")
@@ -37,6 +38,7 @@ OS = {
 }
 
 CSS = r"""
+.window>.chrome,.window>form,.window>.foot{position:relative;z-index:1}.window>.wm{overflow:hidden;border-radius:inherit}
 html,body{height:100%}
 [hidden]{display:none!important}
 body{margin:0;overflow:hidden;font:13px/1.45 @@FONT@@;color:var(--text);background:#2b3a55}
@@ -126,6 +128,7 @@ SHELL = r"""<!doctype html><html lang="es"><head><meta charset="utf-8"><meta nam
  @@BAR@@
  <ul class="menu" id="menu" role="menu" hidden aria-label="Ceibo Cap"></ul>
  <div class="window" id="win" role="dialog" aria-label="Ajustes — Ceibo Cap" hidden>
+  @@WM@@
   @@CHROME@@
   @@FORM@@
   <div class="foot"><div class="status" id="status" role="status" aria-live="polite"><span class="dot" aria-hidden="true"></span><span id="msg">Sin cambios</span></div>
@@ -191,7 +194,7 @@ function upd(){const li=item('Actualizar a 0.2.0',{fn:()=>toast('Ceibo Cap','Abr
 function buildMenu(){menu.innerHTML='';
  if(rec){menu.append(item('Detener grabación  '+fmt(elapsed()),{head:1,fn:stopRec}))}
  else{menu.append(item('Grabar pantalla completa',{head:1,on:target==='screen',fn:()=>{target='screen';persist();startRec()}}));
-  const sub=item('Grabar '+(OS==='macos'?'una app':'una ventana'),{});sub.classList.add('sub');const ul=document.createElement('ul');ul.className='submenu';
+  const sub=item('Grabar una app',{});sub.classList.add('sub');const ul=document.createElement('ul');ul.className='submenu';
   ['Google Chrome','Zoom','Terminal'].forEach(a=>ul.append(item(a,{on:target===a,fn:()=>{target=a;persist();startRec()}})));sub.append(ul);menu.append(sub);
   menu.append(hr(),item('Audio del sistema',{on:S.sys,fn:()=>{S.sys=!S.sys;persist();syncForm();toast('Audio del sistema',S.sys?'Activado':'Desactivado')}}),item('Micrófono',{on:S.mic,fn:()=>{S.mic=!S.mic;persist();syncForm();toast('Micrófono',S.mic?'Activado':'Desactivado')}}))}
  const look=item('Apariencia',{});look.classList.add('sub');const lul=document.createElement('ul');lul.className='submenu';
@@ -290,7 +293,7 @@ def build(os_id):
         session, sessjs = "", ""
     html = SHELL
     for k, v in {"@@BASE@@": base_css, "@@CSS@@": CSS.replace("@@FONT@@", c["font"]), "@@OS@@": os_id, "@@LABEL@@": c["label"],
-                 "@@BAR@@": bar, "@@CHROME@@": chrome, "@@FORM@@": f2, "@@KBD@@": c["kbd"], "@@FOLDER@@": c["folder"],
+                 "@@BAR@@": bar, "@@WM@@": wm, "@@CHROME@@": chrome, "@@FORM@@": f2, "@@KBD@@": c["kbd"], "@@FOLDER@@": c["folder"],
                  "@@PREFS@@": c["prefs"], "@@QUIT@@": c["quit"], "@@SESSION@@": session, "@@SESSIONJS@@": sessjs, "@@WINBTNS@@": winbtns, "@@GRADDEFS@@": GRAD_DEFS}.items():
         html = html.replace(k, v)
     return html
