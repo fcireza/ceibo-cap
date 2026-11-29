@@ -1,0 +1,46 @@
+# Troubleshooting
+
+The app's messages are in Spanish; they are quoted as shown, with their meaning where it helps.
+
+## macOS
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| macOS asks for the recording permission again after every build | The ad-hoc signature changes with each build and macOS takes it for another app | Create the local signing identity once: [Installation](install.md#keep-macos-from-asking-again). |
+| The icon does not appear in the menu bar | The bar is full (especially with a notch) | Close another menu-bar app or reorder icons with ⌘ + drag. |
+| The video is empty or black | The recording permission is missing | System Settings → Privacy & Security → Screen & System Audio Recording: enable Ceibo Cap and restart the app. |
+| No system audio | The permission is missing or the option is off | Check that **Audio del sistema** is on in the menu or in Settings. |
+| Two similar apps in Applications | An old `Ceibo.app` is left over | Run `./scripts/install.sh` again, which moves it to the Trash, or delete it by hand. |
+| «La carpeta elegida no está disponible» (the chosen folder is not available) | The folder was deleted, unmounted or lacks permissions | `~/Movies/Grabaciones` is used; pick another in Settings → General. |
+| The Settings window is not visible | It is behind another window | Menu → **Ajustes…** brings it to the front. |
+
+## Windows
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| «No se encontró ffmpeg» (ffmpeg not found) | `ffmpeg` is not on the `PATH` | `winget install ffmpeg` and reopen the terminal or the app. |
+| The recording has no system audio | Not supported on Windows yet | A known limit: it records without it and warns. |
+| «En Windows hace falta indicar el micrófono con --mic-device NOMBRE.» | The microphone needs the `dshow` device name | Pass it with `--mic-device` or the `CEIBO_MIC_DEVICE` variable. List names with `ffmpeg -list_devices true -f dshow -i dummy`. |
+| The tray icon is not visible | Windows hides it under the ⌃ arrow | Drag it to the bar or pin it from the taskbar settings. |
+
+## Linux
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| It does not record and says Wayland is not available | Wayland capture is not supported yet | Log in with X11. |
+| «No se encontró ffmpeg» | `ffmpeg` is not installed | Install it with your distribution's package manager. |
+| No icon in GNOME | GNOME does not show tray icons | Install the [GNOME extension](install.md#gnome-extension) or the «AppIndicator» extension. |
+| The Ctrl+Alt+R shortcut does nothing | On Wayland global shortcuts may not work | With the GNOME extension the shell itself registers the shortcut; otherwise use the menu. |
+| `ceibo-app` does not start | `libwebkit2gtk-4.1` or `libayatana-appindicator` is missing | Install those packages. |
+
+## On any system
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| «ffmpeg terminó con error; el archivo puede faltar o estar incompleto» (ffmpeg exited with an error; the file may be missing or incomplete) | `ffmpeg` failed to start (invalid display, window or device) | Try again with `--verbose` to see the reason. |
+| «ya existe; usa --force» (already exists; use --force) | `--output` points at an existing file | Pick another name or add `--force`. |
+| Files are too big | **High** quality is around 10 GB per hour on a Mac | Use the **Normal** or **Small** preset in Settings → Quality. |
+| The space or large-file notice does not appear | The notice is off, or it already showed for that recording | Check Settings → Notices. They show once per recording. |
+| A setting did not apply | **Save** was not pressed | Changes apply from the next recording and only after saving. |
+
+If the problem is not here, open an issue in the repository with your operating system, the version and what the `ffmpeg` log says with `--verbose`.

@@ -1,0 +1,41 @@
+# Usage
+
+The app's own text is in Spanish; this page uses the Spanish menu labels in bold with their meaning.
+
+## Record and stop
+
+1. **Click the icon** in the menu bar (or tray): it starts recording the last thing you chose (the whole screen the first time).
+2. The icon goes from **gray** to **full color with a red dot** and shows the timer.
+3. **Click again** to stop and save. If you turned the notice on, a notification shows the file name and size.
+
+The global shortcut also toggles: **⌥⌘R** on macOS and **Ctrl+Alt+R** on Windows and Linux.
+
+## The menu
+
+Right click the icon (on Linux, without the GNOME extension, a click). It is the same on every system:
+
+| Item | What it does |
+| --- | --- |
+| **Grabar pantalla completa** (Record full screen) | Records the whole screen. It has a ✓ when it is the current target. |
+| **Grabar una app / ventana** (Record an app / window) | Picks an app (macOS) or a window (Windows and Linux). On Windows and Linux the window list is not available yet. |
+| **Audio del sistema** (System audio) | Turns what plays on the computer on or off. |
+| **Micrófono** (Microphone) | Turns your voice on or off. |
+| **Ajustes…** (Settings…) | Opens the [Settings](settings.md) window. Always available, also while recording; on macOS the window does not appear in the video. |
+| **Abrir carpeta de grabaciones** (Open recordings folder) | Opens the destination folder. |
+| **Salir** (Quit) | Closes Ceibo Cap. If you are recording, it stops and saves first. |
+
+While recording, the menu shows **Detener grabación mm:ss** (Stop recording) instead of the record items. After stopping, for a few seconds it says **Guardando…** (Saving…) until the file is fully closed.
+
+## Where videos go
+
+| System | Default folder |
+| --- | --- |
+| macOS | `~/Movies/Grabaciones` (can be changed in Settings → General → Save to) |
+| Windows | `Videos\Grabaciones` |
+| Linux | the XDG Videos folder, inside `Grabaciones` |
+
+Files are named `ceibo-YYYY-MM-DD_HH-mm-ss.mp4`.
+
+## Notices
+
+Set in Settings → Notices: recording saved, recording started, low disk space (under 10 GB free), very large file (2, 5 or 10 GB) and a missing permission or `ffmpeg`. The space and size notices show once per recording.

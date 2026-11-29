@@ -1,0 +1,40 @@
+# Settings
+
+One window, with the same sections on every system and an explicit **Save** (labelled *Guardar*): changes do not apply until you press it, and **Cancel** (*Cancelar*) goes back to the last saved state. They apply from the next recording.
+
+## Quality presets
+
+| Preset | Resolution | Frame rate | Codec | Audio | What it is for |
+| --- | --- | --- | --- | --- | --- |
+| **Small** (Pequeña) | 720p | 15 fps | HEVC | 24 kHz stereo | The lightest file. |
+| **Normal** | 1080p | 30 fps | H.264 | 48 kHz stereo | Balanced. |
+| **High** (Alta) | Original | 30 fps | H.264 | 48 kHz stereo | Maximum fidelity. One recording measured on a Mac weighed about 10 GB per hour; it is not a guarantee. |
+
+If you change a Video or Sound value by hand, the quality becomes **Custom** (*Personalizada*). The default quality is **High**.
+
+## Every setting
+
+| Section | Setting | Values | Default |
+| --- | --- | --- | --- |
+| Video | Resolution | Original, 1080p, 720p | Original |
+| Video | Frames per second | 15, 30, 60 | 30 |
+| Video | Codec | H.264 (most compatible), HEVC (smaller files) | H.264 |
+| Sound | System audio | yes / no | yes |
+| Sound | Microphone | yes / no | no |
+| Sound | Audio quality | High (48 kHz stereo), Medium (24 kHz stereo), Low (16 kHz mono) | High |
+| Notices | Recording saved | yes / no | yes |
+| Notices | Recording started | yes / no | no |
+| Notices | Low disk space | yes / no (warns under 10 GB free) | yes |
+| Notices | Very large file | yes / no, and the size: 2, 5 or 10 GB | yes, 5 GB |
+| Notices | Missing permission (or `ffmpeg`) | always | always |
+| General | Shortcut | ⌥⌘R (macOS), Ctrl+Alt+R (Windows and Linux) | fixed |
+| General | Open at login | yes / no | no |
+| General | Save to | destination folder (macOS only) | `~/Movies/Grabaciones` |
+
+If the folder chosen on macOS is deleted or unmounted, Ceibo Cap goes back to the default folder and tells you once.
+
+The **System audio** and **Microphone** switches in the menu are shortcuts to the same settings.
+
+## Where they are stored
+
+See [How it works](how-it-works.md#where-data-is-stored).
