@@ -2,6 +2,7 @@
 //! Refleja la app de macOS (Sources/ceibo) y se comporta igual en todos los sistemas.
 
 pub mod alerts;
+pub mod loopback;
 pub mod paths;
 pub mod process;
 pub mod quality;

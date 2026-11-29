@@ -68,4 +68,4 @@ ceibo dry-run --os windows              # see the ffmpeg command for Windows
 | 1 | Runtime error (for example, `ffmpeg` failed or is not installed). |
 | 2 | Invalid input (option, value or an existing file without `--force`). |
 
-On Windows, with system audio turned on, the CLI records without it and writes a warning to standard error.
+On Windows, with system audio turned on, the CLI captures it through WASAPI loopback (what plays on the default audio output). If it cannot open the capture, it writes a warning to standard error and records without it. `dry-run` does not open the capture and shows the warning.

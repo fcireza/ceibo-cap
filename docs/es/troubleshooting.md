@@ -17,7 +17,7 @@
 | Síntoma | Causa probable | Solución |
 | --- | --- | --- |
 | «No se encontró ffmpeg» | `ffmpeg` no está en el `PATH` | `winget install ffmpeg` y reabrí la terminal o la app. |
-| La grabación no tiene el audio del sistema | Todavía no está soportado en Windows | Es una limitación conocida: graba sin él y avisa. |
+| La grabación no tiene el audio del sistema | Windows: no había una salida de audio predeterminada o no se pudo abrir la captura | La app avisa y graba sin él. Revisá que haya una salida de audio activa y volvé a grabar. El audio de Windows todavía no se probó en una máquina real. |
 | «En Windows hace falta indicar el micrófono con --mic-device NOMBRE.» | El micrófono necesita el nombre del dispositivo `dshow` | Pasalo con `--mic-device` o con la variable `CEIBO_MIC_DEVICE`. Ver los nombres con `ffmpeg -list_devices true -f dshow -i dummy`. |
 | El ícono no se ve en la bandeja | Windows lo esconde bajo la flecha ⌃ | Arrastralo a la barra o fijalo desde la configuración de la barra de tareas. |
 

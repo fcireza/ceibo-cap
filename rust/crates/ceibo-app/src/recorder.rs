@@ -19,6 +19,8 @@ const CHECK_EVERY: Duration = Duration::from_secs(30);
 
 pub struct Active {
     child: Child,
+    /// Captura del audio del sistema (Windows); se suelta al terminar la grabación.
+    _loopback: Option<ceibo_core::loopback::Loopback>,
     output: PathBuf,
     started: Instant,
     alerts: AlertState,
@@ -148,6 +150,20 @@ pub fn start(app: &AppHandle, target: Target) {
     req.mic_device = std::env::var("CEIBO_MIC_DEVICE")
         .ok()
         .filter(|d| !d.is_empty());
+    let mut loopback = None;
+    if os == TargetOs::Windows && settings.system_audio {
+        match ceibo_core::loopback::Loopback::start() {
+            Ok(l) => {
+                req.system_audio_input = Some(l.input());
+                loopback = Some(l);
+            }
+            Err(e) => notify::info(
+                app,
+                "Ceibo Cap",
+                &format!("No se pudo capturar el audio del sistema ({e}); se graba sin él."),
+            ),
+        }
+    }
     let plan = match build_record_plan(&req, os) {
         Ok(p) => p,
         Err(e) => {
@@ -176,6 +192,7 @@ pub fn start(app: &AppHandle, target: Target) {
         Ok(child) => {
             guard.start_succeeded(Active {
                 child,
+                _loopback: loopback,
                 output,
                 started: Instant::now(),
                 alerts: AlertState::default(),

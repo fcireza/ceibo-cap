@@ -100,12 +100,11 @@
   });
 
   (async function init() {
-    const [p, platform, dir] = await Promise.all([
-      invoke('get_presets'), invoke('get_platform'), invoke('get_recordings_dir'),
+    const [p, dir] = await Promise.all([
+      invoke('get_presets'), invoke('get_recordings_dir'),
     ]);
     presets = p;
     document.getElementById('dir').textContent = dir;
-    document.getElementById('sys-note').hidden = platform !== 'windows';
     await load();
   })().catch((err) => { msg.textContent = String(err); });
 })();

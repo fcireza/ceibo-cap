@@ -69,7 +69,7 @@ One window with the same sections on every system and an explicit **Save** (and 
 
 <p align="center"><img src="docs/images/design-macos.png" alt="Ceibo Cap on macOS: recording in the menu bar, menu and Settings" width="860"><br><sub>macOS: recording, with the menu open and the Settings window.</sub></p>
 
-<p align="center"><img src="docs/images/design-windows.png" alt="Ceibo Cap on Windows: tray recording, menu, notice and Settings" width="860"><br><sub>Windows: system audio is not available yet, and the app says so.</sub></p>
+<p align="center"><img src="docs/images/design-windows.png" alt="Ceibo Cap on Windows: tray recording, menu, notice and Settings" width="860"><br><sub>Windows: tray, menu and Settings.</sub></p>
 
 <p align="center"><img src="docs/images/design-linux.png" alt="Ceibo Cap on Linux: GNOME panel recording, menu and Settings" width="860"><br><sub>Linux (GNOME): extension with an indicator in the top panel.</sub></p>
 
@@ -84,7 +84,7 @@ One window with the same sections on every system and an explicit **Save** (and 
 | **Linux** | Tauri 2 (Rust), tray | `ffmpeg` + `x11grab` | Yes (PulseAudio / PipeWire) | **X11 only**; **Wayland not yet**. Not tried on a real machine. |
 | **GNOME** | Shell extension | same as Linux | same as Linux | Native indicator with left and right click; not tried on a real GNOME. |
 
-Pending: Wayland capture (portal + PipeWire), Windows system audio (WASAPI), the window list, and signing/notarizing the builds.
+Pending: Wayland capture (portal + PipeWire), a real-machine test of Windows system audio (WASAPI), the window list, and signing/notarizing the builds.
 
 ## Install
 

@@ -18,4 +18,4 @@ Otros documentos del repositorio, en inglés: [Lanzar una versión](../RELEASING
 
 ## Estado en una línea
 
-macOS es la plataforma más completa. Windows y Linux compilan y pasan los tests en CI, pero **todavía no se probaron en una máquina real**; Linux graba solo con X11 y Windows aún no captura el audio del sistema.
+macOS es la plataforma más completa. Windows y Linux compilan y pasan los tests en CI, pero **todavía no se probaron en una máquina real**; Linux graba solo con X11 y el audio del sistema de Windows (WASAPI loopback) compila pero no se probó con sonido real.
