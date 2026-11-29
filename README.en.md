@@ -116,36 +116,17 @@ cd rust && cargo build --release -p ceibo-app -p ceibo-cli
 gnome-extensions enable ceibo@fcireza.github.io   # on Wayland: log out and back in
 ```
 
-## Privacy
-
-Everything happens on your machine. Ceibo Cap uploads nothing, asks for no account and has no telemetry. Videos are saved to `~/Movies/Grabaciones` (macOS) or to your Videos folder, inside `Grabaciones`. It only asks for the screen permission and, if you turn the microphone on, the microphone one.
-
-## Layout
-
-```
-Sources/ceibo/        macOS app (Swift: menu bar, Settings, recording)
-rust/                 shared core, `ceibo` CLI and `ceibo-app` tray app (Windows and Linux)
-gnome-extension/      GNOME Shell extension
-brand/                logo and assets generated from a single geometry
-docs/                 documentation (es and en), releases, platforms and screenshots
-design/ceibo-cap/     design: Settings, menu, per-system demos and the logo
-scripts/  linux/  windows/    install, packaging and signing
-.github/workflows/    CI, draft release and scans
-```
-
-## The brand
-
-The logo is a bunch of C-shaped petals of the ceibo flower, almost touching and increasingly transparent, like shadows trailing from one point: the red record dot. `python3 brand/gen_assets.py` regenerates every file (`brand/svg`, `brand/png`) and `./scripts/make-icns.sh` updates the macOS resources.
-
-## Development
-
-```sh
-swift build -c release                         # macOS app
-cd rust && cargo test --workspace --locked      # core, CLI and tray app
-```
-
-CI runs on every pull request and on demand: build and packaging on macOS, Rust on Ubuntu and Windows, extension validation, secret scanning and a workflow audit. Releases come out as a **draft** for you to publish.
-
 ## License
 
-Not defined yet.
+[MIT](LICENSE): use it, change it and share it, keeping the copyright notice.
+
+---
+
+<p align="center">
+  <strong>One click and it records.</strong><br>
+  Made to record your screen without thinking about anything else.<br>
+  If it helped you, leave a ⭐ on <a href="https://github.com/fcireza/ceibo-cap">GitHub</a>.
+</p>
+<p align="center"><img src="brand/svg/mark-color.svg" alt="Ceibo Cap" width="120"></p>
+
+<p align="center"><sub>By <a href="https://github.com/fcireza">@fcireza</a></sub></p>

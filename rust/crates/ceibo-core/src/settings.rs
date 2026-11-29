@@ -72,9 +72,10 @@ pub struct Settings {
     pub launch_at_login: bool,
     #[serde(deserialize_with = "lenient")]
     pub appearance: Appearance,
-    /// Buscar versiones nuevas (una vez al día) y avisar.
-    #[serde(deserialize_with = "lenient_true")]
-    pub check_updates: bool,
+    /// Actualizar solo. Apagado, la app busca versiones nuevas al abrirse y avisa.
+    /// La instalación automática todavía no existe: hoy, activado o no, solo avisa.
+    #[serde(deserialize_with = "lenient")]
+    pub auto_update: bool,
     /// Última versión nueva ya avisada, para no repetir el aviso.
     #[serde(deserialize_with = "lenient")]
     pub notified_version: String,
@@ -125,7 +126,7 @@ impl Default for Settings {
             notify_big_gb: default_big_gb(),
             launch_at_login: false,
             appearance: Appearance::Auto,
-            check_updates: true,
+            auto_update: false,
             notified_version: String::new(),
         }
     }
@@ -305,19 +306,19 @@ mod tests {
     }
 
     #[test]
-    fn update_settings_default_on_and_survive_bad_values() {
+    fn update_settings_default_off_and_survive_bad_values() {
         let s = Settings::default();
-        assert!(s.check_updates);
+        assert!(!s.auto_update);
         assert_eq!(s.notified_version, "");
         let d = tmp();
         let path = d.path().join("s.json");
         std::fs::write(
             &path,
-            r#"{"checkUpdates":"si","notifiedVersion":7,"mic":true}"#,
+            r#"{"autoUpdate":"si","notifiedVersion":7,"mic":true}"#,
         )
         .expect("write");
         let s = Settings::load(&path);
-        assert!(s.check_updates);
+        assert!(!s.auto_update);
         assert_eq!(s.notified_version, "");
         assert!(s.mic);
     }

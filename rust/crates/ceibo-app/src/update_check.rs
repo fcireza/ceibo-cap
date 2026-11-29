@@ -1,14 +1,24 @@
-//! Búsqueda de versiones nuevas: a mano desde el menú y una vez al día en segundo plano.
-//! La lógica (comparar versiones, consultar el release) está en `ceibo_core::update`.
+//! Versiones nuevas: busca al abrir la app y una vez al día, guarda lo que encontró para el menú y
+//! Ajustes, y avisa una sola vez por versión. La lógica (comparar, consultar el release) está en
+//! `ceibo_core::update`. Todavía no instala nada: «Actualizar a X» abre la página de descarga.
 
-use crate::{notify, AppState};
+use crate::{notify, tray, AppState};
 use ceibo_core::settings::Settings;
-use ceibo_core::update::{available_update, current_version, fetch_latest, Release};
+use ceibo_core::update::{available_update, current_version, Release};
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
 
-const FIRST_CHECK_DELAY: Duration = Duration::from_secs(45);
+const FIRST_CHECK_DELAY: Duration = Duration::from_secs(10);
 const CHECK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// Versión nueva ya conocida, si la hay.
+pub fn known(app: &AppHandle) -> Option<Release> {
+    app.state::<AppState>()
+        .update
+        .lock()
+        .ok()
+        .and_then(|g| g.clone())
+}
 
 fn open_url(app: &AppHandle, url: &str) {
     let opener = if cfg!(target_os = "windows") {
@@ -23,67 +33,48 @@ fn open_url(app: &AppHandle, url: &str) {
     }
 }
 
-fn announce(app: &AppHandle, r: &Release) {
-    notify::info(
-        app,
-        "Ceibo Cap",
-        &format!(
-            "Hay una versión nueva: {} (instalada: {}). Usa «Buscar actualizaciones…» en el menú para descargarla.",
-            r.version,
-            current_version()
-        ),
-    );
+/// Desde «Actualizar a X» en el menú: abre la página de descarga.
+pub fn open_download(app: &AppHandle) {
+    if let Some(r) = known(app) {
+        open_url(app, &r.url);
+    }
 }
 
-/// Desde el menú: siempre responde. Con una versión nueva abre la página de descarga.
-pub fn check_now(app: &AppHandle) {
-    let app = app.clone();
-    std::thread::spawn(move || {
-        let current = current_version();
-        match fetch_latest() {
-            None => notify::info(
-                &app,
-                "Ceibo Cap",
-                "No se pudo buscar actualizaciones (hace falta la CLI `gh` con sesión).",
-            ),
-            Some(r) if ceibo_core::update::is_newer(current, &r.version) => {
-                announce(&app, &r);
-                open_url(&app, &r.url);
-            }
-            Some(_) => notify::info(
-                &app,
-                "Ceibo Cap",
-                &format!("Estás al día (versión {current})."),
-            ),
-        }
-    });
-}
-
-/// En segundo plano: una vez al día, solo si el ajuste está activo, y avisa una sola vez por versión.
-pub fn spawn_daily(app: &AppHandle) {
+/// Al abrir la app y una vez al día.
+pub fn spawn(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(FIRST_CHECK_DELAY);
         loop {
-            check_in_background(&app);
+            refresh(&app);
             std::thread::sleep(CHECK_EVERY);
         }
     });
 }
 
-fn check_in_background(app: &AppHandle) {
-    let path = app.state::<AppState>().settings_path.clone();
-    let settings = Settings::load(&path);
-    if !settings.check_updates {
-        return;
+fn refresh(app: &AppHandle) {
+    let found = available_update(current_version());
+    if let Ok(mut slot) = app.state::<AppState>().update.lock() {
+        *slot = found.clone();
     }
-    let Some(r) = available_update(current_version()) else {
+    tray::refresh_idle_menu(app);
+    let Some(r) = found else {
         return;
     };
-    if settings.notified_version == r.version {
+    let path = app.state::<AppState>().settings_path.clone();
+    if Settings::load(&path).notified_version == r.version {
         return;
     }
-    announce(app, &r);
+    notify::info(
+        app,
+        "Ceibo Cap",
+        &format!(
+            "Hay una versión nueva: {} (instalada: {}). Usa «Actualizar a {}» en el menú.",
+            r.version,
+            current_version(),
+            r.version
+        ),
+    );
     // Se relee antes de guardar: no pisa lo que cambió Ajustes mientras se consultaba.
     let mut latest = Settings::load(&path);
     latest.notified_version = r.version;

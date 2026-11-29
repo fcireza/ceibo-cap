@@ -153,9 +153,24 @@ fn set_setting(key: &str, value: &str) -> Result<(), Failure> {
 }
 
 /// Imprime si hay una versión nueva. Sin `gh` con sesión no puede saberlo y lo dice.
-fn update() {
+/// Con `--json` imprime `{"current","latest","available","url"}` (lo usa la extensión de GNOME).
+fn update(json: bool) {
     let current = ceibo_core::update::current_version();
-    match ceibo_core::update::fetch_latest() {
+    let latest = ceibo_core::update::fetch_latest();
+    if json {
+        let newer = latest
+            .as_ref()
+            .filter(|r| ceibo_core::update::is_newer(current, &r.version));
+        let v = serde_json::json!({
+            "current": current,
+            "latest": newer.map(|r| r.version.clone()),
+            "available": newer.is_some(),
+            "url": newer.map(|r| r.url.clone()),
+        });
+        println!("{v}");
+        return;
+    }
+    match latest {
         None => println!(
             "No se pudo consultar las versiones (hace falta la CLI `gh` con sesión). Instalada: {current}."
         ),
@@ -170,7 +185,7 @@ fn run(args: &[String]) -> Result<(), Failure> {
     match cli::parse(args).map_err(Failure::Invalid)? {
         Command::Help => print!("{}", cli::HELP),
         Command::Version => println!("ceibo {}", ceibo_core::update::current_version()),
-        Command::Update => update(),
+        Command::Update { json } => update(json),
         Command::ShowSettings => {
             let path = settings_path().map_err(Failure::Runtime)?;
             let json = serde_json::to_string_pretty(&Settings::load(&path))

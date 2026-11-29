@@ -13,7 +13,7 @@ Uso:
   ceibo settings set <clave> <valor>  Cambia un ajuste
   ceibo record [opciones]             Graba (termina con Enter o con --seconds)
   ceibo dry-run [opciones]            Muestra el comando ffmpeg sin ejecutarlo
-  ceibo update                        Busca una versión nueva (usa la CLI `gh`)
+  ceibo update [--json]               Busca una versión nueva (usa la CLI `gh`)
   ceibo version                       Muestra la versión
   ceibo help                          Muestra esta ayuda
 
@@ -32,7 +32,7 @@ Claves de `settings set`:
   notify-big-gb    2 | 5 | 10
   launch-at-login  on | off
   appearance       light | auto | dark
-  check-updates    on | off
+  auto-update      on | off
 
 Opciones de record y dry-run:
   --window <id-o-título>  Graba una ventana (Linux: id X11; Windows: título)
@@ -50,7 +50,7 @@ Códigos de salida: 0 ok, 2 entrada inválida, 1 error al ejecutar.
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
-    Update,
+    Update { json: bool },
     Help,
     Version,
     ShowSettings,
@@ -149,7 +149,11 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
     match cmd {
         "help" | "--help" | "-h" => Ok(Command::Help),
         "version" | "--version" | "-V" => Ok(Command::Version),
-        "update" => Ok(Command::Update),
+        "update" => match rest {
+            [] => Ok(Command::Update { json: false }),
+            [flag] if flag == "--json" => Ok(Command::Update { json: true }),
+            _ => Err("Uso: ceibo update [--json]".into()),
+        },
         "settings" => match rest {
             [] => Ok(Command::ShowSettings),
             [set, key, value] if set == "set" => Ok(Command::SetSetting {
@@ -234,7 +238,7 @@ pub fn apply_setting(settings: &mut Settings, key: &str, value: &str) -> Result<
         "notify-big" => settings.notify_big = parse_bool(value)?,
         "notify-big-gb" => settings.notify_big_gb = parse_choice(value, &BIG_GB_VALUES, key)?,
         "launch-at-login" => settings.launch_at_login = parse_bool(value)?,
-        "check-updates" => settings.check_updates = parse_bool(value)?,
+        "auto-update" => settings.auto_update = parse_bool(value)?,
         "appearance" => {
             settings.appearance = match value {
                 "light" => Appearance::Light,
@@ -261,7 +265,12 @@ mod tests {
         assert_eq!(parse(&[]), Ok(Command::Help));
         assert_eq!(parse(&args("help")), Ok(Command::Help));
         assert_eq!(parse(&args("version")), Ok(Command::Version));
-        assert_eq!(parse(&args("update")), Ok(Command::Update));
+        assert_eq!(parse(&args("update")), Ok(Command::Update { json: false }));
+        assert_eq!(
+            parse(&args("update --json")),
+            Ok(Command::Update { json: true })
+        );
+        assert!(parse(&args("update --x")).is_err());
         assert_eq!(parse(&args("settings")), Ok(Command::ShowSettings));
         assert_eq!(
             parse(&args("settings set fps 60")),
