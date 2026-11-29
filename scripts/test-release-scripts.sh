@@ -16,10 +16,10 @@ expect_fail() {
 }
 expect_fail "no asset matching ceibo-1.2.3-windows" "$d" 1.2.3 --linux --windows
 expect_fail "unexpected asset: ceibo-1.2.3-linux" "$d" 1.2.3                        # linux file while BUILD_LINUX is off
-cp "$d/CeiboCap-1.2.3.dmg" "$tmp/dmg.bak"
+cp "$d/CeiboCap-1.2.3.dmg" "$tmp/dmg.orig"   # pristine copy to restore after tampering
 echo x >> "$d/CeiboCap-1.2.3.dmg"
 expect_fail "does not verify" "$d" 1.2.3 --linux                                  # tampered asset
-cp "$tmp/dmg.bak" "$d/CeiboCap-1.2.3.dmg"
+cp "$tmp/dmg.orig" "$d/CeiboCap-1.2.3.dmg"
 rm "$d/CeiboCap-1.2.3.dmg.sha256"
 expect_fail "missing checksum file: CeiboCap-1.2.3.dmg.sha256" "$d" 1.2.3 --linux
 "$here/release-checksums.sh" "$d" >/dev/null
@@ -28,7 +28,13 @@ rm "$d/CeiboCap-1.2.3.dSYM.zip"
 expect_fail "missing or empty asset: CeiboCap-1.2.3.dSYM.zip" "$d" 1.2.3 --linux
 rm "$d/SHA256SUMS"
 expect_fail "missing SHA256SUMS" "$d" 1.2.3 --linux
-echo h > "$d/.hidden"; "$here/release-checksums.sh" "$d" >/dev/null           # a stray hidden file is still caught
-cp "$tmp/dmg.bak" "$d/CeiboCap-1.2.3.dSYM.zip"; "$here/release-checksums.sh" "$d" >/dev/null
+# A stray hidden file: the checksum script must include it (so everything else verifies) and the gate must flag it.
+cp "$tmp/dmg.orig" "$d/CeiboCap-1.2.3.dSYM.zip"      # any content works for the restored dSYM
+echo h > "$d/.hidden"
+"$here/release-checksums.sh" "$d" >/dev/null
+[ -s "$d/.hidden.sha256" ] || { echo "release-checksums.sh skipped a hidden file" >&2; exit 1; }
+grep -q "  .hidden\$" "$d/SHA256SUMS" || { echo "SHA256SUMS does not list the hidden file" >&2; exit 1; }
 expect_fail "unexpected asset: .hidden" "$d" 1.2.3 --linux
+rm "$d/.hidden" "$d/.hidden.sha256"; "$here/release-checksums.sh" "$d" >/dev/null
+"$here/check-release-assets.sh" "$d" 1.2.3 --linux >/dev/null || { echo "gate failed on a complete release (dotglob regression)" >&2; exit 1; }
 echo "release scripts: ok"

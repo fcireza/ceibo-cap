@@ -10,7 +10,7 @@ for a in "$@"; do
   case "$a" in --linux) linux=1 ;; --windows) windows=1 ;; *) echo "Unknown option: $a" >&2; exit 2 ;; esac
 done
 cd "$dir"
-shopt -s dotglob   # hidden files count as assets too
+shopt -s dotglob   # hidden files count as assets too (every loop over * below includes them on purpose)
 fail=0
 err() { echo "release gate: $*" >&2; fail=1; }
 
