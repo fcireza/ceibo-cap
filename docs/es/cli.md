@@ -7,7 +7,7 @@ ceibo settings                      Muestra los ajustes actuales en JSON
 ceibo settings set <clave> <valor>  Cambia un ajuste
 ceibo record [opciones]             Graba (termina con Enter o con --seconds)
 ceibo dry-run [opciones]            Muestra el comando ffmpeg sin ejecutarlo
-ceibo update [--json]               Busca una versión nueva (usa la CLI `gh`)
+ceibo update [--json|--install]     Busca una versión nueva (usa la CLI `gh`); --install la instala
 ceibo version                       Muestra la versión
 ceibo help                          Muestra la ayuda
 ```
@@ -25,7 +25,7 @@ ceibo help                          Muestra la ayuda
 | `notify-saved`, `notify-start`, `notify-disk`, `notify-big` | `on`, `off` |
 | `notify-big-gb` | `2`, `5`, `10` |
 | `launch-at-login` | `on`, `off` (solo guarda el valor) |
-| `auto-update` | `on`, `off` (actualizar solo; la instalación automática todavía no existe, hoy solo avisa) |
+| `auto-update` | `on`, `off` (actualizar solo: baja la versión nueva y la instala al cerrar la app) |
 | `appearance` | `light`, `auto`, `dark` (Claro, Auto, Oscuro; la ventana de Ajustes lo aplica al abrirse) |
 
 Los booleanos también aceptan `true/false`, `yes/no`, `si/sí` y `1/0`. Un valor inválido sale con código 2 y un mensaje que lista las opciones.

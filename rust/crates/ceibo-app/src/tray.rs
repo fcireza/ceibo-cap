@@ -215,7 +215,7 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
         ID_MIC => toggle_setting(app, |s| s.mic = !s.mic),
         ID_SETTINGS => settings_window::show(app),
         ID_OPEN_FOLDER => open_folder(app),
-        ID_UPDATE => crate::update_check::open_download(app),
+        ID_UPDATE => crate::update_check::install_now(app),
         ID_QUIT => recorder::quit(app),
         other => {
             if let Some(key) = other.strip_prefix(ID_APPEARANCE_PREFIX) {

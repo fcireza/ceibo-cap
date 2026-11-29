@@ -108,4 +108,21 @@ import Testing
         #expect(Updates.parseRelease(Data(#"{"tagName":"v0.2.0","url":"u","isDraft":true}"#.utf8)) == nil)
         #expect(Updates.parseRelease(Data("nope".utf8)) == nil)
     }
+
+    @Test func expectedHashReadsTheMatchingLineOnly() {
+        let h = String(repeating: "a", count: 64)
+        let sums = "\(h)  CeiboCap-0.2.0.dmg\n\(String(repeating: "b", count: 64))  other.zip\n"
+        #expect(Updates.expectedHash(sums: sums, name: "CeiboCap-0.2.0.dmg") == h)
+        #expect(Updates.expectedHash(sums: sums, name: "missing.dmg") == nil)
+        #expect(Updates.expectedHash(sums: "short  x.dmg", name: "x.dmg") == nil)
+    }
+
+    @Test func installScriptWaitsQuotesPathsAndOnlyReopensWhenAsked() {
+        let s = Updates.installScript(dmg: "/tmp/it's/a.dmg", appPath: "/Users/x/Applications/Ceibo Cap.app", pid: 42, relaunch: true)
+        #expect(s.contains("kill -0 42"))
+        #expect(s.contains("'/tmp/it'\\''s/a.dmg'"))
+        #expect(s.contains("DEST='/Users/x/Applications/Ceibo Cap.app'"))
+        #expect(s.contains("open \"$DEST\""))
+        #expect(!Updates.installScript(dmg: "/tmp/a.dmg", appPath: "/x/A.app", pid: 1, relaunch: false).contains("open \"$DEST\""))
+    }
 }

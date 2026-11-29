@@ -239,6 +239,11 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
 
     func applicationWillTerminate(_ notification: Notification) {
         if let hotKey { UnregisterEventHotKey(hotKey) }
+        // Automatic updates: install a staged dmg when the app quits, without reopening it.
+        if let dmg = stagedUpdate {
+            stagedUpdate = nil
+            _ = Updates.applyOnExit(dmg: dmg, relaunch: false)
+        }
     }
 
     /// Global ⌥⌘R via Carbon (no Accessibility permission). Acts like a left click on the status item.
@@ -411,6 +416,18 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
 
     @objc private func startScreen() { begin(target: "screen") }
 
+    /// Automatic updates: download and verify now, install when the app quits.
+    private func stageUpdate(_ r: Updates.Release) {
+        Task.detached {
+            if case .success(let dmg) = Updates.downloadAndVerify(version: r.version) {
+                await MainActor.run {
+                    self.stagedUpdate = dmg
+                    self.post("Ceibo Cap", body: "La versión \(r.version) se instalará al cerrar la app.")
+                }
+            }
+        }
+    }
+
     /// Newer version found at launch or by the daily check; the menu and Settings read it.
     private(set) var availableUpdate: Updates.Release?
 
@@ -430,12 +447,44 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
         mi.attributedTitle = title
     }
 
+    /// Downloaded and verified dmg waiting to be installed when the app quits (automatic updates).
+    private var stagedUpdate: String?
+
+    /// "Actualizar a X": downloads, verifies, installs and reopens the app. If anything fails it says why
+    /// and opens the download page instead.
     @objc private func openDownload() {
-        if let r = availableUpdate, let url = URL(string: r.url) { NSWorkspace.shared.open(url) }
+        guard let r = availableUpdate else { return }
+        if isRecording {
+            post("Ceibo Cap", body: "Terminá la grabación antes de actualizar.")
+            return
+        }
+        post("Ceibo Cap", body: "Descargando la versión \(r.version)…")
+        Task.detached {
+            let result = Updates.downloadAndVerify(version: r.version)
+            await MainActor.run {
+                switch result {
+                case .success(let dmg):
+                    if let failure = Updates.applyOnExit(dmg: dmg, relaunch: true) {
+                        self.updateFailed(failure, page: r.url)
+                    } else {
+                        self.stagedUpdate = nil
+                        self.post("Ceibo Cap", body: "Instalando; la app se reinicia sola.")
+                        NSApp.terminate(nil)
+                    }
+                case .failure(let failure):
+                    self.updateFailed(failure, page: r.url)
+                }
+            }
+        }
+    }
+
+    private func updateFailed(_ failure: Updates.Failure, page: String) {
+        post("Ceibo Cap", body: "No se pudo actualizar: \(failure).")
+        if let url = URL(string: page) { NSWorkspace.shared.open(url) }
     }
 
     /// When the app opens and once a day: looks for a newer version, remembers it, and announces
-    /// each new version a single time. It does not install anything yet.
+    /// each new version a single time. With automatic updates on, it also stages the download.
     private func scheduleUpdateChecks() {
         Task.detached {
             try? await Task.sleep(for: .seconds(10))
@@ -451,6 +500,9 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
                     if Prefs.notifiedVersion != r.version {
                         Prefs.notifiedVersion = r.version
                         self.post("Ceibo Cap", body: "Hay una versión nueva: \(r.version) (instalada: \(current)). Usá «Actualizar a \(r.version)» en el menú.")
+                    }
+                    if Prefs.autoUpdate, self.stagedUpdate == nil, !self.isRecording, Updates.installablePath != nil {
+                        self.stageUpdate(r)
                     }
                 }
                 try? await Task.sleep(for: .seconds(24 * 60 * 60))

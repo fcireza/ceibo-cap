@@ -28,6 +28,8 @@ pub struct AppState {
     pub lister: Box<dyn window_list::WindowLister>,
     /// Versión nueva encontrada al abrir o en el chequeo diario.
     pub update: Mutex<Option<ceibo_core::update::Release>>,
+    /// Paquete ya descargado y verificado que se instala al cerrar la app (actualización automática).
+    pub staged: Mutex<Option<std::path::PathBuf>>,
 }
 
 fn main() {
@@ -62,6 +64,7 @@ fn main() {
             recording_menu: Mutex::new(None),
             lister: window_list::default_lister(),
             update: Mutex::new(None),
+            staged: Mutex::new(None),
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_settings,
@@ -99,7 +102,10 @@ fn main() {
         .build(tauri::generate_context!());
 
     match built {
-        Ok(app) => app.run(move |_app, event| {
+        Ok(app) => app.run(move |app, event| {
+            if let RunEvent::Exit = event {
+                update_check::apply_staged(app);
+            }
             // La app vive en la bandeja: cerrar Ajustes no la termina.
             if let RunEvent::ExitRequested { api, code, .. } = event {
                 if code.is_none() && !settings_only {

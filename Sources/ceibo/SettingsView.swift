@@ -256,7 +256,7 @@ struct SettingsView: View {
                         Circle().fill(Color.orange).frame(width: 8, height: 8)
                     }
                 }
-                Caption("Activado: se instala sola (próximamente).")
+                Caption("Activado: se instala sola.")
                 Caption("Desactivado: te avisa al abrir la app.")
             }
             LabeledContent {

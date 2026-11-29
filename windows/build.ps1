@@ -23,9 +23,9 @@ Ceibo Cap $version (Windows)
                    already included in Windows 11)
   ceibo.exe        command line: settings, record, dry-run
 
-Requires ffmpeg on the PATH. System audio is not captured yet (WASAPI loopback
-is planned): recordings are made without it. Microphone capture needs a device
-name (--mic-device, or CEIBO_MIC_DEVICE for the tray app).
+Requires ffmpeg on the PATH. System audio is captured with WASAPI loopback (not
+yet tried on a real machine). Microphone capture needs a device name
+(--mic-device, or CEIBO_MIC_DEVICE for the tray app).
 "@ | Set-Content -Path (Join-Path $pkg 'README.txt') -Encoding utf8
 $zip = Join-Path 'dist' "$name.zip"
 if (Test-Path $zip) { Remove-Item $zip }

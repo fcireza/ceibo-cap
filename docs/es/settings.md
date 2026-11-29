@@ -29,7 +29,7 @@ Si cambiás a mano un valor de Video o Sonido, la calidad pasa a **Personalizada
 | Avisos | Falta un permiso (o `ffmpeg`) | siempre | siempre |
 | General | Atajo | ⌥⌘R (macOS), Ctrl+Alt+R (Windows y Linux) | fijo |
 | General | Abrir al iniciar sesión | sí / no | no |
-| General | Actualizaciones (automáticas) | sí / no | no |
+| General | Actualizaciones (automáticas: se instalan al cerrar la app) | sí / no | no |
 | General | Guardar en | carpeta de destino (solo macOS) | `~/Movies/Grabaciones` |
 
 Si la carpeta elegida en macOS se borra o se desmonta, Ceibo Cap vuelve a la carpeta por defecto y lo avisa una vez.

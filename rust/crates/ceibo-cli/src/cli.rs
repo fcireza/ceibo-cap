@@ -13,7 +13,7 @@ Uso:
   ceibo settings set <clave> <valor>  Cambia un ajuste
   ceibo record [opciones]             Graba (termina con Enter o con --seconds)
   ceibo dry-run [opciones]            Muestra el comando ffmpeg sin ejecutarlo
-  ceibo update [--json]               Busca una versión nueva (usa la CLI `gh`)
+  ceibo update [--json|--install]     Busca una versión nueva (usa la CLI `gh`); --install la instala
   ceibo version                       Muestra la versión
   ceibo help                          Muestra esta ayuda
 
@@ -50,7 +50,7 @@ Códigos de salida: 0 ok, 2 entrada inválida, 1 error al ejecutar.
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
-    Update { json: bool },
+    Update { json: bool, install: bool },
     Help,
     Version,
     ShowSettings,
@@ -150,9 +150,19 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         "help" | "--help" | "-h" => Ok(Command::Help),
         "version" | "--version" | "-V" => Ok(Command::Version),
         "update" => match rest {
-            [] => Ok(Command::Update { json: false }),
-            [flag] if flag == "--json" => Ok(Command::Update { json: true }),
-            _ => Err("Uso: ceibo update [--json]".into()),
+            [] => Ok(Command::Update {
+                json: false,
+                install: false,
+            }),
+            [flag] if flag == "--json" => Ok(Command::Update {
+                json: true,
+                install: false,
+            }),
+            [flag] if flag == "--install" => Ok(Command::Update {
+                json: false,
+                install: true,
+            }),
+            _ => Err("Uso: ceibo update [--json | --install]".into()),
         },
         "settings" => match rest {
             [] => Ok(Command::ShowSettings),
@@ -265,10 +275,26 @@ mod tests {
         assert_eq!(parse(&[]), Ok(Command::Help));
         assert_eq!(parse(&args("help")), Ok(Command::Help));
         assert_eq!(parse(&args("version")), Ok(Command::Version));
-        assert_eq!(parse(&args("update")), Ok(Command::Update { json: false }));
+        assert_eq!(
+            parse(&args("update")),
+            Ok(Command::Update {
+                json: false,
+                install: false
+            })
+        );
         assert_eq!(
             parse(&args("update --json")),
-            Ok(Command::Update { json: true })
+            Ok(Command::Update {
+                json: true,
+                install: false
+            })
+        );
+        assert_eq!(
+            parse(&args("update --install")),
+            Ok(Command::Update {
+                json: false,
+                install: true
+            })
         );
         assert!(parse(&args("update --x")).is_err());
         assert_eq!(parse(&args("settings")), Ok(Command::ShowSettings));
