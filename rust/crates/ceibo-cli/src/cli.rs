@@ -37,6 +37,7 @@ Opciones de record y dry-run:
   --display :0.0          Pantalla X11 (solo Linux)
   --mic-device NOMBRE     Micrófono dshow (solo Windows)
   --output RUTA           Archivo de salida (por defecto, la carpeta Grabaciones)
+  --force                 Permite sobrescribir un --output que ya existe
   --os linux|windows      Solo dry-run: simula otro sistema
   --verbose               Muestra el registro de ffmpeg
 
@@ -59,6 +60,8 @@ pub struct RecordOpts {
     pub window: Option<String>,
     pub seconds: Option<u64>,
     pub display: String,
+    pub display_given: bool,
+    pub force: bool,
     pub mic_device: Option<String>,
     pub output: Option<PathBuf>,
     pub os: Option<TargetOs>,
@@ -71,6 +74,8 @@ impl Default for RecordOpts {
             window: None,
             seconds: None,
             display: ":0.0".into(),
+            display_given: false,
+            force: false,
             mic_device: None,
             output: None,
             os: None,
@@ -85,6 +90,10 @@ fn parse_record_opts(args: &[String], dry_run: bool) -> Result<RecordOpts, Strin
     while let Some(flag) = it.next() {
         if flag == "--verbose" {
             o.verbose = true;
+            continue;
+        }
+        if flag == "--force" {
+            o.force = true;
             continue;
         }
         let known = [
@@ -109,7 +118,10 @@ fn parse_record_opts(args: &[String], dry_run: bool) -> Result<RecordOpts, Strin
                 })?;
                 o.seconds = Some(n);
             }
-            "--display" => o.display = value,
+            "--display" => {
+                o.display = value;
+                o.display_given = true;
+            }
             "--mic-device" => o.mic_device = Some(value),
             "--output" => o.output = Some(PathBuf::from(value)),
             _ => {
@@ -255,7 +267,7 @@ mod tests {
     #[test]
     fn record_flags_are_parsed() {
         let c = parse(&args(
-            "record --window 0x1 --seconds 5 --display :1 --mic-device Mic --output a.mp4 --verbose",
+            "record --window 0x1 --seconds 5 --display :1 --mic-device Mic --output a.mp4 --verbose --force",
         ));
         assert_eq!(
             c,
@@ -263,6 +275,8 @@ mod tests {
                 window: Some("0x1".into()),
                 seconds: Some(5),
                 display: ":1".into(),
+                display_given: true,
+                force: true,
                 mic_device: Some("Mic".into()),
                 output: Some(PathBuf::from("a.mp4")),
                 os: None,

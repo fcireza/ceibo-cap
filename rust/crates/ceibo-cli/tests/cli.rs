@@ -128,3 +128,119 @@ fn bad_flags_exit_2() {
     );
     assert_eq!(run(&s, &["record", "--os", "linux"]).status.code(), Some(2));
 }
+
+#[test]
+fn existing_output_needs_force() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let s = dir.path().join("s.json");
+    let f = dir.path().join("a.mp4");
+    std::fs::write(&f, "x").expect("write");
+    let fs = f.to_str().expect("utf8");
+    for cmd in ["dry-run", "record"] {
+        let o = run(&s, &[cmd, "--output", fs]);
+        assert_eq!(o.status.code(), Some(2), "{cmd}: {}", err(&o));
+        assert!(err(&o).contains("ya existe; usa --force"), "{}", err(&o));
+        assert!(out(&o).is_empty());
+    }
+    assert_eq!(std::fs::read_to_string(&f).expect("read"), "x");
+    let o = run(&s, &["dry-run", "--os", "linux", "--output", fs, "--force"]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+}
+
+#[test]
+fn ignored_platform_flags_warn() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let s = dir.path().join("s.json");
+    let o = run(
+        &s,
+        &[
+            "dry-run",
+            "--os",
+            "windows",
+            "--output",
+            "o.mp4",
+            "--display",
+            ":1",
+        ],
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert!(err(&o).contains("Aviso: --display solo se usa en Linux; se ignora en Windows.\n"));
+    let o = run(
+        &s,
+        &[
+            "dry-run",
+            "--os",
+            "linux",
+            "--output",
+            "o.mp4",
+            "--mic-device",
+            "M",
+        ],
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert!(err(&o).contains("Aviso: --mic-device solo se usa en Windows; se ignora en Linux.\n"));
+    let o = run(&s, &["dry-run", "--os", "linux", "--output", "o.mp4"]);
+    assert!(!err(&o).contains("solo se usa"));
+}
+
+#[test]
+fn path_with_spaces_stays_one_argument() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let s = dir.path().join("s.json");
+    let o = run(
+        &s,
+        &["dry-run", "--os", "linux", "--output", "/tmp/a b/c d.mp4"],
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert!(out(&o).trim_end().ends_with(" \"/tmp/a b/c d.mp4\""));
+}
+
+#[cfg(unix)]
+mod fake_ffmpeg {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+    use std::process::Stdio;
+    use std::time::Instant;
+
+    fn record_with_fake(script: &str) -> (Output, std::time::Duration) {
+        let dir = tempfile::tempdir().expect("tmp");
+        let bin = dir.path().join("bin");
+        std::fs::create_dir(&bin).expect("bin");
+        let ff = bin.join("ffmpeg");
+        std::fs::write(&ff, script).expect("script");
+        std::fs::set_permissions(&ff, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        let path = format!(
+            "{}:{}",
+            bin.display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
+        let start = Instant::now();
+        let o = Command::new(env!("CARGO_BIN_EXE_ceibo"))
+            .env("CEIBO_SETTINGS_PATH", dir.path().join("s.json"))
+            .env("CEIBO_TEST_OS", "linux")
+            .env("PATH", path)
+            .stdin(Stdio::null())
+            .args(["record", "--seconds", "1", "--output"])
+            .arg(dir.path().join("out").join("a.mp4"))
+            .output()
+            .expect("run ceibo");
+        (o, start.elapsed())
+    }
+
+    #[test]
+    fn failing_ffmpeg_exits_1_without_saved_message() {
+        let (o, _) = record_with_fake("#!/bin/sh\nexit 1\n");
+        assert_eq!(o.status.code(), Some(1), "{}", err(&o));
+        assert!(!out(&o).contains("Grabación guardada"));
+        assert!(err(&o).contains("ffmpeg terminó con error"));
+    }
+
+    #[test]
+    fn eof_on_stdin_does_not_stop_early() {
+        let (o, elapsed) = record_with_fake("#!/bin/sh\nread l\nexit 0\n");
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        assert!(out(&o).contains("Grabación guardada"));
+        assert!(elapsed.as_millis() >= 900, "{elapsed:?}");
+        assert!(elapsed.as_secs() < 3, "{elapsed:?}");
+    }
+}

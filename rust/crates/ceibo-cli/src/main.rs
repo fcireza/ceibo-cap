@@ -17,6 +17,12 @@ fn settings_path() -> Result<PathBuf, String> {
 }
 
 fn host_os() -> Result<TargetOs, String> {
+    // Gancho de pruebas: permite ejercitar `record` en otros sistemas Unix con un ffmpeg falso.
+    match std::env::var("CEIBO_TEST_OS").as_deref() {
+        Ok("linux") => return Ok(TargetOs::Linux),
+        Ok("windows") => return Ok(TargetOs::Windows),
+        _ => {}
+    }
     if cfg!(target_os = "linux") {
         Ok(TargetOs::Linux)
     } else if cfg!(target_os = "windows") {
@@ -43,10 +49,24 @@ enum Failure {
 }
 
 fn plan(opts: &RecordOpts) -> Result<Plan, Failure> {
+    if let Some(out) = &opts.output {
+        if out.exists() && !opts.force {
+            return Err(Failure::Invalid(format!(
+                "«{}» ya existe; usa --force para sobrescribirlo.",
+                out.display()
+            )));
+        }
+    }
     let os = match opts.os {
         Some(os) => os,
         None => host_os().map_err(Failure::Runtime)?,
     };
+    if opts.display_given && os == TargetOs::Windows {
+        eprintln!("Aviso: --display solo se usa en Linux; se ignora en Windows.");
+    }
+    if opts.mic_device.is_some() && os == TargetOs::Linux {
+        eprintln!("Aviso: --mic-device solo se usa en Windows; se ignora en Linux.");
+    }
     let path = settings_path().map_err(Failure::Runtime)?;
     let settings = Settings::load(&path);
     let output = opts.output.clone().unwrap_or_else(default_output);
