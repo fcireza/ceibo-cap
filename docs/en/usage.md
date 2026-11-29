@@ -20,6 +20,7 @@ Right click the icon (on Linux, without the GNOME extension, a click). It is the
 | **Grabar una app / ventana** (Record an app / window) | Picks an app (macOS) or a window (Windows and Linux). On Windows and Linux the window list is not available yet. |
 | **Audio del sistema** (System audio) | Turns what plays on the computer on or off. |
 | **Micrófono** (Microphone) | Turns your voice on or off. |
+| **Buscar actualizaciones…** (Check for updates…) | Asks whether a newer version exists. If so, it opens the download page; if not, it says you are up to date. Once a day it also checks on its own (turn it off in Settings) and announces each version once. It uses the `gh` CLI with your GitHub session because the repository is private: without `gh` it cannot check. |
 | **Ajustes…** (Settings…) | Opens the [Settings](settings.md) window. Always available, also while recording; on macOS the window does not appear in the video. |
 | **Abrir carpeta de grabaciones** (Open recordings folder) | Opens the destination folder. |
 | **Salir** (Quit) | Closes Ceibo Cap. If you are recording, it stops and saves first. |
