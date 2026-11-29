@@ -51,6 +51,8 @@
 
 The menu is the same everywhere: **Record full screen**, **Record an app / window**, **System audio**, **Microphone**, **Settings…**, **Open recordings folder** and **Quit**. (The app's own text is in Spanish.) If you quit while recording, Ceibo stops and saves before closing.
 
+<p align="center"><img src="docs/images/design-plataformas.png" alt="Ceibo on macOS, Windows and Linux: bar icon, menu and Settings window" width="860"><br><sub>The Ceibo design on every system: the same menu and the same Settings; only the frame and the tray change.</sub></p>
+
 ## Settings
 
 One window with the same sections on every system and an explicit **Save** (and **Cancel** to go back):
@@ -63,15 +65,13 @@ One window with the same sections on every system and an explicit **Save** (and 
 | **Notices** | Recording saved, recording started, low disk space, very large file, missing permission. |
 | **General** | Shortcut, open at login and destination folder (macOS). |
 
-<table>
-  <tr>
-    <td align="center"><img src="docs/images/settings-macos.png" alt="Settings on macOS" width="300"><br><b>macOS</b></td>
-    <td align="center"><img src="docs/images/settings-windows.png" alt="Settings on Windows" width="300"><br><b>Windows</b></td>
-    <td align="center"><img src="docs/images/settings-linux.png" alt="Settings on Linux" width="300"><br><b>Linux</b></td>
-  </tr>
-</table>
+<p align="center"><img src="docs/images/design-macos.png" alt="Ceibo on macOS: recording in the menu bar, menu and Settings" width="860"><br><sub>macOS: recording, with the menu open and the Settings window.</sub></p>
 
-> macOS is a capture of the app's real view, taken without the window being active (so the switches look gray) and without the Save footer. Windows and Linux are the Tauri app's web interface rendered with sample data, without the window frame or the system tray.
+<p align="center"><img src="docs/images/design-windows.png" alt="Ceibo on Windows: tray recording, menu, notice and Settings" width="860"><br><sub>Windows: system audio is not available yet, and the app says so.</sub></p>
+
+<p align="center"><img src="docs/images/design-linux.png" alt="Ceibo on Linux: GNOME panel recording, menu and Settings" width="860"><br><sub>Linux (GNOME): extension with an indicator in the top panel.</sub></p>
+
+> These images come from the **design**: working demos that simulate the bar or tray, the menu and Settings in a browser (with simulated sizes and disk). They are not screenshots of the running apps; the macOS app uses the same layout with native controls.
 
 ## Status per system
 

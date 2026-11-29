@@ -51,6 +51,8 @@ Español | [English](README.en.md)
 
 El menú es el mismo en todos los sistemas: **Grabar pantalla completa**, **Grabar una app / ventana**, **Audio del sistema**, **Micrófono**, **Ajustes…**, **Abrir carpeta de grabaciones** y **Salir**. Si salís mientras grabás, Ceibo detiene y guarda antes de cerrar.
 
+<p align="center"><img src="docs/images/design-plataformas.png" alt="Ceibo en macOS, Windows y Linux: ícono en la barra, menú y ventana de Ajustes" width="860"><br><sub>El diseño de Ceibo en cada sistema: el mismo menú y los mismos Ajustes; cambian el marco y la bandeja.</sub></p>
+
 ## Ajustes
 
 Una sola ventana, con las mismas secciones en todos los sistemas y un **Guardar** explícito (con **Cancelar** para volver atrás):
@@ -63,15 +65,13 @@ Una sola ventana, con las mismas secciones en todos los sistemas y un **Guardar*
 | **Avisos** | Grabación guardada, grabación iniciada, poco espacio en disco, archivo muy grande, falta un permiso. |
 | **General** | Atajo, abrir al iniciar sesión y carpeta de destino (macOS). |
 
-<table>
-  <tr>
-    <td align="center"><img src="docs/images/settings-macos.png" alt="Ajustes en macOS" width="300"><br><b>macOS</b></td>
-    <td align="center"><img src="docs/images/settings-windows.png" alt="Ajustes en Windows" width="300"><br><b>Windows</b></td>
-    <td align="center"><img src="docs/images/settings-linux.png" alt="Ajustes en Linux" width="300"><br><b>Linux</b></td>
-  </tr>
-</table>
+<p align="center"><img src="docs/images/design-macos.png" alt="Ceibo en macOS: barra de menú grabando, menú y Ajustes" width="860"><br><sub>macOS: grabando, con el menú abierto y la ventana de Ajustes.</sub></p>
 
-> macOS es una captura de la vista real de la app, tomada sin la ventana activa (por eso los interruptores se ven grises) y sin el pie con Guardar. Windows y Linux son la interfaz web de la app de Tauri renderizada con datos de prueba, sin el marco de la ventana ni la bandeja del sistema.
+<p align="center"><img src="docs/images/design-windows.png" alt="Ceibo en Windows: bandeja grabando, menú, aviso y Ajustes" width="860"><br><sub>Windows: el audio del sistema todavía no está disponible, y la app lo avisa.</sub></p>
+
+<p align="center"><img src="docs/images/design-linux.png" alt="Ceibo en Linux: panel de GNOME grabando, menú y Ajustes" width="860"><br><sub>Linux (GNOME): extensión con indicador en el panel superior.</sub></p>
+
+> Estas imágenes son del **diseño**: demos funcionales que simulan en el navegador la barra o la bandeja, el menú y los Ajustes (con pesos y disco simulados). No son capturas de las apps corriendo; la app de macOS usa la misma disposición con controles nativos.
 
 ## Estado por sistema
 
