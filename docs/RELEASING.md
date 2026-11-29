@@ -1,5 +1,24 @@
 # Releasing Ceibo Cap
 
+## Automatic: every merge to `main`
+
+A push to `main` runs the **Release** workflow. It looks at the Conventional Commit subjects since the
+last stable `v*` tag and picks the next version:
+
+| Commits since the last tag | Bump |
+|---|---|
+| `type!:` or a `BREAKING CHANGE:` body | major (before 1.0: minor) |
+| `feat:` | minor |
+| `fix:` or `perf:` | patch |
+| only `docs`, `chore`, `ci`, `refactor`, `test`, `build`, `style` | no release |
+
+The first release is `0.1.0`. When there is something to release, the workflow builds every enabled
+platform, writes `SHA256SUMS`, creates the tag and **publishes** the release (no draft). Squash merges
+use the PR title as the commit subject, so write PR titles as Conventional Commits.
+The tag is created with the workflow token, so it does not trigger a second run.
+
+## Manual: draft release
+
 1. Make sure `main` is green (CI → `macos`, `workflows-lint`, `secrets-scan`, `rust (ubuntu-latest)`, `rust (windows-2025)` and `gnome-extension`).
 2. Actions → **Release** → *Run workflow* on `main`, with the version (for example `1.2.0`).
    Or push an annotated tag: `git tag -a v1.2.0 -m "Ceibo Cap 1.2.0" && git push origin v1.2.0`.

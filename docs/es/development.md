@@ -11,7 +11,7 @@ brand/                logo y assets generados desde una sola geometría
 docs/                 documentación (es y en), releases, plataformas y capturas
 design/ceibo-cap/     diseño: Ajustes, menú, demos por sistema y logo
 scripts/  linux/  windows/    instalación, empaquetado y firma
-.github/workflows/    CI, release en borrador y escaneos
+.github/workflows/    CI, release y escaneos
 odd/tasks/            especificaciones y tareas del proyecto
 ```
 
@@ -41,11 +41,11 @@ Corre en cada pull request y a mano (`workflow_dispatch`). Los chequeos:
 | `workflows-lint` | Audita los workflows con zizmor. |
 | `secrets-scan` | Busca secretos en todo el historial con gitleaks. |
 
-Las acciones están fijadas por SHA de commit, los permisos por defecto son de solo lectura y el workflow de release solo crea **borradores**.
+Las acciones están fijadas por SHA de commit, los permisos por defecto son de solo lectura y el workflow de release publica en cada merge a `main` (la versión sale de los Conventional Commits) y crea **borradores** en las corridas manuales y con tags.
 
 ## Lanzar una versión
 
-Ver [Lanzar una versión](../RELEASING.md) (en inglés): se corre el workflow **Release** con una versión o se empuja un tag `vX.Y.Z`; genera los paquetes, los `SHA256SUMS` y un borrador para publicar a mano.
+Ver [Lanzar una versión](../RELEASING.md) (en inglés): cada merge a `main` con un commit `feat`, `fix`, `perf` o con cambio incompatible genera los paquetes, los `SHA256SUMS`, crea el tag de la versión y publica el release. Una corrida manual con una versión, o un tag `vX.Y.Z` empujado, crea un borrador para publicar a mano.
 
 ## Marca
 

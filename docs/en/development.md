@@ -11,7 +11,7 @@ brand/                logo and assets generated from a single geometry
 docs/                 documentation (es and en), releases, platforms and screenshots
 design/ceibo-cap/     design: Settings, menu, per-system demos and the logo
 scripts/  linux/  windows/    install, packaging and signing
-.github/workflows/    CI, draft release and scans
+.github/workflows/    CI, release and scans
 odd/tasks/            project specs and tasks
 ```
 
@@ -41,11 +41,11 @@ It runs on every pull request and on demand (`workflow_dispatch`). The checks:
 | `workflows-lint` | Audits the workflows with zizmor. |
 | `secrets-scan` | Scans the whole history for secrets with gitleaks. |
 
-Actions are pinned by commit SHA, default permissions are read-only and the release workflow only creates **drafts**.
+Actions are pinned by commit SHA, default permissions are read-only and the release workflow publishes on merges to `main` (version from Conventional Commits) and creates **drafts** for manual runs and tags.
 
 ## Releasing
 
-See [Releasing](../RELEASING.md): run the **Release** workflow with a version or push a `vX.Y.Z` tag; it builds the packages, writes `SHA256SUMS` and creates a draft to publish by hand.
+See [Releasing](../RELEASING.md): every merge to `main` with a `feat`, `fix`, `perf` or breaking commit builds the packages, writes `SHA256SUMS`, tags the version and publishes the release. A manual run with a version, or a pushed `vX.Y.Z` tag, creates a draft to publish by hand.
 
 ## Brand
 
