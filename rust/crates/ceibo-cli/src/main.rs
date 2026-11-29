@@ -1,6 +1,7 @@
 mod cli;
 mod process_wait;
 
+use ceibo_core::loopback;
 use ceibo_core::paths::{recording_file_name, recordings_dir, Timestamp};
 use ceibo_core::process;
 use ceibo_core::record::{build_record_plan, RecordRequest, Target, TargetOs};
@@ -42,6 +43,8 @@ fn default_output() -> PathBuf {
 struct Plan {
     args: Vec<String>,
     output: PathBuf,
+    /// Captura del audio del sistema (Windows); se mantiene viva mientras se graba.
+    loopback: Option<loopback::Loopback>,
 }
 
 /// Errores de entrada (código 2) o de ejecución (código 1).
@@ -50,7 +53,7 @@ enum Failure {
     Runtime(String),
 }
 
-fn plan(opts: &RecordOpts) -> Result<Plan, Failure> {
+fn plan(opts: &RecordOpts, live: bool) -> Result<Plan, Failure> {
     if let Some(out) = &opts.output {
         if out.exists() && !opts.force {
             return Err(Failure::Invalid(format!(
@@ -76,6 +79,16 @@ fn plan(opts: &RecordOpts) -> Result<Plan, Failure> {
     let mut req = RecordRequest::new(target, settings, output.clone());
     req.display = opts.display.clone();
     req.mic_device = opts.mic_device.clone();
+    let mut loopback = None;
+    if live && os == TargetOs::Windows && req.settings.system_audio {
+        match loopback::Loopback::start() {
+            Ok(l) => {
+                req.system_audio_input = Some(l.input());
+                loopback = Some(l);
+            }
+            Err(e) => eprintln!("Aviso: no se pudo capturar el audio del sistema: {e}"),
+        }
+    }
     let rp = build_record_plan(&req, os).map_err(|e| Failure::Invalid(e.to_string()))?;
     for w in &rp.warnings {
         eprintln!("Aviso: {w}");
@@ -83,6 +96,7 @@ fn plan(opts: &RecordOpts) -> Result<Plan, Failure> {
     Ok(Plan {
         args: rp.args,
         output,
+        loopback,
     })
 }
 
@@ -95,14 +109,14 @@ fn quote(arg: &str) -> String {
 }
 
 fn dry_run(opts: &RecordOpts) -> Result<(), Failure> {
-    let p = plan(opts)?;
+    let p = plan(opts, false)?;
     let line: Vec<String> = p.args.iter().map(|a| quote(a)).collect();
     println!("ffmpeg {}", line.join(" "));
     Ok(())
 }
 
 fn record(opts: &RecordOpts) -> Result<(), Failure> {
-    let p = plan(opts)?;
+    let p = plan(opts, true)?;
     if let Some(dir) = p.output.parent() {
         std::fs::create_dir_all(dir)
             .map_err(|e| Failure::Runtime(format!("No se pudo crear la carpeta: {e}")))?;
@@ -114,6 +128,7 @@ fn record(opts: &RecordOpts) -> Result<(), Failure> {
     println!("Grabando… presiona Enter para detener.");
     let waited = process_wait::wait_for_stop(&mut child, opts.seconds);
     let stopped = waited.and_then(|()| process::stop_gracefully(&mut child));
+    drop(p.loopback);
     match stopped {
         Ok(true) => {
             println!("Grabación guardada: {}", p.output.display());

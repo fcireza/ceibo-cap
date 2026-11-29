@@ -69,7 +69,7 @@ Una sola ventana, con las mismas secciones en todos los sistemas y un **Guardar*
 
 <p align="center"><img src="docs/images/design-macos.png" alt="Ceibo Cap en macOS: barra de menú grabando, menú y Ajustes" width="860"><br><sub>macOS: grabando, con el menú abierto y la ventana de Ajustes.</sub></p>
 
-<p align="center"><img src="docs/images/design-windows.png" alt="Ceibo Cap en Windows: bandeja grabando, menú, aviso y Ajustes" width="860"><br><sub>Windows: el audio del sistema todavía no está disponible, y la app lo avisa.</sub></p>
+<p align="center"><img src="docs/images/design-windows.png" alt="Ceibo Cap en Windows: bandeja grabando, menú, aviso y Ajustes" width="860"><br><sub>Windows: bandeja, menú y Ajustes.</sub></p>
 
 <p align="center"><img src="docs/images/design-linux.png" alt="Ceibo Cap en Linux: panel de GNOME grabando, menú y Ajustes" width="860"><br><sub>Linux (GNOME): extensión con indicador en el panel superior.</sub></p>
 
@@ -84,7 +84,7 @@ Una sola ventana, con las mismas secciones en todos los sistemas y un **Guardar*
 | **Linux** | Tauri 2 (Rust), bandeja | `ffmpeg` + `x11grab` | Sí (PulseAudio / PipeWire) | **Solo X11**; **Wayland todavía no**. Sin probar en una máquina real. |
 | **GNOME** | Extensión de Shell | igual que Linux | igual que Linux | Indicador nativo con clic izquierdo y derecho; sin probar en un GNOME real. |
 
-Pendiente: captura por Wayland (portal + PipeWire), audio del sistema en Windows (WASAPI), lista de ventanas y firma/notarización de las builds.
+Pendiente: captura por Wayland (portal + PipeWire), prueba real del audio del sistema en Windows (WASAPI), lista de ventanas y firma/notarización de las builds.
 
 ## Instalar
 

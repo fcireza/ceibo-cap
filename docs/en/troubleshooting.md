@@ -19,7 +19,7 @@ The app's messages are in Spanish; they are quoted as shown, with their meaning 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
 | «No se encontró ffmpeg» (ffmpeg not found) | `ffmpeg` is not on the `PATH` | `winget install ffmpeg` and reopen the terminal or the app. |
-| The recording has no system audio | Not supported on Windows yet | A known limit: it records without it and warns. |
+| The recording has no system audio | Windows: there was no default audio output, or the capture could not open | The app warns and records without it. Check that an audio output is active and record again. Windows audio has not been tried on a real machine yet. |
 | «En Windows hace falta indicar el micrófono con --mic-device NOMBRE.» | The microphone needs the `dshow` device name | Pass it with `--mic-device` or the `CEIBO_MIC_DEVICE` variable. List names with `ffmpeg -list_devices true -f dshow -i dummy`. |
 | The tray icon is not visible | Windows hides it under the ⌃ arrow | Drag it to the bar or pin it from the taskbar settings. |
 

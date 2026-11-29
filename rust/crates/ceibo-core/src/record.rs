@@ -18,6 +18,14 @@ pub enum Target {
     Window(String),
 }
 
+/// Audio del sistema ya capturado por la app y servido por un socket local (Windows).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SystemAudioInput {
+    pub port: u16,
+    pub sample_rate: u32,
+    pub channels: u16,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecordRequest {
     pub target: Target,
@@ -29,6 +37,9 @@ pub struct RecordRequest {
     pub display: String,
     /// Solo Windows: nombre del dispositivo dshow del micrófono.
     pub mic_device: Option<String>,
+    /// Solo Windows: el audio del sistema (loopback WASAPI) que ffmpeg lee por TCP.
+    /// Sin esto, grabar con audio del sistema avisa y sigue sin él.
+    pub system_audio_input: Option<SystemAudioInput>,
 }
 
 impl RecordRequest {
@@ -40,6 +51,7 @@ impl RecordRequest {
             screen_size: None,
             display: ":0.0".into(),
             mic_device: None,
+            system_audio_input: None,
         }
     }
 }
@@ -120,7 +132,7 @@ pub fn build_record_plan(req: &RecordRequest, os: TargetOs) -> Result<RecordPlan
             }
         }
         TargetOs::Windows => {
-            if s.system_audio {
+            if s.system_audio && req.system_audio_input.is_none() {
                 warnings.push(RecordWarning::SystemAudioUnavailable);
             }
             let mic = match (s.mic, &req.mic_device) {
@@ -140,6 +152,24 @@ pub fn build_record_plan(req: &RecordRequest, os: TargetOs) -> Result<RecordPlan
                 push(
                     &mut args,
                     &["-f", "dshow", "-i", &format!("audio={device}")],
+                );
+                audio_inputs += 1;
+            }
+            if let (true, Some(sys)) = (s.system_audio, req.system_audio_input) {
+                push(
+                    &mut args,
+                    &[
+                        "-thread_queue_size",
+                        "1024",
+                        "-f",
+                        "f32le",
+                        "-ar",
+                        &sys.sample_rate.to_string(),
+                        "-ac",
+                        &sys.channels.to_string(),
+                        "-i",
+                        &format!("tcp://127.0.0.1:{}", sys.port),
+                    ],
                 );
                 audio_inputs += 1;
             }
@@ -506,5 +536,55 @@ mod tests {
             RecordWarning::SystemAudioUnavailable.to_string(),
             "El audio del sistema todavía no está disponible en Windows; se graba sin él."
         );
+    }
+
+    fn win_sys(f: impl FnOnce(&mut RecordRequest)) -> RecordRequest {
+        req(|r| {
+            r.settings.system_audio = true;
+            r.system_audio_input = Some(SystemAudioInput {
+                port: 4242,
+                sample_rate: 48000,
+                channels: 2,
+            });
+            f(r);
+        })
+    }
+
+    #[test]
+    fn windows_system_audio_reads_the_loopback_socket() {
+        let plan = build_record_plan(&win_sys(|_| {}), TargetOs::Windows).expect("plan");
+        assert!(plan.warnings.is_empty());
+        let a = plan.args.join(" ");
+        assert!(
+            a.contains("-thread_queue_size 1024 -f f32le -ar 48000 -ac 2 -i tcp://127.0.0.1:4242")
+        );
+        assert!(a.contains("-map 0:v -map 1:a"));
+    }
+
+    #[test]
+    fn windows_mic_and_system_audio_are_mixed() {
+        let plan = build_record_plan(
+            &win_sys(|r| {
+                r.settings.mic = true;
+                r.mic_device = Some("Mic".into());
+            }),
+            TargetOs::Windows,
+        )
+        .expect("plan");
+        let a = plan.args.join(" ");
+        assert!(a.contains("-i audio=Mic"));
+        assert!(a.contains("amix=inputs=2"));
+        assert!(a.find("audio=Mic") < a.find("tcp://"));
+    }
+
+    #[test]
+    fn windows_socket_is_ignored_when_system_audio_is_off() {
+        let plan = build_record_plan(
+            &win_sys(|r| r.settings.system_audio = false),
+            TargetOs::Windows,
+        )
+        .expect("plan");
+        assert!(!plan.args.join(" ").contains("tcp://"));
+        assert!(plan.warnings.is_empty());
     }
 }

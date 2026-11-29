@@ -30,3 +30,7 @@ Ceibo Cap is a native Swift app on macOS and a Rust (Tauri 2) tray app plus CLI 
 | Packaging scripts | `linux/build.sh`, `windows/build.ps1`, `build.sh`, `scripts/` |
 
 Linux and Windows release packages are described in [Releasing](RELEASING.md).
+
+Windows system audio: WASAPI loopback through `cpal` (`ceibo-core/src/loopback.rs`), served to ffmpeg as raw
+`f32le` over a 127.0.0.1 socket. It builds on the Windows CI runner and the pure parts are unit-tested, but it has
+never run with real sound on a Windows machine.

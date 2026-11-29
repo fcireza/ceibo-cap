@@ -68,4 +68,4 @@ ceibo dry-run --os windows              # ver el comando de ffmpeg para Windows
 | 1 | Error al ejecutar (por ejemplo, `ffmpeg` terminó con error o no está instalado). |
 | 2 | Entrada inválida (opción, valor o archivo existente sin `--force`). |
 
-En Windows, con el audio del sistema activado, la CLI graba sin él y escribe un aviso en la salida de error.
+En Windows, con el audio del sistema activado, la CLI lo captura por loopback WASAPI (lo que suena por la salida de audio predeterminada). Si no puede abrir la captura, escribe un aviso en la salida de error y graba sin él. `dry-run` no abre la captura y muestra el aviso.
