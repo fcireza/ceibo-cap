@@ -98,7 +98,7 @@ fn record(opts: &RecordOpts) -> Result<(), Failure> {
             Ok(())
         }
         Ok(false) => Err(Failure::Runtime(
-            "ffmpeg no terminó bien; el archivo puede estar incompleto.".into(),
+            "ffmpeg terminó con error; el archivo puede faltar o estar incompleto. Probá de nuevo con --verbose para ver el motivo.".into(),
         )),
         Err(e) => Err(Failure::Runtime(format!("Error al detener ffmpeg: {e}"))),
     }
