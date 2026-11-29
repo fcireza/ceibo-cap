@@ -18,6 +18,8 @@ fn settings_path() -> Result<PathBuf, String> {
 
 fn host_os() -> Result<TargetOs, String> {
     // Gancho de pruebas: permite ejercitar `record` en otros sistemas Unix con un ffmpeg falso.
+    // Solo existe en compilaciones de depuración: el binario de release no lo contiene.
+    #[cfg(debug_assertions)]
     match std::env::var("CEIBO_TEST_OS").as_deref() {
         Ok("linux") => return Ok(TargetOs::Linux),
         Ok("windows") => return Ok(TargetOs::Windows),

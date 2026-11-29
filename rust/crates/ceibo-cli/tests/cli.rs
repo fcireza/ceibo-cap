@@ -200,9 +200,8 @@ mod fake_ffmpeg {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
     use std::process::Stdio;
-    use std::time::Instant;
 
-    fn record_with_fake(script: &str) -> (Output, std::time::Duration) {
+    fn record_with_fake(script: &str) -> (Output, usize) {
         let dir = tempfile::tempdir().expect("tmp");
         let bin = dir.path().join("bin");
         std::fs::create_dir(&bin).expect("bin");
@@ -214,7 +213,6 @@ mod fake_ffmpeg {
             bin.display(),
             std::env::var("PATH").unwrap_or_default()
         );
-        let start = Instant::now();
         let o = Command::new(env!("CARGO_BIN_EXE_ceibo"))
             .env("CEIBO_SETTINGS_PATH", dir.path().join("s.json"))
             .env("CEIBO_TEST_OS", "linux")
@@ -224,7 +222,11 @@ mod fake_ffmpeg {
             .arg(dir.path().join("out").join("a.mp4"))
             .output()
             .expect("run ceibo");
-        (o, start.elapsed())
+        // Latidos que el ffmpeg falso escribe mientras sigue vivo (ver `eof_on_stdin_does_not_stop_early`).
+        let ticks = std::fs::read_to_string(ff.with_extension("ticks"))
+            .map(|t| t.lines().count())
+            .unwrap_or(0);
+        (o, ticks)
     }
 
     #[test]
@@ -237,10 +239,13 @@ mod fake_ffmpeg {
 
     #[test]
     fn eof_on_stdin_does_not_stop_early() {
-        let (o, elapsed) = record_with_fake("#!/bin/sh\nread l\nexit 0\n");
+        // El ffmpeg falso late cada décima de segundo hasta que le llega `q` por stdin
+        // (`exec 3<&0`: un proceso en segundo plano de `sh` pierde su stdin).
+        // Con stdin cerrado y `--seconds 1`, si la grabación se cortara al instante habría ~0 latidos.
+        let script = "#!/bin/sh\nLOG=\"$0.ticks\"\nSTOP=\"$0.stop\"\nexec 3<&0\n( read l <&3; : > \"$STOP\" ) &\nwhile [ ! -e \"$STOP\" ]; do echo t >> \"$LOG\"; sleep 0.1; done\nexit 0\n";
+        let (o, ticks) = record_with_fake(script);
         assert_eq!(o.status.code(), Some(0), "{}", err(&o));
         assert!(out(&o).contains("Grabación guardada"));
-        assert!(elapsed.as_millis() >= 900, "{elapsed:?}");
-        assert!(elapsed.as_secs() < 3, "{elapsed:?}");
+        assert!(ticks >= 5, "el ffmpeg falso solo vivió {ticks} latidos");
     }
 }

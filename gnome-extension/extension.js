@@ -35,6 +35,7 @@ function recordingsDir() {
 // (se fuerza la salida) o si se cancela. El temporizador se quita siempre al terminar.
 async function runCapture(argv, cancellable = null, timeoutSeconds = SETTINGS_TIMEOUT_SECONDS) {
     let proc = null;
+    let started = false;
     let timeoutId = 0;
     try {
         proc = new Gio.Subprocess({
@@ -42,6 +43,7 @@ async function runCapture(argv, cancellable = null, timeoutSeconds = SETTINGS_TI
             flags: Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE,
         });
         proc.init(null);
+        started = true;
         timeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, timeoutSeconds, () => {
             timeoutId = 0;
             proc.force_exit();
@@ -58,7 +60,9 @@ async function runCapture(argv, cancellable = null, timeoutSeconds = SETTINGS_TI
         });
         return proc.get_successful() ? stdout : null;
     } catch (_e) {
-        proc?.force_exit();
+        // Un Gio.Subprocess que no llegó a iniciar (por ejemplo, binario ausente) no se puede forzar a salir.
+        if (started)
+            proc.force_exit();
         return null;
     } finally {
         if (timeoutId)
