@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility} from './lib.js';
 
 test('formatElapsed', () => {
     assert.equal(formatElapsed(0), '00:00');
@@ -50,4 +50,10 @@ test('parseUpdateInfo returns the new version only when one is available', () =>
     assert.equal(parseUpdateInfo('{"available":false,"current":"0.1.0","latest":null,"url":null}'), null);
     assert.equal(parseUpdateInfo('Estás al día (0.1.0).'), null);
     assert.equal(parseUpdateInfo(''), null);
+});
+
+test('menuVisibility: recording hides targets, audio switches and the update item', () => {
+    assert.deepEqual(menuVisibility(false, {version: '0.2.0'}), {stop: false, targets: true, audio: true, update: true});
+    assert.deepEqual(menuVisibility(false, null), {stop: false, targets: true, audio: true, update: false});
+    assert.deepEqual(menuVisibility(true, {version: '0.2.0'}), {stop: true, targets: false, audio: false, update: false});
 });
