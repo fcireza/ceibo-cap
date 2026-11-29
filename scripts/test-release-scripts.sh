@@ -7,11 +7,25 @@ d="$tmp/dist"; mkdir "$d"
 echo a > "$d/CeiboCap-1.2.3.dmg"; echo b > "$d/CeiboCap-1.2.3.dSYM.zip"; echo c > "$d/ceibo-1.2.3-linux-x86_64.tar.gz"
 "$here/release-checksums.sh" "$d" >/dev/null
 "$here/check-release-assets.sh" "$d" 1.2.3 --linux >/dev/null || { echo "gate failed on a complete release" >&2; exit 1; }
+# expect_fail <message fragment> <gate args...>: the gate must fail AND say why.
 expect_fail() {
-  if "$here/check-release-assets.sh" "$@" >/dev/null 2>&1; then echo "gate should have failed: $*" >&2; exit 1; fi
+  local want="$1"; shift
+  local out
+  if out="$("$here/check-release-assets.sh" "$@" 2>&1)"; then echo "gate should have failed: $*" >&2; exit 1; fi
+  case "$out" in *"$want"*) ;; *) echo "gate failed for the wrong reason (wanted '$want'): $out" >&2; exit 1 ;; esac
 }
-expect_fail "$d" 1.2.3 --linux --windows           # a platform asset is missing
-echo x >> "$d/CeiboCap-1.2.3.dmg"; expect_fail "$d" 1.2.3 --linux   # tampered asset
+expect_fail "no asset matching ceibo-1.2.3-windows" "$d" 1.2.3 --linux --windows
+expect_fail "unexpected asset: ceibo-1.2.3-linux" "$d" 1.2.3                        # linux file while BUILD_LINUX is off
+cp "$d/CeiboCap-1.2.3.dmg" "$tmp/dmg.bak"
+echo x >> "$d/CeiboCap-1.2.3.dmg"
+expect_fail "does not verify" "$d" 1.2.3 --linux                                  # tampered asset
+cp "$tmp/dmg.bak" "$d/CeiboCap-1.2.3.dmg"
+rm "$d/CeiboCap-1.2.3.dmg.sha256"
+expect_fail "missing checksum file: CeiboCap-1.2.3.dmg.sha256" "$d" 1.2.3 --linux
 "$here/release-checksums.sh" "$d" >/dev/null
-rm "$d/CeiboCap-1.2.3.dSYM.zip"; expect_fail "$d" 1.2.3 --linux     # dSYM missing
+rm "$d/CeiboCap-1.2.3.dSYM.zip"
+"$here/release-checksums.sh" "$d" >/dev/null                                      # checksums are fresh: only the dSYM is missing
+expect_fail "missing or empty asset: CeiboCap-1.2.3.dSYM.zip" "$d" 1.2.3 --linux
+rm "$d/SHA256SUMS"
+expect_fail "missing SHA256SUMS" "$d" 1.2.3 --linux
 echo "release scripts: ok"

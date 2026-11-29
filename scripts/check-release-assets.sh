@@ -14,11 +14,12 @@ fail=0
 err() { echo "release gate: $*" >&2; fail=1; }
 
 expected=("CeiboCap-${version}.dmg" "CeiboCap-${version}.dSYM.zip")
-# Linux and Windows packages carry the architecture in the name: at least one of each when enabled.
+# Linux and Windows packages carry the architecture in the name: at least one of each when enabled,
+# and every match is an expected asset.
 platform_asset() {
-  local found=""
-  for f in $1; do [ -e "$f" ] && found="$f" && break; done
-  if [ -n "$found" ]; then expected+=("$found"); else err "no asset matching $1"; fi
+  local found=0
+  for f in $1; do [ -e "$f" ] && { expected+=("$f"); found=1; }; done
+  [ "$found" = 1 ] || err "no asset matching $1"
 }
 if [ "$linux" = 1 ]; then platform_asset "ceibo-${version}-linux-*.tar.gz"; fi
 if [ "$windows" = 1 ]; then platform_asset "ceibo-${version}-windows-*.zip"; fi
@@ -28,6 +29,12 @@ for f in "${expected[@]}"; do
   [ -s "$f.sha256" ] || err "missing checksum file: $f.sha256"
 done
 [ -s SHA256SUMS ] || err "missing SHA256SUMS"
+
+# Nothing outside the expected list is published (for example a Linux package while BUILD_LINUX is off).
+for f in *; do
+  case "$f" in SHA256SUMS|*.sha256) continue ;; esac
+  [[ " ${expected[*]} " == *" $f "* ]] || err "unexpected asset: $f"
+done
 
 # Every asset is listed in SHA256SUMS and its checksums verify.
 if [ -s SHA256SUMS ]; then
