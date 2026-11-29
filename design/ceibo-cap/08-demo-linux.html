@@ -49,6 +49,8 @@ details .row{border-top:1px solid var(--line)}
 .wm svg{position:absolute;left:50%;top:50%;height:104%;width:auto;aspect-ratio:1/1;max-width:none;transform:translate(-61.6%,-50%);filter:saturate(1.3)}/* el punto REC (61,6 % del ancho del logo) queda siempre en el centro horizontal de la ventana; el logo escala con el alto */
 .card{background:color-mix(in srgb,var(--panel) 86%,transparent)}
 .title small{font-weight:500;color:var(--muted);font-size:11px}
+.title small.ver{font-size:10.5px}.newv{display:inline-flex;align-items:center;gap:5px;color:var(--text);font-weight:600}
+.nw{display:inline-block;width:8px;height:8px;border-radius:50%;background:#f08a1c;flex:none}
 .seg label:has(input:checked)::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#1f8a3b;margin-right:7px;vertical-align:middle}
 #hint{text-align:center}
 details.sec{border:0;background:none}
@@ -145,7 +147,7 @@ section{display:grid;gap:6px}
  <ul class="menu" id="menu" role="menu" hidden aria-label="Ceibo Cap"></ul>
  <div class="window" id="win" role="dialog" aria-label="Ajustes — Ceibo Cap" hidden>
   <div class="chrome"><div class="t">Ajustes — Ceibo Cap</div><button class="gx" id="wc" aria-label="Cerrar" type="button">✕</button></div>
-  <form id="f" autocomplete="off" onsubmit="return false">
+  <form id="f" autocomplete="off" onsubmit="return false"><p class="muted" style="text-align:center;margin:0;font-size:12px">Versión 0.1.0 · <span class="newv">0.2.0 disponible<i class="nw" role="img" aria-label="Versión nueva"></i></span></p>
  <section aria-labelledby="h-q"><h2 id="h-q">Calidad</h2>
   <div class="seg" role="radiogroup" aria-label="Calidad">
    <label><input type="radio" name="q" value="small">Pequeña</label><label><input type="radio" name="q" value="normal" checked>Normal</label><label><input type="radio" name="q" value="high">Alta</label>
@@ -157,6 +159,7 @@ section{display:grid;gap:6px}
   <div class="card">
    <div class="row"><span>Atajo<small>Iniciar o detener la grabación</small></span><kbd>Ctrl+Alt+R</kbd></div>
    <div class="row"><span>Abrir al iniciar sesión</span><input class="switch" name="login" type="checkbox" role="switch" aria-label="Abrir al iniciar sesión" checked></div>
+   <div class="row"><span>Actualizaciones<small><span class="newv">Versión 0.2.0 disponible<i class="nw" role="img" aria-label="Versión nueva"></i></span><br>Activado: se instala sola.<br>Desactivado: te avisa al abrir la app.</small></span><input class="switch" name="updates" type="checkbox" role="switch" aria-label="Actualizar automáticamente"></div>
    <div class="row"><span>Guardar en<small id="dir"></small></span><span id="choose"></span></div>
   </div>
  </details>
@@ -243,6 +246,7 @@ const menu=$('#menu');
 function item(label,o={}){const li=document.createElement('li');li.setAttribute('role',o.role||'menuitem');li.tabIndex=0;li.textContent=label;if(o.on)li.classList.add('on');if(o.head)li.classList.add('head');if(o.k){const k=document.createElement('span');k.className='k';k.textContent=o.k;li.appendChild(k)}
  if(o.fn){li.onclick=()=>{closeMenu();o.fn()};li.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();li.click()}}}return li}
 const hr=()=>document.createElement('hr');
+function upd(){const li=item('Actualizar a 0.2.0',{fn:()=>toast('Ceibo Cap','Abriendo la descarga de la versión 0.2.0')});const d=document.createElement('i');d.className='nw';d.setAttribute('role','img');d.setAttribute('aria-label','Versión nueva');li.append(d);return li}
 function buildMenu(){menu.innerHTML='';
  if(rec){menu.append(item('Detener grabación  '+fmt(elapsed()),{head:1,fn:stopRec}))}
  else{menu.append(item('Grabar pantalla completa',{head:1,on:target==='screen',fn:()=>{target='screen';persist();startRec()}}));
@@ -251,7 +255,7 @@ function buildMenu(){menu.innerHTML='';
   menu.append(hr(),item('Audio del sistema',{on:S.sys,fn:()=>{S.sys=!S.sys;persist();syncForm();toast('Audio del sistema',S.sys?'Activado':'Desactivado')}}),item('Micrófono',{on:S.mic,fn:()=>{S.mic=!S.mic;persist();syncForm();toast('Micrófono',S.mic?'Activado':'Desactivado')}}))}
  const look=item('Apariencia',{});look.classList.add('sub');const lul=document.createElement('ul');lul.className='submenu';
  [['light','Claro'],['auto','Auto'],['dark','Oscuro']].forEach(([v,l])=>lul.append(item(l,{on:theme===v,fn:()=>setTheme(v)})));look.append(lul);
- menu.append(hr(),item('Abrir carpeta de grabaciones',{fn:()=>toast('Abriendo carpeta',S.folder)}),look,item('Ajustes…',{k:'',fn:openWin}),hr(),item('Salir',{k:'',fn:()=>{if(rec)stopRec();quit=true;$('#gone').classList.add('on');$('#desktop').classList.add('quit')}}))}
+ menu.append(hr(),item('Abrir carpeta de grabaciones',{fn:()=>toast('Abriendo carpeta',S.folder)}),look,item('Ajustes…',{k:'',fn:openWin}),...(rec?[]:[upd()]),hr(),item('Salir',{k:'',fn:()=>{if(rec)stopRec();quit=true;$('#gone').classList.add('on');$('#desktop').classList.add('quit')}}))}
 function openMenu(){buildMenu();menu.hidden=false;menu.querySelector('li').focus()}
 function closeMenu(){menu.hidden=true}
 document.addEventListener('mousedown',e=>{if(!menu.hidden&&!menu.contains(e.target)&&!e.target.closest('.tray,.caret'))closeMenu()});

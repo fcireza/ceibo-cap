@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo} from './lib.js';
 
 test('formatElapsed', () => {
     assert.equal(formatElapsed(0), '00:00');
@@ -41,4 +41,13 @@ test('notifyFlags: valores por defecto si falla la lectura', () => {
     assert.deepEqual(notifyFlags(null), {notifyStart: false, notifySaved: true});
     assert.deepEqual(notifyFlags({notifyStart: true, notifySaved: false}), {notifyStart: true, notifySaved: false});
     assert.deepEqual(notifyFlags({}), {notifyStart: false, notifySaved: true});
+});
+
+test('parseUpdateInfo returns the new version only when one is available', () => {
+    assert.deepEqual(
+        parseUpdateInfo('{"available":true,"current":"0.1.0","latest":"0.2.0","url":"https://x/y"}'),
+        {version: '0.2.0', url: 'https://x/y'});
+    assert.equal(parseUpdateInfo('{"available":false,"current":"0.1.0","latest":null,"url":null}'), null);
+    assert.equal(parseUpdateInfo('Estás al día (0.1.0).'), null);
+    assert.equal(parseUpdateInfo(''), null);
 });

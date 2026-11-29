@@ -10,6 +10,7 @@ mod notify;
 mod recorder;
 mod settings_window;
 mod tray;
+mod update_check;
 mod window_list;
 
 use ceibo_core::settings::resolve_settings_path;
@@ -25,6 +26,10 @@ pub struct AppState {
     pub recorder: Mutex<recorder::RecorderState<recorder::Active>>,
     pub recording_menu: Mutex<Option<Menu<Wry>>>,
     pub lister: Box<dyn window_list::WindowLister>,
+    /// Versión nueva encontrada al abrir o en el chequeo diario.
+    pub update: Mutex<Option<ceibo_core::update::Release>>,
+    /// Paquete ya descargado y verificado que se instala al cerrar la app (actualización automática).
+    pub staged: Mutex<Option<std::path::PathBuf>>,
 }
 
 fn main() {
@@ -58,12 +63,15 @@ fn main() {
             recorder: Mutex::new(recorder::RecorderState::Idle),
             recording_menu: Mutex::new(None),
             lister: window_list::default_lister(),
+            update: Mutex::new(None),
+            staged: Mutex::new(None),
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_settings,
             commands::set_appearance,
             commands::save_settings,
             commands::get_launch_at_login,
+            commands::get_update_info,
             commands::get_platform,
             commands::get_presets,
             commands::get_recordings_dir,
@@ -84,6 +92,7 @@ fn main() {
             if let Err(e) = app.global_shortcut().register(shortcut) {
                 eprintln!("ceibo: no se pudo registrar Ctrl+Alt+R: {e}");
             }
+            update_check::spawn(&handle);
             std::thread::spawn(move || loop {
                 std::thread::sleep(Duration::from_secs(1));
                 recorder::tick(&handle);
@@ -93,7 +102,10 @@ fn main() {
         .build(tauri::generate_context!());
 
     match built {
-        Ok(app) => app.run(move |_app, event| {
+        Ok(app) => app.run(move |app, event| {
+            if let RunEvent::Exit = event {
+                update_check::apply_staged(app);
+            }
             // La app vive en la bandeja: cerrar Ajustes no la termina.
             if let RunEvent::ExitRequested { api, code, .. } = event {
                 if code.is_none() && !settings_only {

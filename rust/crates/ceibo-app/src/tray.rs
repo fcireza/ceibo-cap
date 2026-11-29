@@ -3,14 +3,15 @@
 use crate::menu_model::{
     idle_entries, recording_entries, stopping_entries, stopping_tooltip, tooltip, Entry,
     ID_APPEARANCE, ID_APPEARANCE_PREFIX, ID_MIC, ID_OPEN_FOLDER, ID_QUIT, ID_RECORD_SCREEN,
-    ID_SETTINGS, ID_STOP, ID_SYSTEM_AUDIO, ID_WINDOW_PREFIX,
+    ID_SETTINGS, ID_STOP, ID_SYSTEM_AUDIO, ID_UPDATE, ID_WINDOW_PREFIX,
 };
 use crate::{icon, recorder, settings_window, AppState};
 use ceibo_core::paths::recordings_dir;
 use ceibo_core::record::Target;
 use ceibo_core::settings::{Appearance, Settings};
 use tauri::menu::{
-    CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu,
+    CheckMenuItem, IconMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, MenuItemKind,
+    PredefinedMenuItem, Submenu,
 };
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Wry};
@@ -44,6 +45,14 @@ fn append_all(
                 *c,
                 None::<&str>,
             )?)?,
+            Entry::Update { id, text } => add(&IconMenuItem::with_id(
+                app,
+                id,
+                text,
+                true,
+                Some(icon::update_dot()),
+                None::<&str>,
+            )?)?,
             Entry::Submenu { id, text, items } => {
                 let sub = Submenu::with_id(app, id, text, true)?;
                 append_all(app, items, &mut |i| sub.append(i))?;
@@ -63,7 +72,11 @@ fn build_menu(app: &AppHandle, entries: &[Entry]) -> tauri::Result<Menu<Wry>> {
 fn idle_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let state = app.state::<AppState>();
     let settings = Settings::load(&state.settings_path);
-    build_menu(app, &idle_entries(&settings, &state.lister.list()))
+    let update = crate::update_check::known(app).map(|r| r.version);
+    build_menu(
+        app,
+        &idle_entries(&settings, &state.lister.list(), update.as_deref()),
+    )
 }
 
 fn set_menu(app: &AppHandle, menu: Menu<Wry>, tip: &str, recording: bool) {
@@ -202,6 +215,7 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
         ID_MIC => toggle_setting(app, |s| s.mic = !s.mic),
         ID_SETTINGS => settings_window::show(app),
         ID_OPEN_FOLDER => open_folder(app),
+        ID_UPDATE => crate::update_check::install_now(app),
         ID_QUIT => recorder::quit(app),
         other => {
             if let Some(key) = other.strip_prefix(ID_APPEARANCE_PREFIX) {

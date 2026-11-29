@@ -31,6 +31,25 @@
     }
   }));
 
+  // Versión instalada y, si hay, la nueva con su punto naranja (lo que encontró la app al abrirse).
+  async function showVersion() {
+    const info = await invoke('get_update_info');
+    const ver = document.getElementById('ver');
+    ver.textContent = 'Versión ' + info.current;
+    document.getElementById('upd-new').hidden = !info.available;
+    if (info.available) {
+      document.getElementById('upd-ver').textContent = 'Versión ' + info.available + ' disponible';
+      const sep = document.createTextNode(' · ');
+      const span = document.createElement('span');
+      span.className = 'newv';
+      span.append(info.available + ' disponible');
+      const dot = document.createElement('i');
+      dot.className = 'nw';
+      span.append(dot);
+      ver.append(sep, span);
+    }
+  }
+
   let presets = [];
   let saved = null; // lo guardado en disco
   let draft = null; // lo que muestran los controles
@@ -97,6 +116,7 @@
   // cambios pendientes, vuelve a leer al recuperar el foco.
   window.addEventListener('focus', () => {
     if (saved && !L.isDirty(draft, saved)) load().catch(() => {});
+    showVersion().catch(() => {});
   });
 
   (async function init() {
@@ -104,6 +124,7 @@
       invoke('get_presets'), invoke('get_recordings_dir'),
     ]);
     presets = p;
+    await showVersion();
     document.getElementById('dir').textContent = dir;
     await load();
   })().catch((err) => { msg.textContent = String(err); });

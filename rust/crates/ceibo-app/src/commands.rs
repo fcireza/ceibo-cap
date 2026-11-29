@@ -79,6 +79,21 @@ pub fn set_appearance(
     Ok(())
 }
 
+#[derive(Debug, Serialize)]
+pub struct UpdateInfo {
+    pub current: &'static str,
+    /// Versión nueva disponible, si se conoce.
+    pub available: Option<String>,
+}
+
+#[tauri::command]
+pub fn get_update_info(app: AppHandle) -> UpdateInfo {
+    UpdateInfo {
+        current: ceibo_core::update::current_version(),
+        available: crate::update_check::known(&app).map(|r| r.version),
+    }
+}
+
 #[tauri::command]
 pub fn get_launch_at_login(app: AppHandle) -> bool {
     app.autolaunch().is_enabled().unwrap_or(false)

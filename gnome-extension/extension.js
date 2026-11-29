@@ -13,7 +13,7 @@ import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo} from './lib.js';
 
 const STOP_TIMEOUT_SECONDS = 10;
 // Tras disable(): ventana máxima antes de forzar la salida de la CLI.
@@ -240,6 +240,14 @@ export default class CeiboExtension extends Extension {
         const prefs = new PopupMenu.PopupMenuItem('Ajustes…');
         prefs.connect('activate', () => this._openSettingsWindow());
         menu.addMenuItem(prefs);
+        // «Actualizar a X ●»: solo aparece cuando `ceibo update --json` informa una versión nueva.
+        it.update = new PopupMenu.PopupMenuItem('');
+        it.update.visible = false;
+        it.update.connect('activate', () => {
+            if (this._update)
+                Gio.AppInfo.launch_default_for_uri(this._update.url, null);
+        });
+        menu.addMenuItem(it.update);
         menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
         const quit = new PopupMenu.PopupMenuItem('Salir');
@@ -247,8 +255,10 @@ export default class CeiboExtension extends Extension {
         menu.addMenuItem(quit);
 
         this._menuSignalId = menu.connect('open-state-changed', (_m, open) => {
-            if (open)
+            if (open) {
                 this._loadCeiboSettings();
+                this._checkForUpdate();
+            }
         });
         this._refreshMenu();
     }
@@ -261,6 +271,7 @@ export default class CeiboExtension extends Extension {
         it.stop.visible = recording;
         it.screen.visible = !recording;
         it.windows.visible = !recording;
+        it.update.visible = !recording && !!this._update;
         const isScreen = this._gsettings.get_string('last-target') === 'screen';
         it.screen.setOrnament(isScreen ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
     }
@@ -320,6 +331,30 @@ export default class CeiboExtension extends Extension {
         const out = await runCapture([ceibo, 'settings', 'set', key, state ? 'on' : 'off'], this._cancellable);
         if (out === null && gen === this._gen)
             this._notify('Ceibo Cap', 'No se pudo guardar el ajuste.');
+    }
+
+    // Pregunta a `ceibo update --json` (como mucho una vez cada 6 horas) y muestra «Actualizar a X ●».
+    async _checkForUpdate() {
+        const now = GLib.get_monotonic_time() / 1e6;
+        if (this._lastUpdateCheck !== undefined && now - this._lastUpdateCheck < 6 * 3600)
+            return;
+        const ceibo = this._findProgram('ceibo');
+        if (!ceibo)
+            return;
+        this._lastUpdateCheck = now;
+        const gen = this._gen;
+        const info = parseUpdateInfo(await runCapture([ceibo, 'update', '--json'], this._cancellable, 30));
+        if (gen !== this._gen || !this._items.update)
+            return;
+        const notify = info && (!this._update || this._update.version !== info.version);
+        this._update = info;
+        const item = this._items.update;
+        if (info) {
+            item.label.clutter_text.set_markup(`Actualizar a ${info.version} <span foreground="#f08a1c">●</span>`);
+            if (notify)
+                this._notify('Ceibo Cap', `Hay una versión nueva: ${info.version}. Usá «Actualizar a ${info.version}» en el menú.`);
+        }
+        this._refreshMenu();
     }
 
     _openSettingsWindow() {

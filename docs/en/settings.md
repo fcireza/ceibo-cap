@@ -29,6 +29,7 @@ If you change a Video or Sound value by hand, the quality becomes **Custom** (*P
 | Notices | Missing permission (or `ffmpeg`) | always | always |
 | General | Shortcut | ⌥⌘R (macOS), Ctrl+Alt+R (Windows and Linux) | fixed |
 | General | Open at login | yes / no | no |
+| General | Updates (automatic: installed when the app closes) | yes / no | no |
 | General | Save to | destination folder (macOS only) | `~/Movies/Grabaciones` |
 
 If the folder chosen on macOS is deleted or unmounted, Ceibo Cap goes back to the default folder and tells you once.

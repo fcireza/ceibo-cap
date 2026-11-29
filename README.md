@@ -116,36 +116,17 @@ cd rust && cargo build --release -p ceibo-app -p ceibo-cli
 gnome-extensions enable ceibo@fcireza.github.io   # en Wayland: cerrá sesión y volvé a entrar
 ```
 
-## Privacidad
-
-Todo ocurre en tu equipo. Ceibo Cap no sube nada, no pide cuentas y no tiene telemetría. Los videos se guardan en `~/Movies/Grabaciones` (macOS) o en tu carpeta de Videos, dentro de `Grabaciones`. Solo pide los permisos de pantalla y, si activás el micrófono, el de micrófono.
-
-## Estructura
-
-```
-Sources/ceibo/        app de macOS (Swift: barra de menú, Ajustes, grabación)
-rust/                 núcleo compartido, CLI `ceibo` y app de bandeja `ceibo-app` (Windows y Linux)
-gnome-extension/      extensión de GNOME Shell
-brand/                logo y assets generados desde una sola geometría
-docs/                 documentación (es y en), releases, plataformas y capturas
-design/ceibo-cap/     diseño: Ajustes, menú, demos por sistema y logo
-scripts/  linux/  windows/    instalación, empaquetado y firma
-.github/workflows/    CI, release en borrador y escaneos
-```
-
-## La marca
-
-El logo es un ramo de pétalos en C de la flor del ceibo, casi pegados y cada vez más transparentes, como sombras que se arrastran desde el mismo punto: el punto rojo de grabar. `python3 brand/gen_assets.py` regenera todos los archivos (`brand/svg`, `brand/png`) y `./scripts/make-icns.sh` actualiza los recursos de macOS.
-
-## Desarrollo
-
-```sh
-swift build -c release                         # app de macOS
-cd rust && cargo test --workspace --locked      # núcleo, CLI y app de bandeja
-```
-
-El CI corre en cada pull request y a mano: compilación y empaquetado en macOS, Rust en Ubuntu y Windows, validación de la extensión, escaneo de secretos y auditoría de los workflows. Las releases salen como **borrador** para que las publiques vos.
-
 ## Licencia
 
-Todavía sin definir.
+[MIT](LICENSE): usalo, modificalo y compartilo, conservando el aviso de copyright.
+
+---
+
+<p align="center">
+  <strong>Un clic y graba.</strong><br>
+  Hecho para grabar la pantalla sin pensar en nada más.<br>
+  Si te sirvió, dejá una ⭐ en <a href="https://github.com/fcireza/ceibo-cap">GitHub</a>.
+</p>
+<p align="center"><img src="brand/svg/mark-color.svg" alt="Ceibo Cap" width="120"></p>
+
+<p align="center"><sub>By <a href="https://github.com/fcireza">@fcireza</a></sub></p>

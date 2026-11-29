@@ -44,3 +44,15 @@ export function notifyFlags(settings) {
         notifySaved: settings ? settings.notifySaved !== false : true,
     };
 }
+
+// Salida de `ceibo update --json`: {version, url} si hay una versión nueva, si no null.
+export function parseUpdateInfo(text) {
+    try {
+        const v = JSON.parse(String(text));
+        if (v && v.available === true && typeof v.latest === 'string' && typeof v.url === 'string')
+            return {version: v.latest, url: v.url};
+    } catch (_e) {
+        // salida que no es JSON: sin actualización conocida
+    }
+    return null;
+}

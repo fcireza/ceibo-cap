@@ -5,7 +5,7 @@
   // Todo lo que edita la ventana. `lastTarget` lo maneja el menú y no cuenta como cambio.
   const EDITABLE_KEYS = [
     'resolution', 'fps', 'codec', 'audio', 'systemAudio', 'mic',
-    'notifySaved', 'notifyStart', 'notifyDisk', 'notifyBig', 'notifyBigGb', 'launchAtLogin',
+    'notifySaved', 'notifyStart', 'notifyDisk', 'notifyBig', 'notifyBigGb', 'launchAtLogin', 'autoUpdate',
   ];
   const QUALITY_KEYS = ['resolution', 'fps', 'codec', 'audio'];
 

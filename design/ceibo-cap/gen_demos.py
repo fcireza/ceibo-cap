@@ -187,6 +187,7 @@ const menu=$('#menu');
 function item(label,o={}){const li=document.createElement('li');li.setAttribute('role',o.role||'menuitem');li.tabIndex=0;li.textContent=label;if(o.on)li.classList.add('on');if(o.head)li.classList.add('head');if(o.k){const k=document.createElement('span');k.className='k';k.textContent=o.k;li.appendChild(k)}
  if(o.fn){li.onclick=()=>{closeMenu();o.fn()};li.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();li.click()}}}return li}
 const hr=()=>document.createElement('hr');
+function upd(){const li=item('Actualizar a 0.2.0',{fn:()=>toast('Ceibo Cap','Abriendo la descarga de la versión 0.2.0')});const d=document.createElement('i');d.className='nw';d.setAttribute('role','img');d.setAttribute('aria-label','Versión nueva');li.append(d);return li}
 function buildMenu(){menu.innerHTML='';
  if(rec){menu.append(item('Detener grabación  '+fmt(elapsed()),{head:1,fn:stopRec}))}
  else{menu.append(item('Grabar pantalla completa',{head:1,on:target==='screen',fn:()=>{target='screen';persist();startRec()}}));
@@ -195,7 +196,7 @@ function buildMenu(){menu.innerHTML='';
   menu.append(hr(),item('Audio del sistema',{on:S.sys,fn:()=>{S.sys=!S.sys;persist();syncForm();toast('Audio del sistema',S.sys?'Activado':'Desactivado')}}),item('Micrófono',{on:S.mic,fn:()=>{S.mic=!S.mic;persist();syncForm();toast('Micrófono',S.mic?'Activado':'Desactivado')}}))}
  const look=item('Apariencia',{});look.classList.add('sub');const lul=document.createElement('ul');lul.className='submenu';
  [['light','Claro'],['auto','Auto'],['dark','Oscuro']].forEach(([v,l])=>lul.append(item(l,{on:theme===v,fn:()=>setTheme(v)})));look.append(lul);
- menu.append(hr(),item('Abrir carpeta de grabaciones',{fn:()=>toast('Abriendo carpeta',S.folder)}),look,item('Ajustes…',{k:'@@PREFS@@',fn:openWin}),hr(),item('Salir',{k:'@@QUIT@@',fn:()=>{if(rec)stopRec();quit=true;$('#gone').classList.add('on');$('#desktop').classList.add('quit')}}))}
+ menu.append(hr(),item('Abrir carpeta de grabaciones',{fn:()=>toast('Abriendo carpeta',S.folder)}),look,item('Ajustes…',{k:'@@PREFS@@',fn:openWin}),...(rec?[]:[upd()]),hr(),item('Salir',{k:'@@QUIT@@',fn:()=>{if(rec)stopRec();quit=true;$('#gone').classList.add('on');$('#desktop').classList.add('quit')}}))}
 function openMenu(){buildMenu();menu.hidden=false;menu.querySelector('li').focus()}
 function closeMenu(){menu.hidden=true}
 document.addEventListener('mousedown',e=>{if(!menu.hidden&&!menu.contains(e.target)&&!e.target.closest('.tray,.caret'))closeMenu()});
@@ -281,6 +282,7 @@ def build(os_id):
         f2 = f2.replace('<span>Falta un permiso<small>Siempre se avisa, con un botón para abrir Ajustes del Sistema</small></span>', '<span>Falta ffmpeg<small>Siempre se avisa, con las instrucciones para instalarlo</small></span>')
         f2 = f2.replace('<button type="button" class="btn" id="choose">Cambiar…</button>', '<span id="choose"></span>')
     f2 = f2.replace(' autocomplete="off"', ' autocomplete="off" onsubmit="return false"')
+    f2 = f2.replace('onsubmit="return false">', 'onsubmit="return false"><p class="muted" style="text-align:center;margin:0;font-size:12px">Versión 0.1.0 · <span class="newv">0.2.0 disponible<i class="nw" role="img" aria-label="Versión nueva"></i></span></p>', 1)
     if os_id == "linux":
         session = '<label style="display:flex;gap:6px;align-items:center">Sesión <select id="sess"><option value="x11">X11</option><option value="wayland">Wayland</option></select></label>'
         sessjs = "$('#sess').onchange=e=>{session=e.target.value;toast('Sesión',session==='wayland'?'Wayland: la captura todavía no está disponible':'X11: la captura funciona')};"

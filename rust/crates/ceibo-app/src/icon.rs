@@ -12,6 +12,21 @@ pub fn tray_image(recording: bool) -> Option<Image<'static>> {
     Image::from_bytes(bytes).ok()
 }
 
+/// Punto naranja de «Actualizar a X» en el menú (círculo de 16 px con borde suave).
+pub fn update_dot() -> Image<'static> {
+    const SIZE: u32 = 16;
+    let mut rgba = Vec::with_capacity((SIZE * SIZE * 4) as usize);
+    let c = (SIZE as f32 - 1.0) / 2.0;
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            let d = ((x as f32 - c).powi(2) + (y as f32 - c).powi(2)).sqrt();
+            let alpha = (5.5 - d).clamp(0.0, 1.0);
+            rgba.extend_from_slice(&[0xf0, 0x8a, 0x1c, (alpha * 255.0) as u8]);
+        }
+    }
+    Image::new_owned(rgba, SIZE, SIZE)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -30,6 +45,16 @@ mod tests {
         let (rw, rh) = png_size(RECORDING);
         assert_eq!(iw, ih);
         assert_eq!((iw, ih), (rw, rh));
+    }
+
+    #[test]
+    fn update_dot_is_an_orange_disc_with_transparent_corners() {
+        let img = update_dot();
+        let px = img.rgba();
+        assert_eq!((img.width(), img.height()), (16, 16));
+        let at = |x: usize, y: usize| &px[(y * 16 + x) * 4..(y * 16 + x) * 4 + 4];
+        assert_eq!(at(8, 8), [0xf0, 0x8a, 0x1c, 255]);
+        assert_eq!(at(0, 0)[3], 0);
     }
 
     #[test]

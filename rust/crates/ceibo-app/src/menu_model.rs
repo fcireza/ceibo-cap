@@ -15,6 +15,7 @@ pub const ID_SETTINGS: &str = "settings";
 pub const ID_OPEN_FOLDER: &str = "open_folder";
 pub const ID_APPEARANCE: &str = "appearance";
 pub const ID_APPEARANCE_PREFIX: &str = "appearance:";
+pub const ID_UPDATE: &str = "update";
 pub const ID_QUIT: &str = "quit";
 pub const ID_STOP: &str = "stop";
 pub const ID_SAVING: &str = "saving";
@@ -31,6 +32,11 @@ pub enum Entry {
         id: String,
         text: String,
         items: Vec<Entry>,
+    },
+    /// «Actualizar a X»: se dibuja con un punto naranja al lado.
+    Update {
+        id: String,
+        text: String,
     },
     Separator,
 }
@@ -90,7 +96,12 @@ fn appearance_menu(current: Appearance) -> Entry {
 }
 
 /// Menú en reposo, en el orden exacto del diseño.
-pub fn idle_entries(settings: &Settings, windows: &[WindowEntry]) -> Vec<Entry> {
+/// `update` es la versión nueva disponible, si se conoce: solo entonces aparece el ítem de actualizar.
+pub fn idle_entries(
+    settings: &Settings,
+    windows: &[WindowEntry],
+    update: Option<&str>,
+) -> Vec<Entry> {
     let window_items = if windows.is_empty() {
         vec![Entry::Item {
             id: ID_NO_WINDOWS.into(),
@@ -110,7 +121,7 @@ pub fn idle_entries(settings: &Settings, windows: &[WindowEntry]) -> Vec<Entry> 
             })
             .collect()
     };
-    vec![
+    let mut entries = vec![
         check(
             ID_RECORD_SCREEN,
             "Grabar pantalla completa",
@@ -130,7 +141,22 @@ pub fn idle_entries(settings: &Settings, windows: &[WindowEntry]) -> Vec<Entry> 
         item(ID_SETTINGS, "Ajustes…"),
         Entry::Separator,
         item(ID_QUIT, "Salir"),
-    ]
+    ];
+    if let Some(version) = update {
+        // Va justo después de «Ajustes…», con un punto naranja (lo pone `tray.rs`).
+        let at = entries
+            .iter()
+            .position(|e| matches!(e, Entry::Item { id, .. } if id == ID_SETTINGS))
+            .map_or(entries.len(), |p| p + 1);
+        entries.insert(
+            at,
+            Entry::Update {
+                id: ID_UPDATE.into(),
+                text: format!("Actualizar a {version}"),
+            },
+        );
+    }
+    entries
 }
 
 /// Menú mientras se graba: «Detener grabación» reemplaza los ítems de grabar.
@@ -184,7 +210,9 @@ mod tests {
         entries
             .iter()
             .map(|e| match e {
-                Entry::Item { text, .. } | Entry::Submenu { text, .. } => text.clone(),
+                Entry::Item { text, .. }
+                | Entry::Submenu { text, .. }
+                | Entry::Update { text, .. } => text.clone(),
                 Entry::Separator => "---".into(),
             })
             .collect()
@@ -192,7 +220,7 @@ mod tests {
 
     #[test]
     fn idle_menu_has_exact_order_and_texts() {
-        let e = idle_entries(&Settings::default(), &[]);
+        let e = idle_entries(&Settings::default(), &[], None);
         assert_eq!(
             texts(&e),
             [
@@ -236,7 +264,7 @@ mod tests {
             last_target: "0x1".into(),
             ..Settings::default()
         };
-        let e = idle_entries(&s, &[]);
+        let e = idle_entries(&s, &[], None);
         let checked = |i: usize| match &e[i] {
             Entry::Item { checked, .. } => *checked,
             _ => None,
@@ -244,7 +272,7 @@ mod tests {
         assert_eq!(checked(0), Some(false));
         assert_eq!(checked(3), Some(false));
         assert_eq!(checked(4), Some(true));
-        let e = idle_entries(&Settings::default(), &[]);
+        let e = idle_entries(&Settings::default(), &[], None);
         assert!(matches!(
             &e[0],
             Entry::Item {
@@ -256,7 +284,7 @@ mod tests {
 
     #[test]
     fn empty_window_list_shows_one_disabled_item() {
-        let e = idle_entries(&Settings::default(), &[]);
+        let e = idle_entries(&Settings::default(), &[], None);
         match &e[1] {
             Entry::Submenu { items, .. } => {
                 assert_eq!(items.len(), 1);
@@ -282,7 +310,7 @@ mod tests {
                 title: "Dos".into(),
             },
         ];
-        match &idle_entries(&s, &w)[1] {
+        match &idle_entries(&s, &w, None)[1] {
             Entry::Submenu { items, .. } => {
                 assert_eq!(
                     items[1],
@@ -317,7 +345,7 @@ mod tests {
             appearance: Appearance::Dark,
             ..Settings::default()
         };
-        for entries in [idle_entries(&s, &[]), recording_entries(1, &s)] {
+        for entries in [idle_entries(&s, &[], None), recording_entries(1, &s)] {
             let sub = entries
                 .iter()
                 .find_map(|e| match e {
@@ -355,5 +383,17 @@ mod tests {
                 ]
             );
         }
+    }
+
+    #[test]
+    fn update_item_appears_only_with_a_new_version_and_never_while_recording() {
+        let none = texts(&idle_entries(&Settings::default(), &[], None));
+        assert!(!none.iter().any(|t| t.starts_with("Actualizar")));
+        let some = texts(&idle_entries(&Settings::default(), &[], Some("0.2.0")));
+        let settings = some.iter().position(|t| t == "Ajustes…").expect("ajustes");
+        assert_eq!(some[settings + 1], "Actualizar a 0.2.0");
+        assert!(!texts(&recording_entries(5, &Settings::default()))
+            .iter()
+            .any(|t| t.starts_with("Actualizar")));
     }
 }

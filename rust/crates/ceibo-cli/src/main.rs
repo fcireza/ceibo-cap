@@ -152,10 +152,63 @@ fn set_setting(key: &str, value: &str) -> Result<(), Failure> {
     Ok(())
 }
 
+/// Imprime si hay una versión nueva. Sin `gh` con sesión no puede saberlo y lo dice.
+/// Con `--json` imprime `{"current","latest","available","url"}` (lo usa la extensión de GNOME).
+fn update(json: bool) {
+    let current = ceibo_core::update::current_version();
+    let latest = ceibo_core::update::fetch_latest();
+    if json {
+        let newer = latest
+            .as_ref()
+            .filter(|r| ceibo_core::update::is_newer(current, &r.version));
+        let v = serde_json::json!({
+            "current": current,
+            "latest": newer.map(|r| r.version.clone()),
+            "available": newer.is_some(),
+            "url": newer.map(|r| r.url.clone()),
+        });
+        println!("{v}");
+        return;
+    }
+    match latest {
+        None => println!(
+            "No se pudo consultar las versiones (hace falta la CLI `gh` con sesión). Instalada: {current}."
+        ),
+        Some(r) if ceibo_core::update::is_newer(current, &r.version) => {
+            println!("Hay una versión nueva: {} (instalada: {current}).\n{}", r.version, r.url);
+        }
+        Some(_) => println!("Estás al día ({current})."),
+    }
+}
+
+/// `ceibo update --install`: baja la versión nueva, verifica la suma y la instala cuando este comando termine.
+fn install_update() -> Result<(), Failure> {
+    let current = ceibo_core::update::current_version();
+    let Some(r) = ceibo_core::update::available_update(current) else {
+        println!("Estás al día ({current}), o no se pudo consultar (hace falta `gh` con sesión).");
+        return Ok(());
+    };
+    println!("Descargando la versión {}…", r.version);
+    let asset = ceibo_core::updater::download_and_verify(&r.version).map_err(Failure::Runtime)?;
+    ceibo_core::updater::spawn_apply(&asset, std::process::id(), None).map_err(Failure::Runtime)?;
+    println!(
+        "Listo: la versión {} queda instalada en unos segundos.",
+        r.version
+    );
+    Ok(())
+}
+
 fn run(args: &[String]) -> Result<(), Failure> {
     match cli::parse(args).map_err(Failure::Invalid)? {
         Command::Help => print!("{}", cli::HELP),
-        Command::Version => println!("ceibo {}", env!("CARGO_PKG_VERSION")),
+        Command::Version => println!("ceibo {}", ceibo_core::update::current_version()),
+        Command::Update { json, install } => {
+            if install {
+                install_update()?;
+            } else {
+                update(json);
+            }
+        }
         Command::ShowSettings => {
             let path = settings_path().map_err(Failure::Runtime)?;
             let json = serde_json::to_string_pretty(&Settings::load(&path))

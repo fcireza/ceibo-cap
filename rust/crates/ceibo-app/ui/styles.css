@@ -52,3 +52,6 @@ details.sec>summary::before{content:"";width:0;height:0;border-left:5px solid va
 details.sec[open]>summary::before{transform:rotate(90deg)}
 details.sec>summary h2{margin:0}
 @media (prefers-reduced-motion:reduce){details.sec>summary::before{transition:none}}
+.ver{margin:0;text-align:center;color:var(--muted);font-size:12px}
+.newv{display:inline-flex;align-items:center;gap:5px;color:var(--text);font-weight:600}
+.nw{display:inline-block;width:8px;height:8px;border-radius:50%;background:#f08a1c;flex:none}
