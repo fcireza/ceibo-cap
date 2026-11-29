@@ -24,11 +24,15 @@
 
 ## Documentation
 
-- [Releasing](docs/RELEASING.md): how a version is published, which files come out and how to sign.
-- [Linux and Windows](docs/PLATFORMS.md): plan, status and limits of each system.
-- [GNOME extension](gnome-extension/README.md): a native indicator in the top bar.
-- [Design](docs/design/): Settings and menu mockups, and a working demo per system.
-- [Security](SECURITY.md): what the app does, which permissions it asks for and how to report an issue.
+- [Index](docs/en/README.md): starting point of the English documentation.
+- [Installation](docs/en/install.md): macOS, Windows, Linux and GNOME; update and remove.
+- [Usage](docs/en/usage.md): recording, the menu, shortcuts and where videos go.
+- [Settings](docs/en/settings.md): every setting, the presets and the defaults.
+- [Command line](docs/en/cli.md): the `ceibo` command on Windows and Linux.
+- [How it works](docs/en/how-it-works.md): architecture, capture per system, data and privacy.
+- [Troubleshooting](docs/en/troubleshooting.md): symptoms, causes and fixes.
+- [Development](docs/en/development.md): build, test, CI, releases, brand and design.
+- [Releasing](docs/RELEASING.md), [Linux and Windows](docs/PLATFORMS.md), [GNOME extension](gnome-extension/README.md), [Design](docs/design/README.md) and [Security](SECURITY.md).
 
 ## How to use it
 

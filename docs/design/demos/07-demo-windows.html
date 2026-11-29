@@ -58,6 +58,7 @@ body{margin:0;overflow:hidden;font:13px/1.45 "Segoe UI Variable","Segoe UI",syst
 .os-windows .badge::after,.os-linux .badge::after{background:#222}
 .rec .badge{background:#d92d20}.rec .badge::after,.os-windows.rec .badge::after,.os-linux.rec .badge::after{background:#fff}
 .timer{font-variant-numeric:tabular-nums;font-weight:600;margin-left:6px}
+.logo{display:inline-flex}.logo svg{width:20px;height:20px;display:block}.logo.rec{display:none}body.rec .logo.rec{display:inline-flex}body.rec .logo.idle{display:none}
 .caret{background:none;border:0;color:inherit;cursor:pointer;padding:3px 5px;border-radius:5px;opacity:.85}
 .caret:hover{background:rgba(255,255,255,.2)}
 .menu{position:absolute;z-index:30;min-width:268px;background:var(--win);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:5px;box-shadow:0 14px 40px rgba(0,0,0,.45);list-style:none;margin:0}
@@ -116,8 +117,9 @@ section{display:grid;gap:6px}
 .sr{position:absolute;left:-9999px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body class="os-windows">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7a3a"/><stop offset=".55" stop-color="#ec3a22"/><stop offset="1" stop-color="#b8161c"/></linearGradient><linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb04a"/><stop offset=".6" stop-color="#ff6a2c"/><stop offset="1" stop-color="#e8351e"/></linearGradient></defs></svg>
 <div class="desktop" id="desktop">
- <header class="bar"><span aria-hidden="true">⌃</span><button class="tray" id="tray" aria-label="Ceibo Cap" type="button"><span class="badge"></span><span class="timer" id="timer"></span></button><button class="caret" id="caret" aria-label="Abrir menú" aria-haspopup="menu" type="button">▴</button><span class="clock" aria-hidden="true"></span></header>
+ <header class="bar"><span aria-hidden="true">⌃</span><button class="tray" id="tray" aria-label="Ceibo Cap" type="button"><span class="logo idle"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-15.99 0.14 103.40 103.40"><defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7a3a"/><stop offset=".55" stop-color="#ec3a22"/><stop offset="1" stop-color="#b8161c"/></linearGradient><linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb04a"/><stop offset=".6" stop-color="#ff6a2c"/><stop offset="1" stop-color="#e8351e"/></linearGradient></defs><g transform="translate(50 90)"><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="#8e8e93" fill-opacity="0.55" transform="rotate(11)"/><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="#8e8e93" fill-opacity="0.78" transform="rotate(0)"/><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="#8e8e93" fill-opacity="1" transform="rotate(-11)"/><circle r="8" cy="-1" fill="#8e8e93"/></g></svg></span><span class="logo rec"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-15.99 0.14 103.40 103.40"><g transform="translate(50 90)"><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="url(#g1)" fill-opacity="0.55" transform="rotate(11)"/><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="url(#g2)" fill-opacity="0.78" transform="rotate(0)"/><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="url(#g1)" fill-opacity="1" transform="rotate(-11)"/><circle r="8" cy="-1" fill="#d4121a" stroke="#ffffff" stroke-width="3.04"/></g></svg></span><span class="timer" id="timer"></span></button><button class="caret" id="caret" aria-label="Abrir menú" aria-haspopup="menu" type="button">▴</button><span class="clock" aria-hidden="true"></span></header>
  <ul class="menu" id="menu" role="menu" hidden aria-label="Ceibo Cap"></ul>
  <div class="window" id="win" role="dialog" aria-label="Ceibo Cap — Ajustes" hidden>
   <div class="chrome"><div class="t" style="text-align:left">Ceibo Cap — Ajustes</div><div class="wctl"><button aria-label="Minimizar" type="button">–</button><button aria-label="Maximizar" type="button">□</button><button class="x" id="wc" aria-label="Cerrar" type="button">✕</button></div></div>
@@ -148,14 +150,14 @@ section{display:grid;gap:6px}
    <div class="row"><span>Grabación iniciada<small>Útil si grabás con el atajo sin mirar el ícono</small></span><input class="switch" name="n_start" type="checkbox" role="switch" aria-label="Aviso de grabación iniciada"></div>
    <div class="row"><span>Poco espacio en disco<small>Avisa cuando queden menos de 10 GB libres</small></span><input class="switch" name="n_disk" type="checkbox" role="switch" aria-label="Aviso de poco espacio en disco" checked></div>
    <div class="row"><span>Archivo muy grande<small>Avisa una vez cuando la grabación pasa de…</small></span><span><select name="n_big_gb" aria-label="Tamaño que dispara el aviso"><option>2 GB</option><option selected>5 GB</option><option>10 GB</option></select> <input class="switch" name="n_big" type="checkbox" role="switch" aria-label="Aviso de archivo muy grande" checked></span></div>
-   <div class="row"><span>Falta un permiso<small>Siempre se avisa, con un botón para abrir Ajustes del Sistema</small></span><span class="muted">Siempre</span></div>
+   <div class="row"><span>Falta ffmpeg<small>Siempre se avisa, con las instrucciones para instalarlo</small></span><span class="muted">Siempre</span></div>
   </div>
  </section>
  <section aria-labelledby="h-g"><h2 id="h-g">General</h2>
   <div class="card">
    <div class="row"><span>Atajo<small>Iniciar o detener la grabación</small></span><kbd>Ctrl+Alt+R</kbd></div>
    <div class="row"><span>Abrir Rec al iniciar sesión</span><input class="switch" name="login" type="checkbox" role="switch" aria-label="Abrir Rec al iniciar sesión" checked></div>
-   <div class="row"><span>Guardar en<small id="dir"></small></span><button type="button" class="btn" id="choose">Cambiar…</button></div>
+   <div class="row"><span>Guardar en<small id="dir"></small></span><span id="choose"></span></div>
   </div>
  </section>
 </form>

@@ -1,0 +1,44 @@
+# Solución de problemas
+
+## macOS
+
+| Síntoma | Causa probable | Solución |
+| --- | --- | --- |
+| macOS vuelve a pedir el permiso de grabación después de cada compilación | La firma ad-hoc cambia en cada compilación y macOS la toma por otra app | Crear la identidad de firma local una vez: [Instalación](install.md#que-macos-no-vuelva-a-pedir-el-permiso). |
+| No aparece el ícono en la barra | La barra está llena (sobre todo con notch) | Cerrá alguna app de la barra o reordená los íconos con ⌘ + arrastrar. |
+| El video sale vacío o negro | Falta el permiso de grabación | Ajustes del Sistema → Privacidad y seguridad → Grabación de pantalla y audio del sistema: activá Ceibo Cap y reiniciá la app. |
+| No se oye el audio del sistema | Falta el permiso o la opción está apagada | Revisá que **Audio del sistema** esté activado en el menú o en Ajustes. |
+| Hay dos apps parecidas en Aplicaciones | Queda una `Ceibo.app` vieja | Volvé a correr `./scripts/install.sh`, que la mueve a la papelera, o borrala a mano. |
+| «La carpeta elegida no está disponible» | La carpeta se borró, se desmontó o no tiene permisos | Se usa `~/Movies/Grabaciones`; elegí otra en Ajustes → General. |
+| No se ve la ventana de Ajustes | Está detrás de otra | Menú → **Ajustes…** la trae al frente. |
+
+## Windows
+
+| Síntoma | Causa probable | Solución |
+| --- | --- | --- |
+| «No se encontró ffmpeg» | `ffmpeg` no está en el `PATH` | `winget install ffmpeg` y reabrí la terminal o la app. |
+| La grabación no tiene el audio del sistema | Todavía no está soportado en Windows | Es una limitación conocida: graba sin él y avisa. |
+| «En Windows hace falta indicar el micrófono con --mic-device NOMBRE.» | El micrófono necesita el nombre del dispositivo `dshow` | Pasalo con `--mic-device` o con la variable `CEIBO_MIC_DEVICE`. Ver los nombres con `ffmpeg -list_devices true -f dshow -i dummy`. |
+| El ícono no se ve en la bandeja | Windows lo esconde bajo la flecha ⌃ | Arrastralo a la barra o fijalo desde la configuración de la barra de tareas. |
+
+## Linux
+
+| Síntoma | Causa probable | Solución |
+| --- | --- | --- |
+| No graba y dice que Wayland no está disponible | La captura en Wayland todavía no está soportada | Iniciá sesión con X11. |
+| «No se encontró ffmpeg» | `ffmpeg` no está instalado | Instalalo con el gestor de paquetes de tu distribución. |
+| No se ve el ícono en GNOME | GNOME no muestra íconos de bandeja | Instalá la [extensión de GNOME](install.md#extensión-de-gnome) o la extensión «AppIndicator». |
+| El atajo Ctrl+Alt+R no hace nada | En Wayland los atajos globales pueden no funcionar | Con la extensión de GNOME el atajo lo registra el propio shell; si no, usá el menú. |
+| `ceibo-app` no arranca | Faltan `libwebkit2gtk-4.1` o `libayatana-appindicator` | Instalá esos paquetes. |
+
+## En cualquier sistema
+
+| Síntoma | Causa probable | Solución |
+| --- | --- | --- |
+| «ffmpeg terminó con error; el archivo puede faltar o estar incompleto» | `ffmpeg` falló al arrancar (pantalla, ventana o dispositivo inválidos) | Probá de nuevo con `--verbose` para ver el motivo. |
+| «ya existe; usa --force» | El `--output` apunta a un archivo existente | Elegí otro nombre o agregá `--force`. |
+| Los archivos pesan demasiado | La calidad **Alta** ronda 10 GB por hora en una Mac | Usá el preset **Normal** o **Pequeña** en Ajustes → Calidad. |
+| El aviso de espacio o de archivo grande no aparece | El aviso está apagado, o ya se mostró en esa grabación | Revisá Ajustes → Avisos. Se muestran una sola vez por grabación. |
+| Un ajuste no se aplicó | Falta apretar **Guardar** | Los cambios valen desde la próxima grabación y solo después de guardar. |
+
+Si el problema no está acá, abrí un issue en el repositorio con el sistema operativo, la versión y lo que dice el registro de `ffmpeg` con `--verbose`.

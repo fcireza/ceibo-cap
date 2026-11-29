@@ -10,6 +10,17 @@ import re, sys, pathlib
 
 here = pathlib.Path(__file__).resolve().parent
 src = (here / "02-una-pagina.html").read_text()
+brand = here.parent.parent / "brand" / "svg"
+def _inline(name):
+    t = (brand / name).read_text()
+    return re.sub(r'\s(width|height)="[^"]*"', "", t, count=2)
+LOGO_IDLE = _inline("menubar-idle.svg")
+_rec = _inline("menubar-recording.svg")
+# Gradients live in one always-rendered hidden svg: Chrome does not resolve paint servers
+# that sit inside an svg that starts hidden or display:none.
+GRAD_DEFS = re.search(r"<defs>.*?</defs>", _rec, re.S).group(0)
+LOGO_REC = re.sub(r"<defs>.*?</defs>", "", _rec, flags=re.S)
+LOGO = '<span class="logo idle">' + LOGO_IDLE + '</span><span class="logo rec">' + LOGO_REC + '</span>'
 form = re.search(r'(<form id="f".*?</form>)', src, re.S).group(1)
 base_css = re.search(r"<style>(.*?)</style>", src, re.S).group(1)
 # Keep the shared tokens and component rules of design 02, drop the page/window frame rules.
@@ -46,6 +57,7 @@ body{margin:0;overflow:hidden;font:13px/1.45 @@FONT@@;color:var(--text);backgrou
 .os-windows .badge::after,.os-linux .badge::after{background:#222}
 .rec .badge{background:#d92d20}.rec .badge::after,.os-windows.rec .badge::after,.os-linux.rec .badge::after{background:#fff}
 .timer{font-variant-numeric:tabular-nums;font-weight:600;margin-left:6px}
+.logo{display:inline-flex}.logo svg{width:20px;height:20px;display:block}.logo.rec{display:none}body.rec .logo.rec{display:inline-flex}body.rec .logo.idle{display:none}
 .caret{background:none;border:0;color:inherit;cursor:pointer;padding:3px 5px;border-radius:5px;opacity:.85}
 .caret:hover{background:rgba(255,255,255,.2)}
 .menu{position:absolute;z-index:30;min-width:268px;background:var(--win);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:5px;box-shadow:0 14px 40px rgba(0,0,0,.45);list-style:none;margin:0}
@@ -109,6 +121,7 @@ SHELL = r"""<!doctype html><html lang="es"><head><meta charset="utf-8"><meta nam
 <title>Ceibo Cap — demo funcional (@@LABEL@@)</title>
 <style>@@BASE@@
 @@CSS@@</style></head><body class="os-@@OS@@">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">@@GRADDEFS@@</svg>
 <div class="desktop" id="desktop">
  @@BAR@@
  <ul class="menu" id="menu" role="menu" hidden aria-label="Ceibo Cap"></ul>
@@ -241,15 +254,15 @@ if(hash==='selftest'){(async()=>{const out=[],ok=(c,m)=>out.push((c?'ok ':'FAIL 
 def build(os_id):
     c = OS[os_id]
     if os_id == "macos":
-        bar = '<header class="bar"><span aria-hidden="true">Ceibo Cap</span><span class="grow"></span><button class="tray" id="tray" aria-label="Ceibo Cap" type="button"><span class="badge"></span><span class="timer" id="timer"></span></button><button class="caret" id="caret" aria-label="Abrir menú" aria-haspopup="menu" type="button">▾</button><span class="clock" aria-hidden="true"></span></header>'
+        bar = '<header class="bar"><span aria-hidden="true">Ceibo Cap</span><span class="grow"></span><button class="tray" id="tray" aria-label="Ceibo Cap" type="button">' + LOGO + '<span class="timer" id="timer"></span></button><button class="caret" id="caret" aria-label="Abrir menú" aria-haspopup="menu" type="button">▾</button><span class="clock" aria-hidden="true"></span></header>'
         chrome = '<div class="chrome"><div class="lights"><button class="c" id="wc" aria-label="Cerrar" type="button"></button><button class="m" aria-label="Minimizar" type="button"></button><button class="z" aria-label="Zoom" type="button"></button></div><div class="t">Ceibo Cap — Ajustes</div></div>'
         winbtns = "$('#wc').onclick=closeWin;"
     elif os_id == "windows":
-        bar = '<header class="bar"><span aria-hidden="true">⌃</span><button class="tray" id="tray" aria-label="Ceibo Cap" type="button"><span class="badge"></span><span class="timer" id="timer"></span></button><button class="caret" id="caret" aria-label="Abrir menú" aria-haspopup="menu" type="button">▴</button><span class="clock" aria-hidden="true"></span></header>'
+        bar = '<header class="bar"><span aria-hidden="true">⌃</span><button class="tray" id="tray" aria-label="Ceibo Cap" type="button">' + LOGO + '<span class="timer" id="timer"></span></button><button class="caret" id="caret" aria-label="Abrir menú" aria-haspopup="menu" type="button">▴</button><span class="clock" aria-hidden="true"></span></header>'
         chrome = '<div class="chrome"><div class="t" style="text-align:left">Ceibo Cap — Ajustes</div><div class="wctl"><button aria-label="Minimizar" type="button">–</button><button aria-label="Maximizar" type="button">□</button><button class="x" id="wc" aria-label="Cerrar" type="button">✕</button></div></div>'
         winbtns = "$('#wc').onclick=closeWin;"
     else:
-        bar = '<header class="bar"><span aria-hidden="true">Actividades</span><span class="clock" aria-hidden="true"></span><span style="display:flex;gap:6px;align-items:center"><button class="tray" id="tray" aria-label="Ceibo Cap" type="button"><span class="badge"></span><span class="timer" id="timer"></span></button><button class="caret" id="caret" aria-label="Abrir menú" aria-haspopup="menu" type="button">▾</button><span aria-hidden="true">⏻</span></span></header>'
+        bar = '<header class="bar"><span aria-hidden="true">Actividades</span><span class="clock" aria-hidden="true"></span><span style="display:flex;gap:6px;align-items:center"><button class="tray" id="tray" aria-label="Ceibo Cap" type="button">' + LOGO + '<span class="timer" id="timer"></span></button><button class="caret" id="caret" aria-label="Abrir menú" aria-haspopup="menu" type="button">▾</button><span aria-hidden="true">⏻</span></span></header>'
         chrome = '<div class="chrome"><div class="t">Ceibo Cap — Ajustes</div><button class="gx" id="wc" aria-label="Cerrar" type="button">✕</button></div>'
         winbtns = "$('#wc').onclick=closeWin;"
     f2 = form
@@ -259,6 +272,9 @@ def build(os_id):
     f2 = f2.replace('<button type="button" class="btn">Cambiar…</button>', '<button type="button" class="btn" id="choose">Cambiar…</button>')
     f2 = f2.replace('<p class="muted" id="hint"></p>', '<p class="muted" id="hint"></p>')
     f2 = f2.replace('<span>Audio del sistema<small>', '<span>Audio del sistema <em id="sysnote" hidden class="muted" style="font-style:normal">· No disponible todavía en Windows</em><small>') if os_id == 'windows' else f2.replace('<span>Audio del sistema<small>', '<span>Audio del sistema<em id="sysnote" hidden></em><small>')
+    if os_id != "macos":
+        f2 = f2.replace('<span>Falta un permiso<small>Siempre se avisa, con un botón para abrir Ajustes del Sistema</small></span>', '<span>Falta ffmpeg<small>Siempre se avisa, con las instrucciones para instalarlo</small></span>')
+        f2 = f2.replace('<button type="button" class="btn" id="choose">Cambiar…</button>', '<span id="choose"></span>')
     f2 = f2.replace(' autocomplete="off"', ' autocomplete="off" onsubmit="return false"')
     if os_id == "linux":
         session = '<label style="display:flex;gap:6px;align-items:center">Sesión <select id="sess"><option value="x11">X11</option><option value="wayland">Wayland</option></select></label>'
@@ -268,7 +284,7 @@ def build(os_id):
     html = SHELL
     for k, v in {"@@BASE@@": base_css, "@@CSS@@": CSS.replace("@@FONT@@", c["font"]), "@@OS@@": os_id, "@@LABEL@@": c["label"],
                  "@@BAR@@": bar, "@@CHROME@@": chrome, "@@FORM@@": f2, "@@KBD@@": c["kbd"], "@@FOLDER@@": c["folder"],
-                 "@@PREFS@@": c["prefs"], "@@QUIT@@": c["quit"], "@@SESSION@@": session, "@@SESSIONJS@@": sessjs, "@@WINBTNS@@": winbtns}.items():
+                 "@@PREFS@@": c["prefs"], "@@QUIT@@": c["quit"], "@@SESSION@@": session, "@@SESSIONJS@@": sessjs, "@@WINBTNS@@": winbtns, "@@GRADDEFS@@": GRAD_DEFS}.items():
         html = html.replace(k, v)
     return html
 

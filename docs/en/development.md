@@ -1,0 +1,73 @@
+# Development
+
+## Repository layout
+
+```
+Sources/ceibo/        macOS app (Swift: menu bar, Settings, recording)
+Tests/ceiboTests/     Swift tests (need the full Xcode)
+rust/                 shared core, `ceibo` CLI and `ceibo-app` tray app
+gnome-extension/      GNOME Shell extension
+brand/                logo and assets generated from a single geometry
+docs/                 documentation, design and screenshots
+scripts/  linux/  windows/    install, packaging and signing
+.github/workflows/    CI, draft release and scans
+odd/tasks/            project specs and tasks
+```
+
+## Build and test
+
+```sh
+swift build -c release                          # macOS app
+swift test                                      # only with the full Xcode (CI runs it)
+cd rust && cargo fmt --all --check
+cd rust && cargo clippy --workspace --all-targets --locked -- -D warnings
+cd rust && cargo test --workspace --locked
+node rust/crates/ceibo-app/ui/logic.test.js     # Settings window logic
+cd gnome-extension && node --test lib.test.mjs  # pure functions of the extension
+```
+
+The Xcode command line tools do not ship the swift-testing macro plugin: `swift test` only runs with the full Xcode. On the development machine the Swift tests are run by CI.
+
+## Continuous integration
+
+It runs on every pull request and on demand (`workflow_dispatch`). The checks:
+
+| Check | What it does |
+| --- | --- |
+| `macos` | Builds, runs `swift test`, builds `CeiboCap.app` and the `.dmg`. |
+| `rust (ubuntu-latest)` and `rust (windows-2025)` | Format, `clippy`, tests and packaging. |
+| `gnome-extension` | Syntax, schema, pure-function tests and packaging. |
+| `workflows-lint` | Audits the workflows with zizmor. |
+| `secrets-scan` | Scans the whole history for secrets with gitleaks. |
+
+Actions are pinned by commit SHA, default permissions are read-only and the release workflow only creates **drafts**.
+
+## Releasing
+
+See [Releasing](../RELEASING.md): run the **Release** workflow with a version or push a `vX.Y.Z` tag; it builds the packages, writes `SHA256SUMS` and creates a draft to publish by hand.
+
+## Brand
+
+The logo comes from a single geometry. To regenerate every file (Google Chrome is required):
+
+```sh
+python3 brand/gen_assets.py     # brand/svg and brand/png
+./scripts/make-icns.sh          # macOS resources
+```
+
+## Design
+
+The mockups live in `docs/design/` (Settings, menu and per-system view) and the functional per-system demos are generated with:
+
+```sh
+python3 docs/design/gen_demos.py docs/design/demos
+```
+
+`.build/release/ceibo --snapshot <folder>` renders the real macOS Settings view to PNG without opening any window. See [docs/design/README.md](../design/README.md).
+
+## Conventions
+
+- English commits using **Conventional Commits** (`feat:`, `fix:`, `docs:`, `ci:`…), small, with tests and documentation alongside the change.
+- Risky changes (CI, delivery, signing, concurrency) are reviewed before merging; review is done in small slices.
+- The main branch is `main`; work goes on branches and is merged through a pull request.
+- User-facing text is in Spanish; code, commits and delivery technical documents are in English.
