@@ -15,15 +15,15 @@ Clic derecho sobre el ícono (en Linux, sin la extensión de GNOME, un clic). Es
 | Ítem | Qué hace |
 | --- | --- |
 | **Grabar pantalla completa** | Graba toda la pantalla. Lleva una ✓ si es el destino actual. |
-| **Grabar una app / ventana** | Elige una app (macOS) o una ventana (Windows y Linux). En Windows y Linux la lista de ventanas todavía no está disponible. |
+| **Grabar una app** | Elige una app (macOS) o una ventana (Windows y Linux). En Windows y Linux la lista de ventanas todavía no está disponible. |
 | **Audio del sistema** | Activa o desactiva lo que suena en el equipo. |
 | **Micrófono** | Activa o desactiva tu voz. |
 | **Actualizar a X ●** | Solo aparece cuando hay una versión nueva (con un punto naranja) y no mientras grabás. Abre la página de descarga. La app busca al abrirse y una vez al día, y avisa una sola vez por versión; en Ajustes figura la versión instalada y la nueva. Hoy usa la CLI `gh` con tu sesión de GitHub, porque el repositorio es privado: sin `gh` no puede buscar. **Actualizar a X** descarga el paquete, verifica su SHA-256 contra `SHA256SUMS`, instala y reinicia la app (no mientras grabás). Con el switch **Actualizaciones** activado, la descarga se hace sola y se instala al cerrar la app. Si algo falla (sin `gh`, suma que no coincide, carpeta sin permiso de escritura), avisa y abre la página de descarga. La extensión de GNOME no se actualiza sola: se instala a mano desde el release. |
-| **Ajustes…** | Abre la ventana de [Ajustes](settings.md). Siempre disponible, también grabando; en macOS la ventana no sale en el video. |
 | **Abrir carpeta de grabaciones** | Abre la carpeta de destino. |
+| **Ajustes…** | Abre la ventana de [Ajustes](settings.md). Siempre disponible, también grabando; en macOS la ventana no sale en el video. |
 | **Salir** | Cierra Ceibo Cap. Si estás grabando, primero detiene y guarda. |
 
-Mientras graba, el menú muestra **Detener grabación mm:ss** en lugar de las opciones de grabar. Después de detener, durante unos segundos dice **Guardando…** hasta que el archivo se cierra del todo.
+Mientras graba, el menú muestra **Detener grabación mm:ss** en lugar de las opciones de grabar, y esconde **Audio del sistema** y **Micrófono** (se eligen antes de empezar). Es igual en todos los sistemas. Después de detener, durante unos segundos dice **Guardando…** hasta que el archivo se cierra del todo.
 
 ## Dónde quedan los videos
 

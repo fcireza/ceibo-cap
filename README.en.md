@@ -53,7 +53,7 @@
 | Global shortcut | ⌥⌘R | Ctrl+Alt+R | Ctrl+Alt+R |
 | Settings | menu → Ajustes… (⌘,) | menu → Ajustes… | menu → Ajustes… |
 
-The menu is the same everywhere: **Record full screen**, **Record an app / window**, **System audio**, **Microphone**, **Settings…**, **Open recordings folder** and **Quit**. (The app's own text is in Spanish.) If you quit while recording, Ceibo Cap stops and saves before closing.
+The menu is the same everywhere: **Record full screen**, **Record an app**, **System audio**, **Microphone**, **Open recordings folder**, **Appearance**, **Settings…** and **Quit**. (The app's own text is in Spanish.) If you quit while recording, Ceibo Cap stops and saves before closing.
 
 ## Settings
 

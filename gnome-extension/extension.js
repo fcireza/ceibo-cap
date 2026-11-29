@@ -13,7 +13,7 @@ import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility} from './lib.js';
 
 const STOP_TIMEOUT_SECONDS = 10;
 // Tras disable(): ventana máxima antes de forzar la salida de la CLI.
@@ -203,14 +203,15 @@ export default class CeiboExtension extends Extension {
             this._gsettings.set_string('last-target', 'screen');
             this._start();
         });
-        it.windows = new PopupMenu.PopupSubMenuMenuItem('Grabar una ventana');
+        it.windows = new PopupMenu.PopupSubMenuMenuItem('Grabar una app');
         const none = new PopupMenu.PopupMenuItem('No hay ventanas disponibles');
         none.setSensitive(false);
         it.windows.menu.addMenuItem(none);
         menu.addMenuItem(it.stop);
         menu.addMenuItem(it.screen);
         menu.addMenuItem(it.windows);
-        menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        it.sepTargets = new PopupMenu.PopupSeparatorMenuItem();
+        menu.addMenuItem(it.sepTargets);
 
         it.systemAudio = new PopupMenu.PopupSwitchMenuItem('Audio del sistema', true);
         it.systemAudio.connect('toggled', (_i, state) => this._setCeiboSetting('system-audio', state));
@@ -268,10 +269,16 @@ export default class CeiboExtension extends Extension {
         if (!it.screen)
             return;
         const recording = this._proc !== null;
-        it.stop.visible = recording;
-        it.screen.visible = !recording;
-        it.windows.visible = !recording;
-        it.update.visible = !recording && !!this._update;
+        // Grabando, el menú queda como en design/ceibo-cap/04-menu-barra.html:
+        // Detener, carpeta, Apariencia, Ajustes…, Salir (lo mismo hace el tray de Tauri).
+        const vis = menuVisibility(recording, this._update);
+        it.stop.visible = vis.stop;
+        it.screen.visible = vis.targets;
+        it.windows.visible = vis.targets;
+        it.sepTargets.visible = vis.targets;
+        it.systemAudio.visible = vis.audio;
+        it.mic.visible = vis.audio;
+        it.update.visible = vis.update;
         const isScreen = this._gsettings.get_string('last-target') === 'screen';
         it.screen.setOrnament(isScreen ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
     }

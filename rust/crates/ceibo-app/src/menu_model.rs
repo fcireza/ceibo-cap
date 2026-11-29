@@ -129,7 +129,7 @@ pub fn idle_entries(
         ),
         Entry::Submenu {
             id: ID_WINDOWS.into(),
-            text: "Grabar una ventana".into(),
+            text: "Grabar una app".into(),
             items: window_items,
         },
         Entry::Separator,
@@ -225,7 +225,7 @@ mod tests {
             texts(&e),
             [
                 "Grabar pantalla completa",
-                "Grabar una ventana",
+                "Grabar una app",
                 "---",
                 "Audio del sistema",
                 "Micrófono",
