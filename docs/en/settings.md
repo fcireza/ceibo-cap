@@ -31,7 +31,7 @@ If you change a Video or Sound value by hand, the quality becomes **Custom** (*P
 | General | Open at login | yes / no | no |
 | General | Updates (automatic: installed when the app closes) | yes / no | no |
 | General | Save to | destination folder (macOS only) | `~/Movies/Grabaciones` |
-| General | Show the folder on stop | opens the folder with the finished recording selected (macOS) | on |
+| General | Show the folder on stop | when a recording is saved, opens its folder: Finder with the file selected (macOS), Explorer with the file selected (Windows) or the file manager on the folder (Linux). `ceibo-app settings set reveal-on-stop on\|off` | on |
 
 If the folder chosen on macOS is deleted or unmounted, Ceibo Cap goes back to the default folder and tells you once.
 
