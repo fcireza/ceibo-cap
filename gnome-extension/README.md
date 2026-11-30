@@ -15,7 +15,7 @@ Recording goes through `ceibo-app record`; "Ajustes…" runs `ceibo-app --settin
 
 - GNOME Shell 46–50
 - `ffmpeg`
-- `ceibo-app` on `PATH` (or in `~/.local/bin`, or set the `ceibo-path` key)
+- `ceibo-app` on `PATH` (or in `~/.local/bin`, or set the `ceibo-path` key). It is the Tauri binary even for the headless calls the extension makes, so it also needs its runtime libraries, `libwebkit2gtk-4.1` and `libayatana-appindicator`, even on a GNOME-only install; without them the calls fail at load time (see Troubleshooting).
 
 ## Install
 
