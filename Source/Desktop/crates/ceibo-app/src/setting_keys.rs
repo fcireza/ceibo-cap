@@ -74,6 +74,7 @@ pub fn apply_setting(settings: &mut Settings, key: &str, value: &str) -> Result<
         "notify-big-gb" => settings.notify_big_gb = parse_choice(value, &BIG_GB_VALUES, key)?,
         "launch-at-login" => settings.launch_at_login = parse_bool(value)?,
         "auto-update" => settings.auto_update = parse_bool(value)?,
+        "reveal-on-stop" => settings.reveal_on_stop = parse_bool(value)?,
         "appearance" => {
             settings.appearance = match value {
                 "light" => Appearance::Light,
@@ -117,6 +118,9 @@ mod tests {
         apply_setting(&mut s, "notify-big", "off").expect("n");
         apply_setting(&mut s, "notify-big-gb", "10").expect("gb");
         apply_setting(&mut s, "launch-at-login", "on").expect("l");
+        assert!(s.reveal_on_stop);
+        apply_setting(&mut s, "reveal-on-stop", "off").expect("r");
+        assert!(!s.reveal_on_stop);
         apply_setting(&mut s, "appearance", "dark").expect("a");
         assert_eq!(s.appearance, Appearance::Dark);
         assert!(apply_setting(&mut s, "appearance", "neon").is_err());
@@ -134,6 +138,7 @@ mod tests {
             ("codec", "vp9"),
             ("audio", "ultra"),
             ("mic", "quizás"),
+            ("reveal-on-stop", "quizás"),
             ("notify-big-gb", "3"),
             ("nada", "on"),
         ] {
