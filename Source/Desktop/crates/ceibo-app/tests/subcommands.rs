@@ -41,6 +41,20 @@ fn settings_default_then_set_persists() {
 }
 
 #[test]
+fn contract_settings_default_matches_fixture() {
+    // Sin normalizar nada: la extensión lee este JSON tal cual (Extensions/GNOME/fixtures/settings.json).
+    let dir = tempfile::tempdir().expect("tmp");
+    let o = run(&dir.path().join("s.json"), &["settings"]);
+    assert_eq!(o.status.code(), Some(0));
+    let p = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../../Extensions/GNOME/fixtures/settings.json");
+    assert_eq!(
+        out(&o),
+        std::fs::read_to_string(p).expect("fixture settings.json")
+    );
+}
+
+#[test]
 fn invalid_input_exits_2_and_does_not_write() {
     let dir = tempfile::tempdir().expect("tmp");
     let s = dir.path().join("s.json");
@@ -83,6 +97,12 @@ mod stubs {
     }
 
     fn record_with_fake(script: &str, existing_output: bool) -> (Output, usize) {
+        let (o, ticks, _) = record_with_fake_target(script, existing_output);
+        (o, ticks)
+    }
+
+    /// Como `record_with_fake`, y devuelve también la ruta de salida pedida (para normalizarla).
+    fn record_with_fake_target(script: &str, existing_output: bool) -> (Output, usize, String) {
         let (dir, path) = with_stub("ffmpeg", script);
         let target = dir.path().join("out").join("a.mp4");
         if existing_output {
@@ -102,7 +122,7 @@ mod stubs {
         let ticks = std::fs::read_to_string(dir.path().join("bin/ffmpeg.ticks"))
             .map(|t| t.lines().count())
             .unwrap_or(0);
-        (o, ticks)
+        (o, ticks, target.display().to_string())
     }
 
     #[test]
@@ -169,5 +189,71 @@ mod stubs {
         let v: serde_json::Value = serde_json::from_str(&out(&o)).expect("json");
         assert_eq!(v["available"], false);
         assert!(v["latest"].is_null() && v["url"].is_null());
+    }
+
+    // --- Contrato con la extensión de GNOME: stdout/stderr igual, byte a byte, a
+    // `Extensions/GNOME/fixtures/*`, que `Extensions/GNOME/lib.test.mjs` pasa por `lib.js`.
+    // Única normalización: la ruta de salida real -> `{OUTPUT}` (y, en `update`, la versión
+    // del paquete entre comillas -> `{CURRENT}`). Nada más se toca.
+
+    fn fixture(name: &str) -> String {
+        let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../Extensions/GNOME/fixtures");
+        std::fs::read_to_string(p.join(name)).unwrap_or_else(|e| panic!("fixture {name}: {e}"))
+    }
+
+    fn normalize(text: &str, output: &str) -> String {
+        text.replace(output, "{OUTPUT}").replace(
+            &format!("\"{}\"", env!("CARGO_PKG_VERSION")),
+            "\"{CURRENT}\"",
+        )
+    }
+
+    #[test]
+    fn contract_record_success_matches_fixture() {
+        let script = "#!/bin/sh\nSTOP=\"$0.stop\"\nexec 3<&0\n( read l <&3; : > \"$STOP\" ) &\nwhile [ ! -e \"$STOP\" ]; do sleep 0.1; done\nexit 0\n";
+        let (o, _, target) = record_with_fake_target(script, false);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        assert_eq!(
+            normalize(&out(&o), &target),
+            fixture("record-success.stdout")
+        );
+    }
+
+    #[test]
+    fn contract_record_ffmpeg_failure_matches_fixtures() {
+        let (o, _, target) = record_with_fake_target("#!/bin/sh\nexit 1\n", false);
+        assert_eq!(o.status.code(), Some(1));
+        assert_eq!(
+            normalize(&out(&o), &target),
+            fixture("record-ffmpeg-failed.stdout")
+        );
+        assert_eq!(
+            normalize(&err(&o), &target),
+            fixture("record-ffmpeg-failed.stderr")
+        );
+    }
+
+    #[test]
+    fn contract_record_existing_output_matches_fixture() {
+        let (o, _, target) = record_with_fake_target("#!/bin/sh\nexit 0\n", true);
+        assert_eq!(o.status.code(), Some(2));
+        assert!(out(&o).is_empty());
+        assert_eq!(
+            normalize(&err(&o), &target),
+            fixture("record-exists.stderr")
+        );
+    }
+
+    #[test]
+    fn contract_update_json_matches_fixtures() {
+        let gh = "#!/bin/sh\necho '{\"tagName\":\"v99.0.0\",\"url\":\"https://x/y\",\"isPrerelease\":false}'\n";
+        let (_keep, path) = with_stub("gh", gh);
+        let o = update_json(&path);
+        assert_eq!(o.status.code(), Some(0));
+        assert_eq!(normalize(&out(&o), "\0"), fixture("update-available.json"));
+        let empty = tempfile::tempdir().expect("tmp");
+        let o = update_json(&empty.path().display().to_string());
+        assert_eq!(o.status.code(), Some(0));
+        assert_eq!(normalize(&out(&o), "\0"), fixture("update-none.json"));
     }
 }

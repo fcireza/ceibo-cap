@@ -1,0 +1,4 @@
+# Golden fixtures and the shared contract are compared byte for byte (Rust tests) or parsed with exact
+# expectations (JS tests): keep LF on every platform, including Windows checkouts with core.autocrlf.
+Extensions/GNOME/fixtures/** text eol=lf
+Source/contract/** text eol=lf
