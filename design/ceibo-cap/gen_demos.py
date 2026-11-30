@@ -148,7 +148,7 @@ SHELL = r"""<!doctype html><html lang="es"><head><meta charset="utf-8"><meta nam
 const OS='@@OS@@',KBD='@@KBD@@',FOLDER='@@FOLDER@@';
 const vis=e=>getComputedStyle(e).display!=='none';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
-const DEF={q:'high',res:'orig',fps:'30',codec:'H.264',aq:'Alta (48 kHz)',sys:true,mic:false,n_saved:true,n_start:false,n_disk:true,n_big:true,n_big_gb:'5 GB',login:false,folder:FOLDER};
+const DEF={q:'high',res:'orig',fps:'30',codec:'H.264',aq:'Alta (48 kHz)',sys:true,mic:false,n_saved:true,n_start:false,n_disk:true,n_big:true,n_big_gb:'5 GB',login:false,reveal:true,folder:FOLDER};
 const PRESETS={small:{res:'720',fps:'15',codec:'HEVC',aq:'Media (24 kHz)'},normal:{res:'1080',fps:'30',codec:'H.264',aq:'Alta (48 kHz)'},high:{res:'orig',fps:'30',codec:'H.264',aq:'Alta (48 kHz)'}};
 const HINTS={small:'720p · 15 fps · HEVC · audio medio. El más liviano.',normal:'1080p · 30 fps · H.264 · audio alto. Equilibrado.',high:'Resolución original · 30 fps · H.264. ≈10 GB por hora (medido en tu Mac).',custom:'Personalizada: elegiste valores de video o audio a mano.'};
 const KEY='ceibo-demo-'+OS;
@@ -213,7 +213,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu();
 $('#reopen').onclick=()=>{quit=false;$('#gone').classList.remove('on')};
 /* ---------- settings window ---------- */
 const win=$('#win');let draft=null;
-const KEYS=['sys','mic','login','n_saved','n_start','n_disk','n_big'];
+const KEYS=['sys','mic','login','reveal','n_saved','n_start','n_disk','n_big'];
 function matchPreset(d){return Object.keys(PRESETS).find(k=>Object.entries(PRESETS[k]).every(([n,x])=>d[n]===x))}
 function readForm(){const d=Object.assign({},S);for(const c of f.querySelectorAll('[name]')){if(c.name==='q')continue;if(c.type==='checkbox')d[c.name]=c.checked;else d[c.name]=c.value}return d}
 function writeForm(d){for(const c of f.querySelectorAll('[name]')){if(c.name==='q')continue;if(c.type==='checkbox')c.checked=!!d[c.name];else if(d[c.name]!==undefined)c.value=d[c.name]}
