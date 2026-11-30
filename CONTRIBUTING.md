@@ -10,11 +10,13 @@ Windows and Linux (Rust + Tauri) and GNOME (a Shell extension).
   [Development](docs/en/development.md) for how to build and test each part.
 
 ## Pull requests
-- Branch from `main`. `main` is protected: squash merges only, and the six CI checks must pass.
+- Branch from `main`. `main` is protected: squash merges only, and every required CI check must pass (they are listed in
+  `.github/rulesets/protect-main.json`).
 - Use [Conventional Commits](https://www.conventionalcommits.org/) for the PR title (it becomes the squash
   message and decides the release): `feat:` bumps the minor version, `fix:`/`perf:` the patch, and
   `docs:`, `chore:`, `ci:`, `refactor:` and `test:` do not release.
-- Keep a change focused (about 400 changed lines or fewer) and put tests and docs next to the behavior.
+- Keep a change focused and small enough to review in one sitting (a few hundred changed lines at most:
+  big diffs hide mistakes), and put tests and docs next to the behavior.
 - Shared values (presets, hint texts, thresholds) live in `Source/contract/ceibo-contract.json`; change them
   together with the Swift, Rust and JS tests that read it.
 

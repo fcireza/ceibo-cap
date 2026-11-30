@@ -3,8 +3,8 @@
 Extensions/GNOME/fixtures/** text eol=lf
 Source/contract/** text eol=lf
 
-# Language statistics: the design demos and brand assets are not the program, so GitHub should
-# report Swift and Rust instead of HTML.
+# Language statistics: design mockups and demos (HTML), brand assets and documentation are not the
+# program, so they are marked as documentation and GitHub reports Swift and Rust instead of HTML.
 design/** linguist-documentation
-brand/** linguist-vendored
+brand/** linguist-documentation
 docs/** linguist-documentation
