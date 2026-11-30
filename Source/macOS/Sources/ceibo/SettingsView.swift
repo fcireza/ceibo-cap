@@ -21,6 +21,8 @@ struct SettingsDraft: Equatable {
     var recordingsPath: String
     /// Reveal the finished recording in Finder when it is saved.
     var revealOnStop: Bool
+    /// Global shortcut (applied when saved).
+    var shortcut: Shortcut
 
     static func load() -> SettingsDraft {
         SettingsDraft(resolution: Prefs.resolution, fps: Prefs.fps, codec: Prefs.codec, audio: Prefs.audio,
@@ -28,7 +30,8 @@ struct SettingsDraft: Equatable {
                       notifySaved: Prefs.notifySaved, notifyStart: Prefs.notifyStart, notifyDisk: Prefs.notifyDisk,
                       notifyBig: Prefs.notifyBig, notifyBigGB: Prefs.notifyBigGB,
                       launchAtLogin: SMAppService.mainApp.status == .enabled, autoUpdate: Prefs.autoUpdate,
-                      recordingsPath: Prefs.recordingsPath, revealOnStop: Prefs.revealOnStop)
+                      recordingsPath: Prefs.recordingsPath, revealOnStop: Prefs.revealOnStop,
+                      shortcut: Prefs.shortcut)
     }
 
     func store() {
@@ -37,6 +40,7 @@ struct SettingsDraft: Equatable {
         Prefs.notifySaved = notifySaved; Prefs.notifyStart = notifyStart; Prefs.notifyDisk = notifyDisk
         Prefs.notifyBig = notifyBig; Prefs.notifyBigGB = notifyBigGB; Prefs.launchAtLogin = launchAtLogin; Prefs.autoUpdate = autoUpdate
         Prefs.recordingsPath = recordingsPath; Prefs.revealOnStop = revealOnStop
+        Prefs.shortcut = shortcut
     }
 
     /// The preset matching the four quality values, nil when customized.
@@ -71,6 +75,9 @@ final class SettingsModel: ObservableObject {
         didSet { Prefs.appearance = appearance; NSApp.appearance = appearance.nsAppearance }
     }
 
+    /// Registers a new shortcut with the system; false when it cannot be used. Set by the app (nil in snapshots).
+    var applyShortcut: ((Shortcut) -> Bool)?
+
     var isDirty: Bool { draft != saved }
 
     func reload() {
@@ -87,6 +94,12 @@ final class SettingsModel: ObservableObject {
             draft.launchAtLogin = SMAppService.mainApp.status == .enabled
             let a = NSAlert(); a.messageText = "Ceibo Cap"
             a.informativeText = "No se pudo cambiar «Abrir Ceibo Cap al iniciar sesión»:\n\(error.localizedDescription)"
+            a.runModal()
+        }
+        if draft.shortcut != saved.shortcut, let apply = applyShortcut, !apply(draft.shortcut) {
+            draft.shortcut = saved.shortcut
+            let a = NSAlert(); a.messageText = "Ceibo Cap"
+            a.informativeText = "No se pudo usar ese atajo: ya lo usa otra app o el sistema."
             a.runModal()
         }
         draft.store(); saved = draft; justSaved = true
@@ -396,6 +409,12 @@ struct SettingsView: View {
 final class SettingsWindow {
     private let model = SettingsModel()
     private var window: NSWindow?
+
+    /// Registers a shortcut chosen in the window; set by the app.
+    var applyShortcut: ((Shortcut) -> Bool)? {
+        get { model.applyShortcut }
+        set { model.applyShortcut = newValue }
+    }
 
     /// CGWindowID of the window while it exists, so the capture filter can exclude it.
     var windowNumber: Int? { window?.windowNumber }

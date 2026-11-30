@@ -23,6 +23,8 @@ final class RecApp: NSObject, NSApplicationDelegate, SPUUpdaterDelegate, NSMenuD
     var warnedDisk = false
     var warnedBig = false
     var hotKey: EventHotKeyRef?
+    var registeredShortcut: Shortcut?
+    var hotKeyHandlerInstalled = false
     var systemAudio: Bool { get { Prefs.systemAudio } set { Prefs.systemAudio = newValue } }
     var mic: Bool { get { Prefs.mic } set { Prefs.mic = newValue } }
     let statusMenu = NSMenu()
@@ -54,6 +56,7 @@ final class RecApp: NSObject, NSApplicationDelegate, SPUUpdaterDelegate, NSMenuD
             }
             await refreshSources()
         }
+        settings.applyShortcut = { [weak self] in self?.registerHotKey($0) ?? false }
         registerHotKey()
     }
 
