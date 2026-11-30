@@ -10,7 +10,7 @@ h2{font-size:13px;margin:0 0 6px}
 .muted{color:var(--muted)}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:10px}
 /* the solid rule above is the fallback where color-mix() is unsupported (older WebKitGTK) */
-.card{background:color-mix(in srgb,var(--panel) 86%,transparent)}
+.card{background:color-mix(in srgb,var(--panel) 93%,transparent)}
 .row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 14px;min-height:44px}
 .row+.row{border-top:1px solid var(--line)}
 .row small{display:block;color:var(--muted)}
@@ -42,7 +42,7 @@ section>p{margin:0 2px}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
 .btn:disabled{opacity:.45;cursor:default}
 
-.wm{position:absolute;inset:0;pointer-events:none;opacity:.17;z-index:0;overflow:hidden}
+.wm{position:absolute;inset:0;pointer-events:none;opacity:.09;z-index:0;overflow:hidden}
 .wm svg{position:absolute;left:50%;top:50%;height:104%;width:auto;aspect-ratio:1/1;max-width:none;transform:translate(-61.6%,-50%);filter:saturate(1.3)}
 form,.foot{position:relative;z-index:1}
 .mode{display:flex;justify-content:center;margin-top:4px}
