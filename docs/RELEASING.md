@@ -30,7 +30,7 @@ The tag is created with the workflow token, so it does not trigger a second run.
 | Platform | File | Status |
 |---|---|---|
 | macOS (Apple Silicon and Intel, macOS 15+) | `CeiboCap-<version>.dmg` | Ad-hoc signed; first open needs right click → Open |
-| Linux | `ceibo-<version>-linux-<arch>.tar.gz` (`ceibo-app` tray app + `ceibo` CLI) and `ceibo-<version>-gnome-extension.zip` (GNOME extension, no version in the name) | Script written, set repo variable `BUILD_LINUX=true` to include it; untested on a real machine |
+| Linux | `ceibo-<version>-linux-<arch>.tar.gz` (`ceibo-app` tray app + `ceibo` CLI) and `ceibo-<version>-gnome-extension.zip` (GNOME extension) | Script written, set repo variable `BUILD_LINUX=true` to include it; untested on a real machine |
 | Windows | `ceibo-<version>-windows-<arch>.zip` (`ceibo-app.exe` tray app + `ceibo.exe` CLI) | Script written, set repo variable `BUILD_WINDOWS=true` to include it; untested on a real machine |
 
 A new platform only needs a job that uploads an artifact named `dist-<platform>`; the publish job
