@@ -6,6 +6,7 @@
   const EDITABLE_KEYS = [
     'resolution', 'fps', 'codec', 'audio', 'systemAudio', 'mic',
     'notifySaved', 'notifyStart', 'notifyDisk', 'notifyBig', 'notifyBigGb', 'launchAtLogin', 'autoUpdate',
+    'revealOnStop',
   ];
   const QUALITY_KEYS = ['resolution', 'fps', 'codec', 'audio'];
 

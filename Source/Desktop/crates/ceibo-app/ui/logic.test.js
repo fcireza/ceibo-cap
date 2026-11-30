@@ -10,7 +10,7 @@ const presets = [
 const base = {
   resolution: 'original', fps: 30, codec: 'h264', audio: 'high', systemAudio: true, mic: false,
   notifySaved: true, notifyStart: false, notifyDisk: true, notifyBig: true, notifyBigGb: 5,
-  launchAtLogin: false, lastTarget: 'screen',
+  launchAtLogin: false, revealOnStop: true, lastTarget: 'screen',
 };
 
 assert.strictEqual(L.matchPreset(base, presets), 'high');
@@ -60,4 +60,8 @@ Object.entries(contract.settings).forEach(([k, v]) => {
 });
 // Claves editables: todas existen en el contrato.
 L.EDITABLE_KEYS.forEach((k) => assert.ok(k in contract.settings, `${k} falta en el contrato`));
+assert.strictEqual(contract.settings.revealOnStop.default, true);
+assert.ok(L.EDITABLE_KEYS.includes('revealOnStop'));
+assert.strictEqual(base.revealOnStop, contract.settings.revealOnStop.default);
+assert.strictEqual(L.isDirty({ ...base, revealOnStop: false }, base), true);
 console.log('logic.js contract: ok');

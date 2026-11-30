@@ -76,6 +76,9 @@ pub struct Settings {
     /// La instalación automática todavía no existe: hoy, activado o no, solo avisa.
     #[serde(deserialize_with = "lenient")]
     pub auto_update: bool,
+    /// Al guardar una grabación, abre la carpeta (Explorer/gestor de archivos) con el archivo.
+    #[serde(deserialize_with = "lenient_true")]
+    pub reveal_on_stop: bool,
     /// Última versión nueva ya avisada, para no repetir el aviso.
     #[serde(deserialize_with = "lenient")]
     pub notified_version: String,
@@ -127,6 +130,7 @@ impl Default for Settings {
             launch_at_login: false,
             appearance: Appearance::Auto,
             auto_update: false,
+            reveal_on_stop: true,
             notified_version: String::new(),
         }
     }
@@ -196,6 +200,11 @@ mod tests {
         assert!(s.notify_saved && !s.notify_start && s.notify_disk && s.notify_big);
         assert_eq!(s.notify_big_gb, 5);
         assert!(!s.launch_at_login);
+        assert_eq!(
+            serde_json::to_value(s.reveal_on_stop).expect("json"),
+            crate::contract()["settings"]["revealOnStop"]["default"]
+        );
+        assert!(s.reveal_on_stop);
         assert_eq!(s.preset(), Some(QualityPreset::High));
     }
 
@@ -208,6 +217,7 @@ mod tests {
             "notifySaved",
             "notifyBigGb",
             "launchAtLogin",
+            "revealOnStop",
         ] {
             assert!(json.contains(k), "falta {k}: {json}");
         }
@@ -303,6 +313,17 @@ mod tests {
         let s = Settings::load(&path);
         assert_eq!(s.appearance, Appearance::Auto);
         assert!(s.mic);
+    }
+
+    #[test]
+    fn reveal_on_stop_is_lenient_and_roundtrips() {
+        let d = tmp();
+        let path = d.path().join("s.json");
+        std::fs::write(&path, r#"{"revealOnStop":"x","mic":true}"#).expect("write");
+        let s = Settings::load(&path);
+        assert!(s.reveal_on_stop && s.mic);
+        std::fs::write(&path, r#"{"revealOnStop":false}"#).expect("write");
+        assert!(!Settings::load(&path).reveal_on_stop);
     }
 
     #[test]

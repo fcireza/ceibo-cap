@@ -14,5 +14,6 @@
   "launchAtLogin": false,
   "appearance": "auto",
   "autoUpdate": false,
+  "revealOnStop": true,
   "notifiedVersion": ""
 }
