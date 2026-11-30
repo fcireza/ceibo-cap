@@ -53,7 +53,6 @@ final class SettingsModel: ObservableObject {
     @Published private(set) var saved = SettingsDraft.load()
     @Published private(set) var justSaved = false
     /// Newer version known to the app (shown with an orange dot), set by the window owner.
-    @Published var availableUpdate: Updates.Release?
     /// Which sections are open (Notificaciones starts closed). Kept here, not in @State, so it builds without the SwiftUI macro plugin.
     @Published var openGeneral = true
     @Published var openSound = true
@@ -331,14 +330,8 @@ struct SettingsView: View {
             Toggle("Abrir al iniciar sesión", isOn: $model.draft.launchAtLogin)
             VStack(alignment: .leading, spacing: 2) {
                 Toggle("Actualizaciones", isOn: $model.draft.autoUpdate)
-                if let r = model.availableUpdate {
-                    HStack(spacing: 5) {
-                        Text("Versión \(r.version) disponible").font(.caption.weight(.semibold))
-                        Circle().fill(Color.orange).frame(width: 8, height: 8)
-                    }
-                }
-                Caption("Activado: se instala sola.")
-                Caption("Desactivado: te avisa al abrir la app.")
+                Caption("Activado: se descarga e instala sola.")
+                Caption("Desactivado: te avisa cuando hay una versión nueva.")
             }
             LabeledContent {
                 Button("Cambiar…") { model.chooseRecordingsFolder() }
@@ -383,15 +376,8 @@ final class SettingsWindow {
     /// CGWindowID of the window while it exists, so the capture filter can exclude it.
     var windowNumber: Int? { window?.windowNumber }
 
-    private func updateSubtitle(_ r: Updates.Release?) {
-        let base = "Ceibo Cap · Versión \(Updates.currentVersion)"
-        window?.subtitle = r.map { "\(base) · \($0.version) disponible ●" } ?? base
-    }
-
-    func show(availableUpdate: Updates.Release? = nil) {
+    func show() {
         model.reload()
-        model.availableUpdate = availableUpdate
-        updateSubtitle(availableUpdate)
         if window == nil {
             let w = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
             w.title = "Ajustes"
@@ -401,7 +387,7 @@ final class SettingsWindow {
             w.center()
             window = w
         }
-        updateSubtitle(availableUpdate)
+        window?.subtitle = "Ceibo Cap · Versión \(Updates.currentVersion)"
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
     }
