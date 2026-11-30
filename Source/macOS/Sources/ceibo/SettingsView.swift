@@ -21,6 +21,8 @@ struct SettingsDraft: Equatable {
     var recordingsPath: String
     /// Reveal the finished recording in Finder when it is saved.
     var revealOnStop: Bool
+    /// Global shortcut (applied when saved).
+    var shortcut: Shortcut
 
     static func load() -> SettingsDraft {
         SettingsDraft(resolution: Prefs.resolution, fps: Prefs.fps, codec: Prefs.codec, audio: Prefs.audio,
@@ -28,7 +30,8 @@ struct SettingsDraft: Equatable {
                       notifySaved: Prefs.notifySaved, notifyStart: Prefs.notifyStart, notifyDisk: Prefs.notifyDisk,
                       notifyBig: Prefs.notifyBig, notifyBigGB: Prefs.notifyBigGB,
                       launchAtLogin: SMAppService.mainApp.status == .enabled, autoUpdate: Prefs.autoUpdate,
-                      recordingsPath: Prefs.recordingsPath, revealOnStop: Prefs.revealOnStop)
+                      recordingsPath: Prefs.recordingsPath, revealOnStop: Prefs.revealOnStop,
+                      shortcut: Prefs.shortcut)
     }
 
     func store() {
@@ -37,6 +40,7 @@ struct SettingsDraft: Equatable {
         Prefs.notifySaved = notifySaved; Prefs.notifyStart = notifyStart; Prefs.notifyDisk = notifyDisk
         Prefs.notifyBig = notifyBig; Prefs.notifyBigGB = notifyBigGB; Prefs.launchAtLogin = launchAtLogin; Prefs.autoUpdate = autoUpdate
         Prefs.recordingsPath = recordingsPath; Prefs.revealOnStop = revealOnStop
+        Prefs.shortcut = shortcut
     }
 
     /// The preset matching the four quality values, nil when customized.
@@ -71,6 +75,55 @@ final class SettingsModel: ObservableObject {
         didSet { Prefs.appearance = appearance; NSApp.appearance = appearance.nsAppearance }
     }
 
+    /// Registers a new shortcut with the system; false when it cannot be used. Set by the app (nil in snapshots).
+    var applyShortcut: ((Shortcut) -> Bool)?
+
+    // MARK: Shortcut capture
+    /// True while the Atajo key waits for a combination.
+    @Published private(set) var capturingShortcut = false
+    /// Message shown in the key while capturing (nil = "Presioná las teclas…").
+    @Published private(set) var shortcutHint: String?
+    private var captureMonitor: Any?
+    private var captureBlur: NSObjectProtocol?
+
+    func startShortcutCapture() {
+        guard !capturingShortcut else { return }
+        capturingShortcut = true
+        shortcutHint = nil
+        captureMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self else { return event }
+            nonisolated(unsafe) let e = event  // delivered on the main thread
+            return MainActor.assumeIsolated { self.handleCapture(e) ? nil : e }
+        }
+        captureBlur = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.stopShortcutCapture() }
+        }
+    }
+
+    func stopShortcutCapture() {
+        if let m = captureMonitor { NSEvent.removeMonitor(m) }
+        if let b = captureBlur { NotificationCenter.default.removeObserver(b) }
+        captureMonitor = nil; captureBlur = nil
+        capturingShortcut = false; shortcutHint = nil
+    }
+
+    /// Returns true when the key was consumed.
+    private func handleCapture(_ event: NSEvent) -> Bool {
+        if event.keyCode == 53 { stopShortcutCapture(); return true }  // Esc cancels
+        guard let s = Shortcut(event: event) else {
+            shortcutHint = "Esa tecla no se puede usar"
+            return true
+        }
+        switch s.problem {
+        case .needsModifier: shortcutHint = "Sumá ⌘, ⌥ o ⌃"
+        case .reserved: shortcutHint = "Lo usa el sistema"
+        case nil: draft.shortcut = s; stopShortcutCapture()
+        }
+        return true
+    }
+
+    func resetShortcut() { stopShortcutCapture(); draft.shortcut = .default }
+
     var isDirty: Bool { draft != saved }
 
     func reload() {
@@ -79,6 +132,7 @@ final class SettingsModel: ObservableObject {
     }
 
     func save() {
+        stopShortcutCapture()
         do {
             let service = SMAppService.mainApp
             if draft.launchAtLogin, service.status != .enabled { try service.register() }
@@ -89,10 +143,17 @@ final class SettingsModel: ObservableObject {
             a.informativeText = "No se pudo cambiar «Abrir Ceibo Cap al iniciar sesión»:\n\(error.localizedDescription)"
             a.runModal()
         }
+        if draft.shortcut != saved.shortcut, let apply = applyShortcut, !apply(draft.shortcut) {
+            draft.shortcut = saved.shortcut
+            let a = NSAlert(); a.messageText = "Ceibo Cap"
+            a.informativeText = "No se pudo usar ese atajo: ya lo usa otra app o el sistema."
+            a.runModal()
+        }
         draft.store(); saved = draft; justSaved = true
     }
 
     func cancel() {
+        stopShortcutCapture()
         draft = saved; justSaved = false
     }
 
@@ -340,11 +401,26 @@ struct SettingsView: View {
     private var general: some View {
         Section(isExpanded: $model.openGeneral) {
             LabeledContent {
-                Text("⌥⌘R").foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    Button { model.capturingShortcut ? model.stopShortcutCapture() : model.startShortcutCapture() } label: {
+                        Text(model.capturingShortcut ? (model.shortcutHint ?? "Presioná las teclas…") : model.draft.shortcut.formatted)
+                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(model.capturingShortcut ? Color.accentColor : Color.primary)
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .windowBackgroundColor)))
+                            .overlay(RoundedRectangle(cornerRadius: 6)
+                                .stroke(model.capturingShortcut ? Color.accentColor : Color(nsColor: .separatorColor), lineWidth: model.capturingShortcut ? 2 : 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Atajo actual \(model.draft.shortcut.formatted). Clic para cambiarlo")
+                    if model.draft.shortcut != .default {
+                        Button("Restablecer") { model.resetShortcut() }
+                    }
+                }
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Atajo")
-                    Caption("Iniciar o detener la grabación")
+                    Caption("Iniciar o detener la grabación. Clic para cambiarlo")
                 }
             }
             Toggle("Abrir al iniciar sesión", isOn: $model.draft.launchAtLogin)
@@ -396,6 +472,12 @@ struct SettingsView: View {
 final class SettingsWindow {
     private let model = SettingsModel()
     private var window: NSWindow?
+
+    /// Registers a shortcut chosen in the window; set by the app.
+    var applyShortcut: ((Shortcut) -> Bool)? {
+        get { model.applyShortcut }
+        set { model.applyShortcut = newValue }
+    }
 
     /// CGWindowID of the window while it exists, so the capture filter can exclude it.
     var windowNumber: Int? { window?.windowNumber }

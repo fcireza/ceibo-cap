@@ -97,6 +97,14 @@ enum Prefs {
         get { d.object(forKey: "revealOnStop") as? Bool ?? true }
         set { d.set(newValue, forKey: "revealOnStop") }
     }
+    /// Global shortcut as the design's symbol string; an unreadable or invalid stored value falls back to the default.
+    static var shortcut: Shortcut {
+        get {
+            guard let text = d.string(forKey: "shortcut"), let s = Shortcut(text), s.problem == nil else { return .default }
+            return s
+        }
+        set { d.set(newValue.formatted, forKey: "shortcut") }
+    }
     static var launchAtLogin: Bool {
         get { d.object(forKey: "launchAtLogin") as? Bool ?? false }
         set { d.set(newValue, forKey: "launchAtLogin") }

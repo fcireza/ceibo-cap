@@ -10,6 +10,7 @@
 | No se oye el audio del sistema | Falta el permiso o la opción está apagada | Revisá que **Audio del sistema** esté activado en el menú o en Ajustes. |
 | Hay dos apps parecidas en Aplicaciones | Queda una `Ceibo.app` vieja | Volvé a correr `./Builds/macos/install.sh`, que la mueve a la papelera, o borrala a mano. |
 | «La carpeta elegida no está disponible» | La carpeta se borró, se desmontó o no tiene permisos | Se usa `~/Movies/Grabaciones`; elegí otra en Ajustes → General. |
+| «No se pudo usar ese atajo: ya lo usa otra app o el sistema.» | Otra app o macOS ya tiene registrada esa combinación | Se mantiene el atajo anterior. Elegí otra combinación en Ajustes → General → Atajo, o **Restablecer** para volver a ⌥⌘R. |
 | No se ve la ventana de Ajustes | Está detrás de otra | Menú → **Ajustes…** la trae al frente. |
 | No llegan las notificaciones | macOS las tiene desactivadas para Ceibo Cap, o hay dos copias de la app (`~/Applications/CeiboCap.app` y `/Applications/Ceibo Cap.app` comparten el identificador) | Ajustes del Sistema → Notificaciones → Ceibo Cap (Ajustes → Notificaciones tiene un botón que lo abre). Dejá una sola copia de la app y reabrila. |
 
