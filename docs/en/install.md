@@ -1,10 +1,22 @@
 # Installation
 
-No versions are published yet: for now you build from source. To publish a version, see [Releasing](../RELEASING.md).
+Releases are on [GitHub Releases](https://github.com/fcireza/ceibo-cap/releases); you can also build from source. To publish a version, see [Releasing](../RELEASING.md).
 
 ## macOS
 
 Requirements: macOS 15 or later, Apple Silicon and the Xcode command line tools (`xcode-select --install`).
+
+### With Homebrew
+
+```sh
+brew tap fcireza/ceibo-cap https://github.com/fcireza/ceibo-cap
+brew trust fcireza/ceibo-cap     # Homebrew 7+ asks you to trust third-party taps; older versions have no such command
+brew install --cask ceibo-cap
+```
+
+This installs the latest published release (the app is signed ad hoc, not notarized; the cask avoids the first-launch prompt). Update with `brew upgrade --cask ceibo-cap`; `brew uninstall --cask --zap ceibo-cap` removes it with its preferences.
+
+### From source
 
 ```sh
 git clone https://github.com/fcireza/ceibo-cap.git && cd ceibo-cap
