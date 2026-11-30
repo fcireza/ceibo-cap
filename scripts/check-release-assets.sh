@@ -24,7 +24,7 @@ platform_asset() {
 }
 if [ "$linux" = 1 ]; then
   platform_asset "ceibo-${version}-linux-*.tar.gz"
-  platform_asset "ceibo@*.shell-extension.zip"   # the GNOME extension is packaged by linux/build.sh
+  platform_asset "ceibo-${version}-gnome-extension.zip"   # the GNOME extension is packaged by linux/build.sh
 fi
 if [ "$windows" = 1 ]; then platform_asset "ceibo-${version}-windows-*.zip"; fi
 

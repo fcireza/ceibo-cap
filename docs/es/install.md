@@ -4,7 +4,7 @@ Las versiones están en [GitHub Releases](https://github.com/fcireza/ceibo-cap/r
 
 ## macOS
 
-Requisitos: macOS 15 o superior, Apple Silicon y las herramientas de línea de comandos de Xcode (`xcode-select --install`).
+Requisitos: macOS 15 o superior (Apple Silicon o Intel) y las herramientas de línea de comandos de Xcode (`xcode-select --install`).
 
 ### Con Homebrew
 
