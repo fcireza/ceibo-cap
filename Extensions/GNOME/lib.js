@@ -67,3 +67,10 @@ export function parseUpdateInfo(text) {
     }
     return null;
 }
+
+// Hoy la captura usa `x11grab`: en una sesión Wayland no puede grabar. Devuelve si se permite y, si no, el motivo para el usuario.
+export function recordingSupport(isWayland) {
+    if (isWayland)
+        return {allowed: false, reason: 'La captura en Wayland todavía no está disponible; iniciá sesión con X11.'};
+    return {allowed: true, reason: null};
+}

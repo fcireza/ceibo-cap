@@ -14,13 +14,12 @@ import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport} from './lib.js';
 
 const STOP_TIMEOUT_SECONDS = 10;
 // Tras disable(): ventana máxima antes de forzar la salida de la CLI.
 const DETACH_TIMEOUT_SECONDS = 5;
 const SETTINGS_TIMEOUT_SECONDS = 5;
-const WAYLAND_MESSAGE = 'La captura en Wayland todavía no está disponible; iniciá sesión con X11 o esperá la próxima versión';
 
 // TODO(Wayland): la captura en Wayland debería usar la API D-Bus
 // `org.gnome.Shell.Screencast` (solo para el propio shell) o, de forma general, el
@@ -132,6 +131,7 @@ export default class CeiboExtension extends Extension {
         this._menuSignalId = 0;
         this._destroyed = false;
         this._starting = false;
+        this._waylandNotified = false;
     }
 
     enable() {
@@ -192,6 +192,10 @@ export default class CeiboExtension extends Extension {
         this._iconRec = null;
     }
 
+    _support() {
+        return recordingSupport(Meta.is_wayland_compositor());
+    }
+
     // ---- menú ----
     _buildMenu() {
         const menu = this._indicator.menu;
@@ -199,6 +203,8 @@ export default class CeiboExtension extends Extension {
 
         it.stop = new PopupMenu.PopupMenuItem('Detener grabación  00:00');
         it.stop.connect('activate', () => this._toggle());
+        // Solo en Wayland: aviso fijo (no se puede pulsar) y las opciones de grabar quedan deshabilitadas.
+        it.unsupported = new PopupMenu.PopupMenuItem(this._support().reason ?? '', {reactive: false});
         it.screen = new PopupMenu.PopupMenuItem('Grabar pantalla completa');
         it.screen.connect('activate', () => {
             this._gsettings.set_string('last-target', 'screen');
@@ -209,6 +215,7 @@ export default class CeiboExtension extends Extension {
         none.setSensitive(false);
         it.windows.menu.addMenuItem(none);
         menu.addMenuItem(it.stop);
+        menu.addMenuItem(it.unsupported);
         menu.addMenuItem(it.screen);
         menu.addMenuItem(it.windows);
         it.sepTargets = new PopupMenu.PopupSeparatorMenuItem();
@@ -277,6 +284,10 @@ export default class CeiboExtension extends Extension {
         it.screen.visible = vis.targets;
         it.windows.visible = vis.targets;
         it.sepTargets.visible = vis.targets;
+        const support = this._support();
+        it.unsupported.visible = vis.targets && !support.allowed;
+        it.screen.setSensitive(support.allowed);
+        it.windows.setSensitive(support.allowed);
         it.systemAudio.visible = vis.audio;
         it.mic.visible = vis.audio;
         it.update.visible = vis.update;
@@ -424,8 +435,13 @@ export default class CeiboExtension extends Extension {
     async _start() {
         if (this._proc || this._starting)
             return;
-        if (GLib.getenv('XDG_SESSION_TYPE') === 'wayland') {
-            this._notify('Ceibo Cap', WAYLAND_MESSAGE);
+        const support = this._support();
+        if (!support.allowed) {
+            // Se avisa solo la primera vez en cada activación; el menú ya muestra el motivo.
+            if (!this._waylandNotified) {
+                this._waylandNotified = true;
+                this._notify('Ceibo Cap', support.reason);
+            }
             return;
         }
         const ceibo = this._findProgram('ceibo-app');

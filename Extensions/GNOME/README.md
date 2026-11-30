@@ -1,8 +1,9 @@
 # Ceibo Cap for GNOME Shell
 
 > **Wayland is not supported yet.** On Wayland sessions (default on current Ubuntu and Fedora) the
-> extension cannot record: it shows the notification «La captura en Wayland todavía no está
-> disponible; iniciá sesión con X11 o esperá la próxima versión» and does nothing else. Use an X11 session.
+> extension cannot record: the recording menu items are disabled, a non-clickable item says why, and
+> the first attempt to record (menu or shortcut) shows «La captura en Wayland todavía no está
+> disponible; iniciá sesión con X11.». Use an X11 session.
 
 Native top-bar indicator for the Ceibo Cap screen recorder. GNOME hides classic tray icons, and an
 extension can tell the buttons apart: **left click** starts/stops recording, **right click** opens
@@ -83,7 +84,7 @@ The extension in this folder is GPL-2.0-or-later (see `LICENSE`), as the GNOME e
 ## Known limits
 
 - Capture uses the CLI (X11 `x11grab`). On Wayland sessions (default on current Ubuntu and Fedora)
-  it cannot capture yet: the extension shows a notification and does not record. Next step (not
+  it cannot capture yet: the extension (via `Meta.is_wayland_compositor()`, decision in `recordingSupport` in `lib.js`) disables the items and does not record. Next step (not
   implemented): `org.gnome.Shell.Screencast` D-Bus API or the xdg-desktop-portal ScreenCast route.
 - "Grabar una app" lists no windows yet.
 - Not yet tested on a real GNOME session.

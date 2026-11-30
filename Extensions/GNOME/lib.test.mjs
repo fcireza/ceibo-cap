@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport} from './lib.js';
 
 test('formatElapsed', () => {
     assert.equal(formatElapsed(0), '00:00');
@@ -58,6 +58,17 @@ test('menuVisibility: recording hides targets, audio switches and the update ite
     assert.deepEqual(menuVisibility(false, {version: '0.2.0'}), {stop: false, targets: true, audio: true, update: true});
     assert.deepEqual(menuVisibility(false, null), {stop: false, targets: true, audio: true, update: false});
     assert.deepEqual(menuVisibility(true, {version: '0.2.0'}), {stop: true, targets: false, audio: false, update: false});
+});
+
+test('recordingSupport: Wayland no puede grabar y explica por qué', () => {
+    assert.deepEqual(recordingSupport(true), {
+        allowed: false,
+        reason: 'La captura en Wayland todavía no está disponible; iniciá sesión con X11.',
+    });
+});
+
+test('recordingSupport: X11 puede grabar y no hay motivo', () => {
+    assert.deepEqual(recordingSupport(false), {allowed: true, reason: null});
 });
 
 // --- Contrato con `ceibo-app`: los fixtures de ./fixtures son la salida exacta (ver fixtures/README.md).
