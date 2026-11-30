@@ -19,6 +19,8 @@ struct SettingsDraft: Equatable {
     var autoUpdate: Bool
     /// Custom recordings folder; empty means the default ~/Movies/Grabaciones.
     var recordingsPath: String
+    /// Reveal the finished recording in Finder when it is saved.
+    var revealOnStop: Bool
 
     static func load() -> SettingsDraft {
         SettingsDraft(resolution: Prefs.resolution, fps: Prefs.fps, codec: Prefs.codec, audio: Prefs.audio,
@@ -26,7 +28,7 @@ struct SettingsDraft: Equatable {
                       notifySaved: Prefs.notifySaved, notifyStart: Prefs.notifyStart, notifyDisk: Prefs.notifyDisk,
                       notifyBig: Prefs.notifyBig, notifyBigGB: Prefs.notifyBigGB,
                       launchAtLogin: SMAppService.mainApp.status == .enabled, autoUpdate: Prefs.autoUpdate,
-                      recordingsPath: Prefs.recordingsPath)
+                      recordingsPath: Prefs.recordingsPath, revealOnStop: Prefs.revealOnStop)
     }
 
     func store() {
@@ -34,7 +36,7 @@ struct SettingsDraft: Equatable {
         Prefs.systemAudio = systemAudio; Prefs.mic = mic
         Prefs.notifySaved = notifySaved; Prefs.notifyStart = notifyStart; Prefs.notifyDisk = notifyDisk
         Prefs.notifyBig = notifyBig; Prefs.notifyBigGB = notifyBigGB; Prefs.launchAtLogin = launchAtLogin; Prefs.autoUpdate = autoUpdate
-        Prefs.recordingsPath = recordingsPath
+        Prefs.recordingsPath = recordingsPath; Prefs.revealOnStop = revealOnStop
     }
 
     /// The preset matching the four quality values, nil when customized.
@@ -340,6 +342,10 @@ struct SettingsView: View {
                     Text("Guardar en")
                     Caption(model.recordingsDisplayPath)
                 }
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Toggle("Mostrar la carpeta al detener", isOn: $model.draft.revealOnStop)
+                Caption("Abre la carpeta con la grabación terminada")
             }
         } header: { Text("General") }
     }

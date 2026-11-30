@@ -89,17 +89,29 @@ import Testing
 }
 
 @Suite struct SettingsDraftTests {
-    private func draft(path: String, autoUpdate: Bool = false) -> SettingsDraft {
+    private func draft(path: String, autoUpdate: Bool = false, reveal: Bool = true) -> SettingsDraft {
         SettingsDraft(resolution: .original, fps: 30, codec: .h264, audio: .high, systemAudio: true, mic: false,
                       notifySaved: true, notifyStart: false, notifyDisk: true, notifyBig: true, notifyBigGB: 5,
-                      launchAtLogin: false, autoUpdate: autoUpdate, recordingsPath: path)
+                      launchAtLogin: false, autoUpdate: autoUpdate, recordingsPath: path, revealOnStop: reveal)
     }
     @Test func recordingsPathMakesDraftDirty() {
         #expect(draft(path: "") == draft(path: ""))
         #expect(draft(path: "") != draft(path: "/tmp/x"))
     }
+    @Test func revealOnStopMakesDraftDirty() {
+        #expect(draft(path: "", reveal: true) != draft(path: "", reveal: false))
+    }
     @Test func autoUpdateMakesDraftDirty() {
         #expect(draft(path: "", autoUpdate: false) != draft(path: "", autoUpdate: true))
+    }
+}
+
+@Suite struct RevealOnStopTests {
+    @Test func revealsOnlyWhenEnabledAndSaved() {
+        #expect(shouldRevealRecording(revealOnStop: true, saved: true))
+        #expect(!shouldRevealRecording(revealOnStop: false, saved: true))
+        #expect(!shouldRevealRecording(revealOnStop: true, saved: false))
+        #expect(!shouldRevealRecording(revealOnStop: false, saved: false))
     }
 }
 

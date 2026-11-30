@@ -126,6 +126,10 @@ extension RecApp {
     nonisolated func recordingOutputDidFinishRecording(_ recordingOutput: SCRecordingOutput) {
         Task { @MainActor in 
             if let url = self.lastFile, Prefs.notifySaved { self.notifySaved(url) }
+            if let url = self.lastFile,
+               shouldRevealRecording(revealOnStop: Prefs.revealOnStop, saved: FileManager.default.fileExists(atPath: url.path)) {
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+            }
             self.recordingFinished = true
             self.finishWaiter?()
         }
