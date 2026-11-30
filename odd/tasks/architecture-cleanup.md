@@ -9,12 +9,14 @@ Work from the architecture assessment (2026-11-30): split the 653-line main.swif
 - S5: Item 3 of S1 is re-targeted by S2/S3: the contract test covers the `ceibo-app` subcommand outputs that the GNOME extension parses (for example the `Archivo:|Grabación guardada:` lines and the `update --json` shape), using the existing fake-ffmpeg style harness.
 
 ## Tasks
-- [ ] T1 (S1.1) Swift: split `Sources/ceibo/main.swift` into files, no behavior change; tests green; snapshot unchanged. Surface: Sources/ceibo/**, Tests/ceiboTests/**.
-- [x] T3 (S2,S3) Rust/GNOME/packaging: remove `rust/crates/ceibo-cli`, add the subcommands to `ceibo-app`, point the GNOME extension at them, update scripts, CI, gate, docs. Surface: rust/**, gnome-extension/**, linux/**, windows/**, scripts/check-release-assets.sh, scripts/test-release-scripts.sh, docs/**, README*.md, .github/workflows/**.
+- [x] T1 (S1.1, PR #15 merged) Swift: split `Sources/ceibo/main.swift` into files, no behavior change; tests green; snapshot unchanged. Surface: Sources/ceibo/**, Tests/ceiboTests/**.
+- [x] T3 (S2,S3, PR #16) Rust/GNOME/packaging: remove `rust/crates/ceibo-cli`, add the subcommands to `ceibo-app`, point the GNOME extension at them, update scripts, CI, gate, docs. Surface: rust/**, gnome-extension/**, linux/**, windows/**, scripts/check-release-assets.sh, scripts/test-release-scripts.sh, docs/**, README*.md, .github/workflows/**.
 - [ ] T2 (S1.2,S1.8,S4) Shared contract file and tests in Swift, Rust and JS; fix the "Alta" hint drift. Needs T1 (new file layout) and T3 (JS/Rust layout).
+- [ ] T5 (layout, agreed with the user: "No podemos hacer un Source y luego dividirlo por sistmea + Extencions? Los builds, los encapsulas en builds/") `Source/macOS` (Swift, Package.swift moves there), `Source/Desktop` (Rust workspace, Windows and Linux share it), `Extensions/GNOME`, `Builds/{macos,linux,windows,release}` for scripts plus `Builds/out/` (git-ignored) for results; `Casks/` stays at the repo root because a Homebrew tap only scans `Casks/`; update workflows, gate, docs, install.sh, Casks; test the release as a DRAFT before merging.
 - [ ] T4 (S1.3,S5) Contract test for the `ceibo-app` outputs the GNOME extension parses. Needs T3.
 
 ## Log
 - L1: "Vamos con: 1-3, y 8" and "El CLI podemos quitarlo, no se usaria" (after the assessment that listed items 1-8).
 - L2: user chose "Quitar el CLI; la extensión usa ceibo-app" and "Un schema JSON compartido + tests" when asked about GNOME and the settings source of truth.
 - L3: Baseline facts from the assessment: Swift app ~1140 prod lines, `main.swift` 653 (RecApp ~430 lines with menu, hotkey, ScreenCaptureKit capture, notifications, disk monitoring, Sparkle delegate); settings stores differ (Swift `UserDefaults` ~15 keys vs Rust camelCase JSON `Settings`); mirrors only by comments plus `quality.rs:204 presets_have_swift_values`; GNOME depends on CLI stdout formats (`lib.js:20`) with no contract test.
+- L4: user: "si" to the layout proposal (Source/ + Extensions/ + Builds/, scripts and build outputs unified in Builds/) to be done after #14, #15 and #16 merge.
