@@ -27,7 +27,7 @@ Si cambiás a mano un valor de Video o Sonido, la calidad pasa a **Personalizada
 | Avisos | Poco espacio en disco | sí / no (avisa con menos de 10 GB libres) | sí |
 | Avisos | Archivo muy grande | sí / no, y el tamaño: 2, 5 o 10 GB | sí, 5 GB |
 | Avisos | Falta un permiso (o `ffmpeg`) | siempre | siempre |
-| General | Atajo | ⌥⌘R (macOS), Ctrl+Alt+R (Windows y Linux) | fijo |
+| General | Atajo | editable: clic en la tecla y pulsá la combinación nueva (al menos Ctrl, Alt o Super en Windows y Linux; Esc cancela); **Restablecer** vuelve al predeterminado. En Windows y Linux se escribe así: `ceibo-app settings set shortcut "Ctrl+Shift+K"` (modificadores Ctrl, Alt, Shift, Super y una letra, un dígito o F1–F12; si no es válido sale con código 2). En GNOME la extensión lo sigue | ⌥⌘R (macOS), Ctrl+Alt+R (Windows y Linux) |
 | General | Abrir al iniciar sesión | sí / no | no |
 | General | Actualizaciones (automáticas: se instalan al cerrar la app) | sí / no | no |
 | General | Guardar en | carpeta de destino (solo macOS) | `~/Movies/Grabaciones` |
