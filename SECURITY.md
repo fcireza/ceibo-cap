@@ -1,7 +1,7 @@
 # Security policy
 
-Ceibo Cap is a private project. Report a vulnerability to the repository owner privately
-(GitHub: Security → Report a vulnerability, or by email); do not open a public issue.
+Ceibo Cap is a personal open-source project. Report a vulnerability privately (GitHub: Security →
+Report a vulnerability); do not open a public issue.
 
 Ceibo Cap records the screen, system audio and the microphone, so:
 

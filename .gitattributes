@@ -2,3 +2,9 @@
 # expectations (JS tests): keep LF on every platform, including Windows checkouts with core.autocrlf.
 Extensions/GNOME/fixtures/** text eol=lf
 Source/contract/** text eol=lf
+
+# Language statistics: the design demos and brand assets are not the program, so GitHub should
+# report Swift and Rust instead of HTML.
+design/** linguist-documentation
+brand/** linguist-vendored
+docs/** linguist-documentation
