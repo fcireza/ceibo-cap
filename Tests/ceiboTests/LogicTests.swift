@@ -103,3 +103,21 @@ import Testing
         #expect(draft(path: "", autoUpdate: false) != draft(path: "", autoUpdate: true))
     }
 }
+
+@Suite struct UpdatesPolicyTests {
+    @Test func scheduledChecksWaitWhileRecordingButManualOnesRun() {
+        #expect(!Updates.shouldAllowCheck(isRecording: true, userInitiated: false))
+        #expect(Updates.shouldAllowCheck(isRecording: true, userInitiated: true))
+        #expect(Updates.shouldAllowCheck(isRecording: false, userInitiated: false))
+    }
+    @Test func relaunchIsPostponedOnlyWhileRecording() {
+        #expect(Updates.shouldPostponeRelaunch(isRecording: true))
+        #expect(!Updates.shouldPostponeRelaunch(isRecording: false))
+    }
+    @Test func legacyAutoUpdateMigratesOnceAndOnlyWhenStored() {
+        #expect(Updates.autoUpdateMigration(legacy: true, alreadyMigrated: false) == true)
+        #expect(Updates.autoUpdateMigration(legacy: false, alreadyMigrated: false) == false)
+        #expect(Updates.autoUpdateMigration(legacy: nil, alreadyMigrated: false) == nil)
+        #expect(Updates.autoUpdateMigration(legacy: true, alreadyMigrated: true) == nil)
+    }
+}

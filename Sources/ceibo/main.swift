@@ -109,11 +109,24 @@ enum Appearance: String, CaseIterable {
 
 enum Prefs {
     private static let d = UserDefaults.standard
-    /// Update by itself: Sparkle's `automaticallyDownloadsUpdates` (Sparkle stores it). Off: Sparkle only
-    /// announces new versions. False while the updater does not exist (e.g. headless snapshots).
+    /// Update by itself: Sparkle's `automaticallyDownloadsUpdates` when the updater exists. Without it
+    /// (headless snapshots, tests) the legacy "autoUpdate" key is read and written, and every write is also
+    /// kept there so both stay in sync. Off: Sparkle only announces new versions.
     static var autoUpdate: Bool {
-        get { Updates.controller?.updater.automaticallyDownloadsUpdates ?? false }
-        set { Updates.controller?.updater.automaticallyDownloadsUpdates = newValue }
+        get { Updates.controller?.updater.automaticallyDownloadsUpdates ?? d.object(forKey: "autoUpdate") as? Bool ?? false }
+        set {
+            d.set(newValue, forKey: "autoUpdate")
+            Updates.controller?.updater.automaticallyDownloadsUpdates = newValue
+        }
+    }
+    /// First launch with Sparkle: carries a stored legacy "autoUpdate" value over to Sparkle, once.
+    static func migrateAutoUpdateToSparkle() {
+        let legacy = d.object(forKey: "autoUpdate") as? Bool
+        let done = d.bool(forKey: "autoUpdateMigratedToSparkle")
+        if let v = Updates.autoUpdateMigration(legacy: legacy, alreadyMigrated: done) {
+            Updates.controller?.updater.automaticallyDownloadsUpdates = v
+        }
+        d.set(true, forKey: "autoUpdateMigratedToSparkle")
     }
     static var appearance: Appearance {
         get { Appearance(rawValue: d.string(forKey: "appearance") ?? "") ?? .auto }
@@ -188,7 +201,7 @@ func outputSize(width: CGFloat, height: CGFloat, maxHeight: Int?) -> (Int, Int) 
 }
 
 @MainActor
-final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDelegate, SCRecordingOutputDelegate, UNUserNotificationCenterDelegate {
+final class RecApp: NSObject, NSApplicationDelegate, SPUUpdaterDelegate, NSMenuDelegate, SCStreamDelegate, SCRecordingOutputDelegate, UNUserNotificationCenterDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private var stream: SCStream?
     private var output: SCRecordingOutput?
@@ -215,7 +228,8 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.appearance = Prefs.appearance.nsAppearance
-        Updates.controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+        Updates.controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self, userDriverDelegate: nil)
+        Prefs.migrateAutoUpdateToSparkle()
         statusMenu.delegate = self
         item.button?.target = self
         item.button?.action = #selector(statusClicked)
@@ -424,6 +438,30 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
         begin(target: app.bundleIdentifier)
     }
 
+    // MARK: Sparkle delegate: never interrupt a recording
+
+    func updater(_ updater: SPUUpdater, mayPerform updateCheck: SPUUpdateCheck) throws {
+        guard Updates.shouldAllowCheck(isRecording: isRecording, userInitiated: updateCheck == .updates) else {
+            throw NSError(domain: "dev.fcireza.ceibo.updates", code: 1,
+                          userInfo: [NSLocalizedDescriptionKey: "Hay una grabación en curso."])
+        }
+    }
+
+    /// After installing, the relaunch waits for the recording to stop.
+    func updater(_ updater: SPUUpdater, shouldPostponeRelaunchForUpdate item: SUAppcastItem, untilInvokingBlock installHandler: @escaping () -> Void) -> Bool {
+        guard Updates.shouldPostponeRelaunch(isRecording: isRecording) else { return false }
+        pendingRelaunch = installHandler
+        return true
+    }
+
+    private var pendingRelaunch: (() -> Void)?
+
+    private func recordingEnded() {
+        guard let go = pendingRelaunch else { return }
+        pendingRelaunch = nil
+        go()
+    }
+
     @objc private func stop() {
         guard let stream, !busy else { return }
         busy = true
@@ -435,6 +473,7 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
             self.monitor?.invalidate()
             self.setIcon(recording: false)
             self.busy = false
+            self.recordingEnded()
         }
     }
 
@@ -585,6 +624,7 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
         Task { @MainActor in
             self.stream = nil; self.output = nil
             self.ticker?.invalidate(); self.monitor?.invalidate(); self.setIcon(recording: false)
+            self.recordingEnded()
             self.alert("La grabación se detuvo: \(error.localizedDescription)")
         }
     }
