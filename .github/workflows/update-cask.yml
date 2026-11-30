@@ -41,17 +41,25 @@ jobs:
           printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "Unexpected tag: $tag" >&2; exit 1; }
           current=$(sed -n 's/^  version "\(.*\)"$/\1/p' Casks/ceibo-cap.rb)
           if [ "$version" = "$current" ]; then echo "Cask already at $version."; exit 0; fi
+          # Never move the cask backwards (for example after a release was rolled back).
+          [ "$(printf '%s\n%s\n' "$current" "$version" | sort -V | tail -n 1)" = "$version" ] || { echo "Latest release $version is older than the cask ($current): nothing to do."; exit 0; }
           dmg="CeiboCap-$version.dmg"
           sums=$(gh release download "$tag" --repo "$REPO" --pattern SHA256SUMS --output -)
           sha=$(printf '%s\n' "$sums" | awk -v n="$dmg" 'substr($0, 67) == n { print substr($0, 1, 64) }')
           printf '%s' "$sha" | grep -Eq '^[0-9a-f]{64}$' || { echo "No SHA-256 for $dmg in SHA256SUMS" >&2; exit 1; }
           branch="cask/ceibo-cap-$version"
-          if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then echo "$branch already exists."; exit 0; fi
+          title="chore(cask): ceibo-cap $version"
+          body="Points the Homebrew cask at $tag (SHA-256 from the release's SHA256SUMS). Checks do not run on bot PRs: merge with your admin bypass."
+          # Retry-safe: the branch may exist from a run whose PR creation failed; only an open PR ends the job.
+          if [ -n "$(gh pr list --head "$branch" --state open --json number --jq '.[].number')" ]; then echo "A PR for $branch is already open."; exit 0; fi
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
+            gh pr create --base main --head "$branch" --title "$title" --body "$body"
+            exit 0
+          fi
           sed -i -E "s/^  version \".*\"$/  version \"$version\"/; s/^  sha256 \".*\"$/  sha256 \"$sha\"/" Casks/ceibo-cap.rb
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -b "$branch"
-          git commit -am "chore(cask): ceibo-cap $version"
+          git commit -am "$title"
           git push origin "$branch"
-          gh pr create --base main --head "$branch" --title "chore(cask): ceibo-cap $version" \
-            --body "Points the Homebrew cask at $tag (SHA-256 from the release's SHA256SUMS). Checks do not run on bot PRs: merge with your admin bypass."
+          gh pr create --base main --head "$branch" --title "$title" --body "$body"
