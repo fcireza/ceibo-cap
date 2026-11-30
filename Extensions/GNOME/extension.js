@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 // Ceibo Cap: indicador de la barra superior de GNOME. La captura la hace `ceibo-app record`.
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';

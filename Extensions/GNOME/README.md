@@ -61,6 +61,10 @@ The extension parses the stdout/stderr and exit codes of `ceibo-app record`, `se
 with them byte for byte. If an output or a parser changes, change the fixture and both sides in the
 same commit; changing only one side makes the other test fail.
 
+## License
+
+The extension in this folder is GPL-2.0-or-later (see `LICENSE`), as the GNOME extensions store requires GPL-compatible terms. The rest of the repository is MIT.
+
 ## Tests
 
 `node --test Extensions/GNOME/lib.test.mjs` (pure helpers and the fixture contract; the GNOME Shell code cannot run there).

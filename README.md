@@ -143,7 +143,7 @@ gnome-extensions enable ceibo@fcireza.github.io   # en Wayland: cerrá sesión y
 
 ## Licencia
 
-[MIT](LICENSE): usalo, modificalo y compartilo, conservando el aviso de copyright.
+[MIT](LICENSE): usalo, modificalo y compartilo, conservando el aviso de copyright. La extensión de GNOME (`Extensions/GNOME`) es GPL-2.0-or-later, como exige la tienda de extensiones.
 
 ---
 
