@@ -1,5 +1,5 @@
 //! Ejecución de los subcomandos sin ventana (`record`, `settings`, `update --json`).
-//! Los formatos de stdout los interpreta la extensión de GNOME (`gnome-extension/lib.js`).
+//! Los formatos de stdout los interpreta la extensión de GNOME (`Extensions/GNOME/lib.js`).
 
 use crate::command::{Command, RecordOpts};
 use crate::{process_wait, setting_keys};

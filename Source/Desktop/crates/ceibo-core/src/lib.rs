@@ -1,5 +1,5 @@
 //! Lógica pura de Ceibo (ajustes, calidad, avisos, rutas y comando ffmpeg).
-//! Refleja la app de macOS (Sources/ceibo) y se comporta igual en todos los sistemas.
+//! Refleja la app de macOS (Source/macOS/Sources/ceibo) y se comporta igual en todos los sistemas.
 
 pub mod alerts;
 pub mod loopback;

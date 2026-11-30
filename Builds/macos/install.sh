@@ -1,11 +1,11 @@
 #!/bin/zsh
 # Builds CeiboCap.app and installs it in ~/Applications (Launchpad and Spotlight find it there).
 # A fixed install path keeps macOS permissions stable. Sign with a stable identity
-# (see scripts/setup-signing.sh) so permissions survive reinstalls:
-#   CEIBO_SIGN_IDENTITY='Ceibo Local Signing' CEIBO_KEYCHAIN=... ./scripts/install.sh
+# (see Builds/macos/setup-signing.sh) so permissions survive reinstalls:
+#   CEIBO_SIGN_IDENTITY='Ceibo Local Signing' CEIBO_KEYCHAIN=... ./Builds/macos/install.sh
 set -euo pipefail
-cd "$(dirname "$0")/.."
-./build.sh
+cd "$(dirname "$0")/../.."
+./Builds/macos/build.sh
 DEST="$HOME/Applications"
 mkdir -p "$DEST"
 if pgrep -x ceibo >/dev/null; then
@@ -20,6 +20,6 @@ if [ -d "$DEST/Ceibo.app" ]; then
   echo "Moved the old Ceibo.app to the Trash."
 fi
 rm -rf "$DEST/CeiboCap.app"
-cp -R build/CeiboCap.app "$DEST/CeiboCap.app"
+cp -R Builds/out/macos/CeiboCap.app "$DEST/CeiboCap.app"
 echo "Installed $DEST/CeiboCap.app"
 open "$DEST/CeiboCap.app"

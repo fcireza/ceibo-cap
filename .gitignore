@@ -2,3 +2,5 @@
 build/
 .atl/
 dist/
+.DS_Store
+Builds/out/

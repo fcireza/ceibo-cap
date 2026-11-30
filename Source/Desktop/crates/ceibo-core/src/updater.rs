@@ -15,7 +15,7 @@ pub enum Os {
     Windows,
 }
 
-/// Nombre del paquete del release para este sistema (mismo patrón que `linux/build.sh` y `windows/build.ps1`).
+/// Nombre del paquete del release para este sistema (mismo patrón que `Builds/linux/build.sh` y `Builds/windows/build.ps1`).
 pub fn asset_name(version: &str, os: Os, arch: &str) -> String {
     match os {
         Os::Linux => format!("ceibo-{version}-linux-{arch}.tar.gz"),

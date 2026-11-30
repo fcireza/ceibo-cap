@@ -1,15 +1,15 @@
 #!/bin/zsh
-# One-time, run by YOU in a terminal (not by an agent), after scripts/setup-signing.sh.
+# One-time, run by YOU in a terminal (not by an agent), after Builds/macos/setup-signing.sh.
 # Stores the same self-signed identity as GitHub Actions secrets so the .dmg that CI builds is signed
 # with the SAME identity as your local builds. macOS then keeps the screen/audio permissions
 # across updates instead of asking again after every release.
-# Usage: CEIBO_KEYCHAIN=<the keychain file setup-signing.sh printed> ./scripts/export-signing-secret.sh
+# Usage: CEIBO_KEYCHAIN=<the keychain file setup-signing.sh printed> ./Builds/macos/export-signing-secret.sh
 # It needs the GitHub CLI (`gh`) logged in with access to this repository.
 set -euo pipefail
-cd "$(dirname "$0")/.."
-KC="${CEIBO_KEYCHAIN:?set CEIBO_KEYCHAIN to the keychain file printed by scripts/setup-signing.sh}"
+cd "$(dirname "$0")/../.."
+KC="${CEIBO_KEYCHAIN:?set CEIBO_KEYCHAIN to the keychain file printed by Builds/macos/setup-signing.sh}"
 PASS="ceibo-local"   # the keychain password from setup-signing.sh (not a secret)
-[ -f "$KC" ] || { echo "Keychain not found: $KC (run scripts/setup-signing.sh first)." >&2; exit 1; }
+[ -f "$KC" ] || { echo "Keychain not found: $KC (run Builds/macos/setup-signing.sh first)." >&2; exit 1; }
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 EXPORT_PASS=$(openssl rand -hex 16)
 security unlock-keychain -p "$PASS" "$KC"

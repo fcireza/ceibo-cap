@@ -2,30 +2,32 @@
 # Builds CeiboCap.app (menu-bar app). A real .app bundle is needed so macOS asks for
 # screen/mic permissions for "Ceibo Cap" instead of attributing them to Terminal.
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/../.."   # repo root
+PKG=Source/macOS
+OUT=Builds/out/macos
 # CEIBO_UNIVERSAL=1 builds an arm64 + x86_64 binary (Apple Silicon and Intel); the default is the host architecture.
 # Each architecture gets its own scratch path: SwiftPM writes both to the same product folder otherwise,
 # and the second build would overwrite the first (and its object files, which the dSYM needs).
 if [ "${CEIBO_UNIVERSAL:-}" = "1" ]; then
-  mkdir -p .build/universal
+  mkdir -p "$PKG/.build/universal"
   for arch in arm64 x86_64; do
-    swift build -c release --triple "$arch-apple-macosx15.0" --scratch-path ".build/$arch"
-    cp "$(swift build -c release --triple "$arch-apple-macosx15.0" --scratch-path ".build/$arch" --show-bin-path)/ceibo" ".build/universal/ceibo-$arch"
+    swift build --package-path "$PKG" -c release --triple "$arch-apple-macosx15.0" --scratch-path "$PKG/.build/$arch"
+    cp "$(swift build --package-path "$PKG" -c release --triple "$arch-apple-macosx15.0" --scratch-path "$PKG/.build/$arch" --show-bin-path)/ceibo" "$PKG/.build/universal/ceibo-$arch"
   done
-  lipo -create .build/universal/ceibo-arm64 .build/universal/ceibo-x86_64 -output .build/universal/ceibo
-  archs=" $(lipo -archs .build/universal/ceibo) "
+  lipo -create "$PKG/.build/universal/ceibo-arm64" "$PKG/.build/universal/ceibo-x86_64" -output "$PKG/.build/universal/ceibo"
+  archs=" $(lipo -archs "$PKG/.build/universal/ceibo") "
   [[ "$archs" == *" arm64 "* && "$archs" == *" x86_64 "* ]] || { echo "error: the universal binary is missing an architecture (has:$archs)" >&2; exit 1; }
-  BIN=.build/universal/ceibo
-  ARTIFACTS=.build/arm64/artifacts
+  BIN="$PKG/.build/universal/ceibo"
+  ARTIFACTS="$PKG/.build/arm64/artifacts"
 else
-  swift build -c release
-  BIN=.build/release/ceibo
-  ARTIFACTS=.build/artifacts
+  swift build --package-path "$PKG" -c release
+  BIN="$PKG/.build/release/ceibo"
+  ARTIFACTS="$PKG/.build/artifacts"
 fi
-APP=build/CeiboCap.app
+APP="$OUT/CeiboCap.app"
 rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS"
 cp "$BIN" "$APP/Contents/MacOS/ceibo"
-cp Info.plist "$APP/Contents/Info.plist"
+cp "$PKG/Info.plist" "$APP/Contents/Info.plist"
 # Sparkle.framework: from the CEIBO_SPARKLE_XCFRAMEWORK slice when set (offline/CLT builds), else from SwiftPM's artifacts.
 if [ -n "${CEIBO_SPARKLE_XCFRAMEWORK:-}" ]; then
   SPARKLE_SRC="$CEIBO_SPARKLE_XCFRAMEWORK/macos-arm64_x86_64/Sparkle.framework"
@@ -39,8 +41,8 @@ fi
 mkdir -p "$APP/Contents/Frameworks"
 ditto "$SPARKLE_SRC" "$APP/Contents/Frameworks/Sparkle.framework"
 mkdir -p "$APP/Contents/Resources"
-cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
-cp Resources/MenuBar*.png Resources/Watermark.png "$APP/Contents/Resources/"
+cp "$PKG/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+cp "$PKG"/Resources/MenuBar*.png "$PKG/Resources/Watermark.png" "$APP/Contents/Resources/"
 # Release builds stamp the version (e.g. CEIBO_VERSION=1.2.3 CEIBO_BUILD=45).
 if [ -n "${CEIBO_VERSION:-}" ]; then
   /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $CEIBO_VERSION" "$APP/Contents/Info.plist"
@@ -50,7 +52,7 @@ fi
 # has one tied to the code hash, which changes on every build, so each update would ask again.
 # The ad-hoc signature below carries a fixed requirement (the bundle id) instead, so every build and
 # every release counts as the same app, with no certificate or secret to manage.
-# A real identity (CEIBO_SIGN_IDENTITY, see scripts/setup-signing.sh) still wins when given.
+# A real identity (CEIBO_SIGN_IDENTITY, see Builds/macos/setup-signing.sh) still wins when given.
 # Sign Sparkle inside-out (XPC services, helpers, framework) before the app; nested code must be signed first.
 # Sparkle's own requirements stay default: only the app carries the fixed designated requirement.
 sparkle_sign_args=(--force --options runtime)

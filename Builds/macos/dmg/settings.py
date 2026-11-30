@@ -1,5 +1,5 @@
 # dmgbuild settings: window size, background and icon positions (no Finder needed, works in CI).
-# Run through scripts/make-dmg.sh, which passes the paths in `defines`.
+# Run through Builds/macos/make-dmg.sh, which passes the paths in `defines`.
 app = defines["app"]            # path to the .app to ship
 background = defines["background"]
 

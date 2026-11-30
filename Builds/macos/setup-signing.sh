@@ -32,4 +32,4 @@ security unlock-keychain -p "$PASS" "$KC"
 security import "$T/c.p12" -k "$KC" -P "$PASS" -T /usr/bin/codesign >/dev/null
 security set-key-partition-list -S apple-tool:,apple: -s -k "$PASS" "$KC" >/dev/null
 echo "Created signing identity '$NAME'. Now build with:"
-echo "  CEIBO_SIGN_IDENTITY='$NAME' CEIBO_KEYCHAIN='$KC' ./build.sh"
+echo "  CEIBO_SIGN_IDENTITY='$NAME' CEIBO_KEYCHAIN='$KC' ./Builds/macos/build.sh"

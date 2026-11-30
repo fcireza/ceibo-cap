@@ -1,21 +1,22 @@
-# Builds the Windows app (rust/) and packages it into dist\ceibo-<version>-windows-<arch>.zip.
+# Builds the Windows app (Source/Desktop) and packages it into Builds\out\dist\ceibo-<version>-windows-<arch>.zip.
 # CEIBO_VERSION sets the version in the file name (default: 0.0.0-dev).
 $ErrorActionPreference = 'Stop'
-Set-Location (Join-Path $PSScriptRoot '..')
+Set-Location (Join-Path $PSScriptRoot '..\..')
 $version = if ($env:CEIBO_VERSION) { $env:CEIBO_VERSION } else { '0.0.0-dev' }
 if ($version -notmatch '^[0-9A-Za-z._-]+$') { throw "Invalid CEIBO_VERSION: $version" }
 $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x86_64' }
 $name = "ceibo-$version-windows-$arch"
+$dist = Join-Path (Get-Location) 'Builds\out\dist'
 
-Push-Location rust
+Push-Location Source/Desktop
 cargo build --release --locked -p ceibo-app
 if ($LASTEXITCODE -ne 0) { throw 'cargo build failed' }
 Pop-Location
 
 $stage = Join-Path ([System.IO.Path]::GetTempPath()) ([System.Guid]::NewGuid().ToString())
 $pkg = Join-Path $stage $name
-New-Item -ItemType Directory -Path $pkg, 'dist' -Force | Out-Null
-Copy-Item 'rust\target\release\ceibo-app.exe' $pkg
+New-Item -ItemType Directory -Path $pkg, $dist -Force | Out-Null
+Copy-Item 'Source\Desktop\target\release\ceibo-app.exe' $pkg
 @"
 Ceibo Cap $version (Windows)
 
@@ -26,7 +27,7 @@ Requires ffmpeg on the PATH. System audio is captured with WASAPI loopback (not
 yet tried on a real machine). Microphone capture needs a device name
 (set CEIBO_MIC_DEVICE).
 "@ | Set-Content -Path (Join-Path $pkg 'README.txt') -Encoding utf8
-$zip = Join-Path 'dist' "$name.zip"
+$zip = Join-Path $dist "$name.zip"
 if (Test-Path $zip) { Remove-Item $zip }
 Compress-Archive -Path $pkg -DestinationPath $zip
 try {

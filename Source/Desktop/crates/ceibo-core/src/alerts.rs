@@ -1,4 +1,4 @@
-//! Reglas de avisos (espejo de Sources/ceibo/Alerts.swift).
+//! Reglas de avisos (espejo de Source/macOS/Sources/ceibo/Alerts.swift).
 
 pub const LOW_DISK_THRESHOLD_BYTES: u64 = 10_000_000_000;
 

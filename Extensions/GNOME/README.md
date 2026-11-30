@@ -54,7 +54,7 @@ modified since the recording started (only when save notifications are on).
 
 ## Tests
 
-`node --test gnome-extension/lib.test.mjs` (pure helpers only; the GNOME Shell code cannot run there).
+`node --test Extensions/GNOME/lib.test.mjs` (pure helpers only; the GNOME Shell code cannot run there).
 
 ## Known limits
 
