@@ -92,6 +92,11 @@ enum Prefs {
         get { [2, 5, 10].contains(d.integer(forKey: "notifyBigGB")) ? d.integer(forKey: "notifyBigGB") : 5 }
         set { d.set(newValue, forKey: "notifyBigGB") }
     }
+    /// Show the finished recording in Finder when it is saved (default on).
+    static var revealOnStop: Bool {
+        get { d.object(forKey: "revealOnStop") as? Bool ?? true }
+        set { d.set(newValue, forKey: "revealOnStop") }
+    }
     static var launchAtLogin: Bool {
         get { d.object(forKey: "launchAtLogin") as? Bool ?? false }
         set { d.set(newValue, forKey: "launchAtLogin") }

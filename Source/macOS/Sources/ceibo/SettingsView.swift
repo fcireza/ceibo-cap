@@ -19,6 +19,8 @@ struct SettingsDraft: Equatable {
     var autoUpdate: Bool
     /// Custom recordings folder; empty means the default ~/Movies/Grabaciones.
     var recordingsPath: String
+    /// Reveal the finished recording in Finder when it is saved.
+    var revealOnStop: Bool
 
     static func load() -> SettingsDraft {
         SettingsDraft(resolution: Prefs.resolution, fps: Prefs.fps, codec: Prefs.codec, audio: Prefs.audio,
@@ -26,7 +28,7 @@ struct SettingsDraft: Equatable {
                       notifySaved: Prefs.notifySaved, notifyStart: Prefs.notifyStart, notifyDisk: Prefs.notifyDisk,
                       notifyBig: Prefs.notifyBig, notifyBigGB: Prefs.notifyBigGB,
                       launchAtLogin: SMAppService.mainApp.status == .enabled, autoUpdate: Prefs.autoUpdate,
-                      recordingsPath: Prefs.recordingsPath)
+                      recordingsPath: Prefs.recordingsPath, revealOnStop: Prefs.revealOnStop)
     }
 
     func store() {
@@ -34,7 +36,7 @@ struct SettingsDraft: Equatable {
         Prefs.systemAudio = systemAudio; Prefs.mic = mic
         Prefs.notifySaved = notifySaved; Prefs.notifyStart = notifyStart; Prefs.notifyDisk = notifyDisk
         Prefs.notifyBig = notifyBig; Prefs.notifyBigGB = notifyBigGB; Prefs.launchAtLogin = launchAtLogin; Prefs.autoUpdate = autoUpdate
-        Prefs.recordingsPath = recordingsPath
+        Prefs.recordingsPath = recordingsPath; Prefs.revealOnStop = revealOnStop
     }
 
     /// The preset matching the four quality values, nil when customized.
@@ -53,11 +55,17 @@ final class SettingsModel: ObservableObject {
     @Published private(set) var saved = SettingsDraft.load()
     @Published private(set) var justSaved = false
     /// Newer version known to the app (shown with an orange dot), set by the window owner.
-    /// Which sections are open (Notificaciones starts closed). Kept here, not in @State, so it builds without the SwiftUI macro plugin.
+    /// Which sections are open (only General starts open). Kept here, not in @State, so it builds without the SwiftUI macro plugin.
     @Published var openGeneral = true
-    @Published var openSound = true
-    @Published var openVideo = true
+    @Published var openSound = false
+    @Published var openVideo = false
     @Published var openNotices = false
+    /// Real macOS notification state for Ceibo Cap; nil until read (headless snapshots never read it).
+    @Published private(set) var notificationAccess: NotificationAccess?
+
+    func refreshNotificationAccess() {
+        Task { notificationAccess = await NotificationStatus.current() }
+    }
     /// Applies at once (not part of the draft): a look preference needs no Guardar.
     @Published var appearance = Prefs.appearance {
         didSet { Prefs.appearance = appearance; NSApp.appearance = appearance.nsAppearance }
@@ -171,9 +179,9 @@ private struct PresetPicker: View {
 /// Logo watermark behind the form, as in design 02. Quietly absent when the resource is missing,
 /// e.g. when running outside the .app bundle.
 private struct Watermark: View {
-    /// Design 02: the logo is 104 % of the window height, at 17 % opacity.
+    /// Design 02: the logo is 104 % of the window height, at 9 % opacity (the design pairs it with 93 % opaque cards).
     private static let heightFactor: CGFloat = 1.04
-    private static let opacity = 0.17
+    private static let opacity = 0.09
     /// The REC dot sits at 61.6 % of the logo's width; shifting the centre left by (0.616 - 0.5) of it
     /// puts the dot on the window's vertical axis. Revisit if Resources/Watermark.png changes.
     private static let centerShift: CGFloat = 0.616 - 0.5
@@ -200,17 +208,22 @@ struct SettingsView: View {
     @ObservedObject var model: SettingsModel
     /// The window shows 700 pt and scrolls; snapshots pass a taller value to capture every section.
     var height: CGFloat = 700
+    /// Design 02: cards are 93 % opaque over the watermark.
+    private static let cardOpacity = 0.93
 
     var body: some View {
         ZStack {
             Watermark()
             VStack(spacing: 0) {
                 Form {
-                    quality
-                    general
-                    sound
-                    video
-                    notices
+                    Group {
+                        quality
+                        general
+                        sound
+                        video
+                        notices
+                    }
+                    .listRowBackground(Color(nsColor: .controlBackgroundColor).opacity(Self.cardOpacity))
                 }
                 .formStyle(.grouped)
                 .scrollContentBackground(.hidden)
@@ -279,6 +292,13 @@ struct SettingsView: View {
 
     private var notices: some View {
         Section(isExpanded: $model.openNotices) {
+            if model.notificationAccess == .denied || model.notificationAccess == .notDetermined {
+                LabeledContent {
+                    Button("Abrir Ajustes del Sistema") { NotificationStatus.openSystemSettings() }
+                } label: {
+                    Caption("macOS tiene las notificaciones desactivadas para Ceibo Cap")
+                }
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Toggle("Grabación guardada", isOn: $model.draft.notifySaved)
                 Caption("Con el peso del archivo; un clic lo muestra")
@@ -341,6 +361,10 @@ struct SettingsView: View {
                     Caption(model.recordingsDisplayPath)
                 }
             }
+            VStack(alignment: .leading, spacing: 2) {
+                Toggle("Mostrar la carpeta al detener", isOn: $model.draft.revealOnStop)
+                Caption("Abre la carpeta con la grabación terminada")
+            }
         } header: { Text("General") }
     }
 
@@ -378,6 +402,7 @@ final class SettingsWindow {
 
     func show() {
         model.reload()
+        model.refreshNotificationAccess()
         if window == nil {
             let w = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
             w.title = "Ajustes"

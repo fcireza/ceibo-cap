@@ -1,6 +1,47 @@
 import AppKit
 import UserNotifications
 
+/// What macOS lets Ceibo Cap do with notifications, reduced to what the settings window needs.
+enum NotificationAccess: Equatable {
+    case authorized, denied, notDetermined
+    /// Provisional, ephemeral or any status added later: delivered quietly or unknown; no warning is shown.
+    case other
+}
+
+/// Pure mapping from the system values. Authorized but with alerts switched off counts as denied.
+func notificationAccess(authorizationStatus: UNAuthorizationStatus, alertSetting: UNNotificationSetting) -> NotificationAccess {
+    switch authorizationStatus {
+    case .authorized: return alertSetting == .disabled ? .denied : .authorized
+    case .denied: return .denied
+    case .notDetermined: return .notDetermined
+    default: return .other
+    }
+}
+
+enum NotificationStatus {
+    /// Deep link to System Settings → Notifications (macOS 13+ extension id); the legacy pane id is the fallback.
+    static let settingsURL = "x-apple.systempreferences:com.apple.Notifications-Settings.extension"
+    static let legacySettingsURL = "x-apple.systempreferences:com.apple.preference.notifications"
+
+    static func current() async -> NotificationAccess {
+        let s = await UNUserNotificationCenter.current().notificationSettings()
+        return notificationAccess(authorizationStatus: s.authorizationStatus, alertSetting: s.alertSetting)
+    }
+
+    @MainActor static func openSystemSettings() {
+        guard let url = URL(string: settingsURL) else { return }
+        NSWorkspace.shared.open(url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+            guard error != nil, let legacy = URL(string: legacySettingsURL) else { return }
+            Task { @MainActor in NSWorkspace.shared.open(legacy) }
+        }
+    }
+}
+
+/// Logs a failed delivery request. Only the system error, never the notification content.
+@Sendable private func logAddFailure(_ error: Error?) {
+    if let error { NSLog("Ceibo Cap: could not schedule a notification: %@", error.localizedDescription) }
+}
+
 @MainActor
 extension RecApp {
     func post(_ title: String, body: String, category: String? = nil, userInfo: [String: Any] = [:]) {
@@ -9,7 +50,7 @@ extension RecApp {
         c.body = body
         c.userInfo = userInfo
         if let category { c.categoryIdentifier = category }
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: c, trigger: nil))
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: c, trigger: nil), withCompletionHandler: logAddFailure)
     }
 
     func notifyMissingPermission() {
@@ -37,7 +78,7 @@ extension RecApp {
         c.title = "Grabación guardada"
         c.body = "\(url.lastPathComponent) · \(size). Clic para mostrarla."
         c.userInfo = ["path": url.path]
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: c, trigger: nil))
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: c, trigger: nil), withCompletionHandler: logAddFailure)
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,

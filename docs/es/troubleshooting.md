@@ -11,6 +11,7 @@
 | Hay dos apps parecidas en Aplicaciones | Queda una `Ceibo.app` vieja | Volvé a correr `./Builds/macos/install.sh`, que la mueve a la papelera, o borrala a mano. |
 | «La carpeta elegida no está disponible» | La carpeta se borró, se desmontó o no tiene permisos | Se usa `~/Movies/Grabaciones`; elegí otra en Ajustes → General. |
 | No se ve la ventana de Ajustes | Está detrás de otra | Menú → **Ajustes…** la trae al frente. |
+| No llegan las notificaciones | macOS las tiene desactivadas para Ceibo Cap, o hay dos copias de la app (`~/Applications/CeiboCap.app` y `/Applications/Ceibo Cap.app` comparten el identificador) | Ajustes del Sistema → Notificaciones → Ceibo Cap (Ajustes → Notificaciones tiene un botón que lo abre). Dejá una sola copia de la app y reabrila. |
 
 ## Windows
 

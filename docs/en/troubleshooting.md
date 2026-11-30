@@ -13,6 +13,7 @@ The app's messages are in Spanish; they are quoted as shown, with their meaning 
 | Two similar apps in Applications | An old `Ceibo.app` is left over | Run `./Builds/macos/install.sh` again, which moves it to the Trash, or delete it by hand. |
 | «La carpeta elegida no está disponible» (the chosen folder is not available) | The folder was deleted, unmounted or lacks permissions | `~/Movies/Grabaciones` is used; pick another in Settings → General. |
 | The Settings window is not visible | It is behind another window | Menu → **Ajustes…** brings it to the front. |
+| Notifications do not arrive | macOS has them turned off for Ceibo Cap, or two copies of the app exist (`~/Applications/CeiboCap.app` and `/Applications/Ceibo Cap.app` share the bundle id) | System Settings → Notifications → Ceibo Cap (Settings → Notifications has a button that opens it). Keep a single copy of the app and reopen it. |
 
 ## Windows
 
