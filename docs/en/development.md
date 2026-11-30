@@ -18,6 +18,10 @@ odd/tasks/            project specs and tasks
 
 Build results go under `Builds/out/` (git-ignored): `Builds/out/macos/` holds `CeiboCap.app`, the `.dmg` and the `.dSYM`; `Builds/out/dist/` holds the release assets (packages, `.dSYM.zip`); `Builds/out/gnome/` holds the extension zip.
 
+## Shared contract
+
+`Source/contract/ceibo-contract.json` holds the values mirrored across platforms (presets, hint texts, alert thresholds, setting defaults, appearance). The Swift tests, the Rust tests in `ceibo-core` and `logic.test.js` all read it, so a value changed on one side fails the others. See `Source/contract/README.md`.
+
 ## Build and test
 
 ```sh
