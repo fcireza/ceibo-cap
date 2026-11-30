@@ -291,7 +291,9 @@ fn reveal_command(os: Option<TargetOs>, file: &Path) -> Option<(String, Vec<Stri
     match os? {
         TargetOs::Windows => Some((
             "explorer.exe".into(),
-            vec![format!("/select,{}", file.display())],
+            // Explorer parsea su línea de comandos a mano: la ruta va entre comillas dentro del mismo argumento
+            // (`/select,"C:\a b\c.mp4"`), y se pasa sin que Rust vuelva a entrecomillar (`raw_arg`).
+            vec![format!("/select,\"{}\"", file.display())],
         )),
         TargetOs::Linux => {
             let dir = file.parent().filter(|d| !d.as_os_str().is_empty())?;
@@ -305,9 +307,25 @@ fn reveal_recording(file: &Path) {
     let Some((program, args)) = reveal_command(host_os(), file) else {
         return;
     };
-    // Explorer devuelve código 1 aunque abra bien: se ignora el estado de salida.
-    if let Err(e) = std::process::Command::new(&program).args(&args).spawn() {
-        eprintln!("ceibo: no se pudo abrir la carpeta con {program}: {e}");
+    let mut command = std::process::Command::new(&program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        for arg in &args {
+            command.raw_arg(arg);
+        }
+    }
+    #[cfg(not(windows))]
+    command.args(&args);
+    // Explorer devuelve código 1 aunque abra bien: se ignora el estado de salida. Un hilo corto espera al
+    // proceso para que no quede zombi hasta que se cierre la app.
+    match command.spawn() {
+        Ok(mut child) => {
+            std::thread::spawn(move || {
+                let _ = child.wait();
+            });
+        }
+        Err(e) => eprintln!("ceibo: no se pudo abrir la carpeta con {program}: {e}"),
     }
 }
 
@@ -383,7 +401,7 @@ mod tests {
             reveal_command(Some(TargetOs::Windows), f),
             Some((
                 "explorer.exe".to_string(),
-                vec![r"/select,C:\Users\a b\Videos\Ceibo\r.mp4".to_string()]
+                vec![r#"/select,"C:\Users\a b\Videos\Ceibo\r.mp4""#.to_string()]
             ))
         );
     }

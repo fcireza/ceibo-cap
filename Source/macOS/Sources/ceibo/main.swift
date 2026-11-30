@@ -47,7 +47,7 @@ final class RecApp: NSObject, NSApplicationDelegate, SPUUpdaterDelegate, NSMenuD
         center.setNotificationCategories([UNNotificationCategory(identifier: NoticeCategory.missingPermission, actions: [openSettings], intentIdentifiers: [])])
         Task {
             do {
-                let granted = try await center.requestAuthorization(options: [.alert, .sound])
+                let granted = try await center.requestAuthorization(options: [.alert])
                 if !granted { NSLog("Ceibo Cap: notification authorization was not granted") }
             } catch {
                 NSLog("Ceibo Cap: notification authorization failed: %@", error.localizedDescription)
