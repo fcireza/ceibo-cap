@@ -88,9 +88,17 @@ Pending: Wayland capture (portal + PipeWire), a real-machine test of Windows sys
 
 ## Install
 
-No versions are published yet: for now you build from source.
+Releases are published on [GitHub Releases](https://github.com/fcireza/ceibo-cap/releases); on macOS you can also install with Homebrew.
 
 ### macOS
+
+```sh
+brew tap fcireza/ceibo-cap https://github.com/fcireza/ceibo-cap
+brew trust fcireza/ceibo-cap   # Homebrew 7+
+brew install --cask ceibo-cap
+```
+
+Or from source:
 
 ```sh
 git clone https://github.com/fcireza/ceibo-cap.git && cd ceibo-cap

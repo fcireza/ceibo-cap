@@ -88,9 +88,17 @@ Pendiente: captura por Wayland (portal + PipeWire), prueba real del audio del si
 
 ## Instalar
 
-Todavía no hay versiones publicadas: por ahora se compila desde el código.
+Las versiones se publican en [GitHub Releases](https://github.com/fcireza/ceibo-cap/releases); en macOS también se instala con Homebrew.
 
 ### macOS
+
+```sh
+brew tap fcireza/ceibo-cap https://github.com/fcireza/ceibo-cap
+brew trust fcireza/ceibo-cap   # Homebrew 7+
+brew install --cask ceibo-cap
+```
+
+O desde el código:
 
 ```sh
 git clone https://github.com/fcireza/ceibo-cap.git && cd ceibo-cap
