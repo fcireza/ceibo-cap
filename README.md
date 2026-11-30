@@ -31,7 +31,7 @@ Español | [English](README.en.md)
 - [Cómo funciona](docs/es/how-it-works.md): arquitectura, captura por sistema, datos y privacidad.
 - [Solución de problemas](docs/es/troubleshooting.md): síntomas, causas y soluciones.
 - [Desarrollo](docs/es/development.md): compilar, probar, CI, releases, marca y diseño.
-- [Lanzar una versión](docs/RELEASING.md), [Linux y Windows](docs/PLATFORMS.md), [Extensión de GNOME](gnome-extension/README.md), [Diseño](design/ceibo-cap/README.md) y [Seguridad](SECURITY.md).
+- [Lanzar una versión](docs/RELEASING.md), [Linux y Windows](docs/PLATFORMS.md), [Extensión de GNOME](Extensions/GNOME/README.md), [Diseño](design/ceibo-cap/README.md) y [Seguridad](SECURITY.md).
 
 ## Cómo se usa
 
@@ -101,24 +101,24 @@ O desde el código:
 
 ```sh
 git clone https://github.com/fcireza/ceibo-cap.git && cd ceibo-cap
-./scripts/install.sh     # compila y copia CeiboCap.app a ~/Applications
+./Builds/macos/install.sh     # compila y copia CeiboCap.app a ~/Applications
 ```
 
-Aceptá el permiso de **Grabación de pantalla y audio del sistema** la primera vez. Sin una identidad de firma estable macOS vuelve a pedirlo en cada compilación: ver [`scripts/setup-signing.sh`](scripts/setup-signing.sh) y [Lanzar una versión](docs/RELEASING.md).
+Aceptá el permiso de **Grabación de pantalla y audio del sistema** la primera vez. Sin una identidad de firma estable macOS vuelve a pedirlo en cada compilación: ver [`Builds/macos/setup-signing.sh`](Builds/macos/setup-signing.sh) y [Lanzar una versión](docs/RELEASING.md).
 
 ### Windows y Linux
 
 Requisitos: `ffmpeg` en el `PATH` y [Rust](https://rustup.rs). En Linux también `libwebkit2gtk-4.1` y `libayatana-appindicator`.
 
 ```sh
-cd rust && cargo build --release -p ceibo-app
+cd Source/Desktop && cargo build --release -p ceibo-app
 ./target/release/ceibo-app          # bandeja + Ajustes
 ```
 
 ### Extensión de GNOME
 
 ```sh
-./gnome-extension/install.sh
+./Extensions/GNOME/install.sh
 gnome-extensions enable ceibo@fcireza.github.io   # en Wayland: cerrá sesión y volvé a entrar
 ```
 

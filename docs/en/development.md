@@ -3,28 +3,31 @@
 ## Repository layout
 
 ```
-Sources/ceibo/        macOS app (Swift: menu bar, Settings, recording)
-Tests/ceiboTests/     Swift tests (need the full Xcode)
-rust/                 shared core and `ceibo-app` tray app
-gnome-extension/      GNOME Shell extension
+Source/macOS/         macOS app (Swift: menu bar, Settings, recording) with its Package.swift,
+                      Info.plist, Resources/, Sources/ceibo/ and Tests/ceiboTests/ (tests need the full Xcode)
+Source/Desktop/       Rust workspace: shared core and `ceibo-app` tray app (Windows and Linux)
+Extensions/GNOME/     GNOME Shell extension
 brand/                logo and assets generated from a single geometry
 docs/                 documentation (es and en), releases, platforms and screenshots
 design/ceibo-cap/     design: Settings, menu, per-system demos and the logo
-scripts/  linux/  windows/    install, packaging and signing
+Builds/               scripts: macos/ (build, install, dmg, signing), linux/, windows/, release/ (checksums, gate, appcast)
+Builds/out/           git-ignored results: macos/ (CeiboCap.app, .dmg, .dSYM), dist/ (release assets), gnome/ (extension zip)
 .github/workflows/    CI, release and scans
 odd/tasks/            project specs and tasks
 ```
 
+Build results go under `Builds/out/` (git-ignored): `Builds/out/macos/` holds `CeiboCap.app`, the `.dmg` and the `.dSYM`; `Builds/out/dist/` holds the release assets (packages, `.dSYM.zip`); `Builds/out/gnome/` holds the extension zip.
+
 ## Build and test
 
 ```sh
-swift build -c release                          # macOS app
-swift test                                      # only with the full Xcode (CI runs it)
-cd rust && cargo fmt --all --check
-cd rust && cargo clippy --workspace --all-targets --locked -- -D warnings
-cd rust && cargo test --workspace --locked
-node rust/crates/ceibo-app/ui/logic.test.js     # Settings window logic
-cd gnome-extension && node --test lib.test.mjs  # pure functions of the extension
+swift build --package-path Source/macOS -c release   # macOS app
+swift test --package-path Source/macOS              # only with the full Xcode (CI runs it)
+cd Source/Desktop && cargo fmt --all --check
+cd Source/Desktop && cargo clippy --workspace --all-targets --locked -- -D warnings
+cd Source/Desktop && cargo test --workspace --locked
+node Source/Desktop/crates/ceibo-app/ui/logic.test.js     # Settings window logic
+cd Extensions/GNOME && node --test lib.test.mjs  # pure functions of the extension
 ```
 
 The Xcode command line tools do not ship the swift-testing macro plugin: `swift test` only runs with the full Xcode. On the development machine the Swift tests are run by CI.
@@ -53,7 +56,7 @@ The logo comes from a single geometry. To regenerate every file (Google Chrome i
 
 ```sh
 python3 brand/gen_assets.py     # brand/svg and brand/png
-./scripts/make-icns.sh          # macOS resources
+./Builds/macos/make-icns.sh          # macOS resources
 ```
 
 ## Design
@@ -64,11 +67,11 @@ The mockups live in `design/ceibo-cap/` (Settings and the bar menu) and the func
 python3 design/ceibo-cap/gen_demos.py
 ```
 
-`.build/release/ceibo --snapshot <folder>` renders the real macOS Settings view to PNG without opening any window. See [design/ceibo-cap/README.md](../../design/ceibo-cap/README.md).
+`Source/macOS/.build/release/ceibo --snapshot <folder>` renders the real macOS Settings view to PNG without opening any window. See [design/ceibo-cap/README.md](../../design/ceibo-cap/README.md).
 
 ## Sparkle offline builds
 
-The macOS app embeds Sparkle through SwiftPM. With only the Command Line Tools or without network, SwiftPM cannot fetch Sparkle's binary artifact. For those builds only, download `Sparkle-for-Swift-Package-Manager.zip` from the [Sparkle 2.10.1 release](https://github.com/sparkle-project/Sparkle/releases/tag/2.10.1), extract it and point `CEIBO_SPARKLE_XCFRAMEWORK` at the extracted `Sparkle.xcframework` before `swift build` / `./build.sh`. CI and normal builds leave it unset and use the remote package.
+The macOS app embeds Sparkle through SwiftPM. With only the Command Line Tools or without network, SwiftPM cannot fetch Sparkle's binary artifact. For those builds only, download `Sparkle-for-Swift-Package-Manager.zip` from the [Sparkle 2.10.1 release](https://github.com/sparkle-project/Sparkle/releases/tag/2.10.1), extract it and point `CEIBO_SPARKLE_XCFRAMEWORK` at the extracted `Sparkle.xcframework` before `swift build` / `Builds/macos/build.sh`. CI and normal builds leave it unset and use the remote package.
 
 ## Conventions
 

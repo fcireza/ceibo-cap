@@ -108,7 +108,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Import the signing identity (optional)
-        # With the secrets set (scripts/export-signing-secret.sh) the app is signed with the same
+        # With the secrets set (Builds/macos/export-signing-secret.sh) the app is signed with the same
         # identity as local builds, so macOS keeps its permissions across updates.
         env:
           SIGN_P12: ${{ secrets.CEIBO_SIGN_P12 }}
@@ -136,15 +136,15 @@ jobs:
           CEIBO_BUILD: ${{ github.run_number }}
           CEIBO_UNIVERSAL: "1"   # Apple Silicon and Intel
         run: |
-          ./build.sh
-          ./scripts/make-dmg.sh
-          mkdir -p dist
-          mv "build/CeiboCap-${CEIBO_VERSION}.dmg" dist/
-          ./scripts/make-dsym.sh
+          ./Builds/macos/build.sh
+          ./Builds/macos/make-dmg.sh
+          mkdir -p Builds/out/dist
+          mv "Builds/out/macos/CeiboCap-${CEIBO_VERSION}.dmg" Builds/out/dist/
+          ./Builds/macos/make-dsym.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist-macos
-          path: dist/*
+          path: Builds/out/dist/*
           if-no-files-found: error
 
   # Contract for future platforms: a job that uploads an artifact named dist-<platform>
@@ -167,14 +167,14 @@ jobs:
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf libglib2.0-dev-bin zip
       - name: Toolchain
         run: rustup toolchain install stable --profile minimal
-      - name: Build (expects ./linux/build.sh to write the packages into ./dist)
+      - name: Build (expects ./Builds/linux/build.sh to write the packages into ./Builds/out/dist)
         env:
           CEIBO_VERSION: ${{ needs.prepare.outputs.version }}
-        run: ./linux/build.sh
+        run: ./Builds/linux/build.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist-linux
-          path: dist/*
+          path: Builds/out/dist/*
           if-no-files-found: error
 
   build-windows:
@@ -190,15 +190,15 @@ jobs:
           persist-credentials: false
       - name: Toolchain
         run: rustup toolchain install stable --profile minimal
-      - name: Build (expects ./windows/build.ps1 to write the installer into ./dist)
+      - name: Build (expects ./Builds/windows/build.ps1 to write the installer into ./Builds/out/dist)
         shell: pwsh
         env:
           CEIBO_VERSION: ${{ needs.prepare.outputs.version }}
-        run: ./windows/build.ps1
+        run: ./Builds/windows/build.ps1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist-windows
-          path: dist/*
+          path: Builds/out/dist/*
           if-no-files-found: error
 
   # Sparkle's generate_appcast is a macOS binary, so the appcast is built on macOS and handed to publish
@@ -214,7 +214,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: scripts
+          sparse-checkout: Builds/release
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dist-macos
@@ -234,7 +234,7 @@ jobs:
         env:
           SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
           TAG: ${{ needs.prepare.outputs.tag }}
-        run: ./scripts/make-appcast.sh dmg-in "$TAG" appcast-out/appcast.xml "$RUNNER_TEMP/sparkle-tools/bin"
+        run: ./Builds/release/make-appcast.sh dmg-in "$TAG" appcast-out/appcast.xml "$RUNNER_TEMP/sparkle-tools/bin"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist-appcast
@@ -253,14 +253,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: scripts
+          sparse-checkout: Builds/release
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: dist-*
           merge-multiple: true
           path: dist
       - name: Checksums (one .sha256 per asset and SHA256SUMS)
-        run: ./scripts/release-checksums.sh dist
+        run: ./Builds/release/release-checksums.sh dist
       - name: Release gate (expected assets present, checksums verify)
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
@@ -270,7 +270,7 @@ jobs:
           flags=()
           [ "$BUILD_LINUX" = "true" ] && flags+=(--linux)
           [ "$BUILD_WINDOWS" = "true" ] && flags+=(--windows)
-          ./scripts/check-release-assets.sh dist "$VERSION" "${flags[@]}"
+          ./Builds/release/check-release-assets.sh dist "$VERSION" "${flags[@]}"
       - name: Create the release (published for merges to main, draft otherwise)
         env:
           EVENT: ${{ github.event_name }}

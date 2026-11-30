@@ -13,7 +13,7 @@ Ceibo Cap (Ceibo Capture) is a one-click screen recorder for the macOS menu bar 
 | [Troubleshooting](troubleshooting.md) | Symptoms, causes and fixes. |
 | [Development](development.md) | Build, test, CI, releases, brand and design. |
 
-Other documents in the repository: [Releasing](../RELEASING.md), [Linux and Windows](../PLATFORMS.md) and the [GNOME extension](../../gnome-extension/README.md).
+Other documents in the repository: [Releasing](../RELEASING.md), [Linux and Windows](../PLATFORMS.md) and the [GNOME extension](../../Extensions/GNOME/README.md).
 
 ## Status in one line
 

@@ -13,7 +13,7 @@ Ceibo Cap (Ceibo Capture) es un grabador de pantalla de un clic para la barra de
 | [Solución de problemas](troubleshooting.md) | Síntomas, causas y soluciones. |
 | [Desarrollo](development.md) | Compilar, probar, CI, releases, marca y diseño. |
 
-Otros documentos del repositorio, en inglés: [Lanzar una versión](../RELEASING.md), [Linux y Windows](../PLATFORMS.md) y la [extensión de GNOME](../../gnome-extension/README.md).
+Otros documentos del repositorio, en inglés: [Lanzar una versión](../RELEASING.md), [Linux y Windows](../PLATFORMS.md) y la [extensión de GNOME](../../Extensions/GNOME/README.md).
 
 ## Estado en una línea
 

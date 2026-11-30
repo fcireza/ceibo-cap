@@ -4,9 +4,9 @@
 
 ```
 macOS                         Windows and Linux                    GNOME
-Sources/ceibo/                rust/crates/ceibo-core               gnome-extension/
+Source/macOS/                 Source/Desktop/crates/ceibo-core     Extensions/GNOME/
   native Swift app              pure logic and the ffmpeg command    top-bar indicator
-  (menu bar, Settings,        rust/crates/ceibo-app                  (runs `ceibo-app record`)
+  (menu bar, Settings,        Source/Desktop/crates/ceibo-app      (runs `ceibo-app record`)
    recording)                   tray + Settings (Tauri 2)
 ```
 

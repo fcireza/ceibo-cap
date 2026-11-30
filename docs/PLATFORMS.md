@@ -22,11 +22,11 @@ Ceibo Cap is a native Swift app on macOS and a Rust (Tauri 2) tray app on Window
 
 | Piece | Path |
 |---|---|
-| macOS app | `Sources/ceibo/` |
-| Shared Rust core (settings, presets, alerts, paths, `ffmpeg` command) | `rust/crates/ceibo-core` |
-| Tray app, Settings window and the headless subcommands the GNOME extension uses (Windows, Linux) | `rust/crates/ceibo-app` |
-| GNOME Shell extension | `gnome-extension/` |
-| Packaging scripts | `linux/build.sh`, `windows/build.ps1`, `build.sh`, `scripts/` |
+| macOS app | `Source/macOS/Sources/ceibo/` |
+| Shared Rust core (settings, presets, alerts, paths, `ffmpeg` command) | `Source/Desktop/crates/ceibo-core` |
+| Tray app, Settings window and the headless subcommands the GNOME extension uses (Windows, Linux) | `Source/Desktop/crates/ceibo-app` |
+| GNOME Shell extension | `Extensions/GNOME/` |
+| Packaging scripts | `Builds/linux/build.sh`, `Builds/windows/build.ps1`, `Builds/macos/`, `Builds/release/` |
 
 Linux and Windows release packages are described in [Releasing](RELEASING.md).
 
