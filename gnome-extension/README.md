@@ -9,13 +9,13 @@ extension can tell the buttons apart: **left click** starts/stops recording, **r
 the menu (same items and order as the Mac app). While recording the icon is red and shows `mm:ss`.
 The shortcut `Ctrl+Alt+R` (GSettings key `toggle-recording`) also toggles recording.
 
-Recording goes through the `ceibo` CLI; "Ajustes…" runs `ceibo-app --settings`.
+Recording goes through `ceibo-app record`; "Ajustes…" runs `ceibo-app --settings`.
 
 ## Requirements
 
 - GNOME Shell 46–50
 - `ffmpeg`
-- `ceibo` and `ceibo-app` on `PATH` (or in `~/.local/bin`, or set the `ceibo-path` key)
+- `ceibo-app` on `PATH` (or in `~/.local/bin`, or set the `ceibo-path` key)
 
 ## Install
 
@@ -34,20 +34,20 @@ enabled while the screen is locked and a recording in progress survives a lock. 
 (turning the extension off, "Salir") asks the CLI to finish cleanly (Enter on stdin) without blocking
 the shell, keeps draining its stdout/stderr until it exits, and removes every handler and source.
 One exception remains: a single GLib timeout of at most 5 s outlives `disable()` while the recording is
-being finalized. It is removed as soon as the process exits; if it fires, it force-exits the CLI.
+being finalized. It is removed as soon as the process exits; if it fires, it force-exits `ceibo-app record`.
 Without it a hung ffmpeg would stay running. It touches no shell objects. Starting a recording reads
-`ceibo settings` with a 5 s limit; if that fails it falls back to defaults (notify on save only) and
+`ceibo-app settings` with a 5 s limit; if that fails it falls back to defaults (notify on save only) and
 records anyway.
 
-## CLI contract
+## `ceibo-app` subcommand contract
 
-The extension depends on these `ceibo` behaviours (parsed in `lib.js`, tested in `lib.test.mjs`):
+The extension depends on these `ceibo-app` behaviours (parsed in `lib.js`, tested in `lib.test.mjs`):
 
 | Command | Contract |
 | --- | --- |
-| `ceibo record` | Stops cleanly when a newline arrives on stdin; stdout prints `Archivo: <path>` or `Grabación guardada: <path>` |
-| `ceibo settings` | Prints JSON with `systemAudio`, `mic`, `notifyStart`, `notifySaved` |
-| `ceibo settings set <key> on\|off` | Saves the key (`system-audio`, `mic`); exit code 0 on success |
+| `ceibo-app record` | Stops cleanly when a newline arrives on stdin; stdout prints `Archivo: <path>` or `Grabación guardada: <path>` |
+| `ceibo-app settings` | Prints JSON with `systemAudio`, `mic`, `notifyStart`, `notifySaved` |
+| `ceibo-app settings set <key> on\|off` | Saves the key (`system-audio`, `mic`); exit code 0 on success |
 
 If stdout gives no path, the notification falls back to the newest file in the recordings folder
 modified since the recording started (only when save notifications are on).

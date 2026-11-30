@@ -1,4 +1,4 @@
-// Ceibo Cap: indicador de la barra superior de GNOME. La captura la hace la CLI `ceibo`.
+// Ceibo Cap: indicador de la barra superior de GNOME. La captura la hace `ceibo-app record`.
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -224,7 +224,7 @@ export default class CeiboExtension extends Extension {
         const folder = new PopupMenu.PopupMenuItem('Abrir carpeta de grabaciones');
         folder.connect('activate', () => this._openFolder());
         menu.addMenuItem(folder);
-        // Apariencia de la ventana de Ajustes: la guarda `ceibo settings set appearance`.
+        // Apariencia de la ventana de Ajustes: la guarda `ceibo-app settings set appearance`.
         it.appearance = new PopupMenu.PopupSubMenuMenuItem('Apariencia');
         it.appearanceItems = {};
         for (const [value, label] of [['light', 'Claro'], ['auto', 'Auto'], ['dark', 'Oscuro']]) {
@@ -241,7 +241,7 @@ export default class CeiboExtension extends Extension {
         const prefs = new PopupMenu.PopupMenuItem('Ajustes…');
         prefs.connect('activate', () => this._openSettingsWindow());
         menu.addMenuItem(prefs);
-        // «Actualizar a X ●»: solo aparece cuando `ceibo update --json` informa una versión nueva.
+        // «Actualizar a X ●»: solo aparece cuando `ceibo-app update --json` informa una versión nueva.
         it.update = new PopupMenu.PopupMenuItem('');
         it.update.visible = false;
         it.update.connect('activate', () => {
@@ -322,14 +322,14 @@ export default class CeiboExtension extends Extension {
     }
 
     async _readCeiboSettings() {
-        const ceibo = this._findProgram('ceibo');
+        const ceibo = this._findProgram('ceibo-app');
         if (!ceibo)
             return null;
         return parseCeiboSettings(await runCapture([ceibo, 'settings'], this._cancellable));
     }
 
     async _setCeiboSetting(key, state) {
-        const ceibo = this._findProgram('ceibo');
+        const ceibo = this._findProgram('ceibo-app');
         if (!ceibo) {
             this._notifyMissingCeibo();
             return;
@@ -340,12 +340,12 @@ export default class CeiboExtension extends Extension {
             this._notify('Ceibo Cap', 'No se pudo guardar el ajuste.');
     }
 
-    // Pregunta a `ceibo update --json` (como mucho una vez cada 6 horas) y muestra «Actualizar a X ●».
+    // Pregunta a `ceibo-app update --json` (como mucho una vez cada 6 horas) y muestra «Actualizar a X ●».
     async _checkForUpdate() {
         const now = GLib.get_monotonic_time() / 1e6;
         if (this._lastUpdateCheck !== undefined && now - this._lastUpdateCheck < 6 * 3600)
             return;
-        const ceibo = this._findProgram('ceibo');
+        const ceibo = this._findProgram('ceibo-app');
         if (!ceibo)
             return;
         this._lastUpdateCheck = now;
@@ -367,7 +367,7 @@ export default class CeiboExtension extends Extension {
     _openSettingsWindow() {
         const app = this._findProgram('ceibo-app');
         if (!app) {
-            this._notify('Ceibo Cap', 'Falta ceibo-app: instalalo y asegurate de que esté en el PATH o en ~/.local/bin.');
+            this._notifyMissingCeibo();
             return;
         }
         try {
@@ -406,8 +406,8 @@ export default class CeiboExtension extends Extension {
     }
 
     _notifyMissingCeibo() {
-        this._notify('Falta ceibo',
-            'No se encontró el comando «ceibo». Instalalo y asegurate de que esté en el PATH o en ~/.local/bin.');
+        this._notify('Falta ceibo-app',
+            'No se encontró el comando «ceibo-app». Instalalo y asegurate de que esté en el PATH o en ~/.local/bin.');
     }
 
     // ---- grabación ----
@@ -425,7 +425,7 @@ export default class CeiboExtension extends Extension {
             this._notify('Ceibo Cap', WAYLAND_MESSAGE);
             return;
         }
-        const ceibo = this._findProgram('ceibo');
+        const ceibo = this._findProgram('ceibo-app');
         if (!ceibo) {
             this._notifyMissingCeibo();
             return;
@@ -594,10 +594,10 @@ export default class CeiboExtension extends Extension {
             this._finishSaved(gen, this._outputPath, this._startedWall);
         } else if (!wasStopping) {
             const line = this._lastStderr || 'sin detalles';
-            this._notify('La grabación se detuvo', `ceibo terminó antes de tiempo: ${line}`);
+            this._notify('La grabación se detuvo', `ceibo-app terminó antes de tiempo: ${line}`);
         } else {
             this._notify('Grabación incompleta',
-                `ceibo no terminó bien; el archivo puede estar incompleto. ${this._lastStderr}`.trim());
+                `ceibo-app no terminó bien; el archivo puede estar incompleto. ${this._lastStderr}`.trim());
         }
         if (this._quitAfterStop) {
             this._quitAfterStop = false;

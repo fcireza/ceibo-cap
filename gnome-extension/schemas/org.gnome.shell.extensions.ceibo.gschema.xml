@@ -8,8 +8,8 @@
     </key>
     <key name="ceibo-path" type="s">
       <default>''</default>
-      <summary>Ruta de ceibo</summary>
-      <description>Carpeta o ruta del comando ceibo. Vacío: se busca en PATH y en ~/.local/bin.</description>
+      <summary>Ruta de ceibo-app</summary>
+      <description>Carpeta o ruta del comando ceibo-app. Vacío: se busca en PATH y en ~/.local/bin.</description>
     </key>
     <key name="last-target" type="s">
       <default>'screen'</default>

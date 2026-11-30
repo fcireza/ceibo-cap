@@ -19,13 +19,13 @@ export function formatSize(bytes) {
 
 const OUTPUT_LINE = /^(?:Archivo|Grabación guardada):\s*(.+)$/;
 
-// Devuelve la ruta del archivo si la línea de stdout de `ceibo record` la informa; si no, null.
+// Devuelve la ruta del archivo si la línea de stdout de `ceibo-app record` la informa; si no, null.
 export function parseOutputPath(line) {
     const m = line.match(OUTPUT_LINE);
     return m ? m[1].trim() : null;
 }
 
-// Interpreta la salida JSON de `ceibo settings`; null si no es un objeto JSON válido.
+// Interpreta la salida JSON de `ceibo-app settings`; null si no es un objeto JSON válido.
 export function parseCeiboSettings(text) {
     if (typeof text !== 'string')
         return null;
@@ -55,7 +55,7 @@ export function menuVisibility(recording, hasUpdate) {
     };
 }
 
-// Salida de `ceibo update --json`: {version, url} si hay una versión nueva, si no null.
+// Salida de `ceibo-app update --json`: {version, url} si hay una versión nueva, si no null.
 export function parseUpdateInfo(text) {
     try {
         const v = JSON.parse(String(text));
