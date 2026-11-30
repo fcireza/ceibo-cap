@@ -60,6 +60,12 @@ final class SettingsModel: ObservableObject {
     @Published var openSound = false
     @Published var openVideo = false
     @Published var openNotices = false
+    /// Real macOS notification state for Ceibo Cap; nil until read (headless snapshots never read it).
+    @Published private(set) var notificationAccess: NotificationAccess?
+
+    func refreshNotificationAccess() {
+        Task { notificationAccess = await NotificationStatus.current() }
+    }
     /// Applies at once (not part of the draft): a look preference needs no Guardar.
     @Published var appearance = Prefs.appearance {
         didSet { Prefs.appearance = appearance; NSApp.appearance = appearance.nsAppearance }
@@ -286,6 +292,13 @@ struct SettingsView: View {
 
     private var notices: some View {
         Section(isExpanded: $model.openNotices) {
+            if model.notificationAccess == .denied || model.notificationAccess == .notDetermined {
+                LabeledContent {
+                    Button("Abrir Ajustes del Sistema") { NotificationStatus.openSystemSettings() }
+                } label: {
+                    Caption("macOS tiene las notificaciones desactivadas para Ceibo Cap")
+                }
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Toggle("Grabación guardada", isOn: $model.draft.notifySaved)
                 Caption("Con el peso del archivo; un clic lo muestra")
@@ -389,6 +402,7 @@ final class SettingsWindow {
 
     func show() {
         model.reload()
+        model.refreshNotificationAccess()
         if window == nil {
             let w = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
             w.title = "Ajustes"

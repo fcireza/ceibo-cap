@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UserNotifications
 @testable import ceibo
 
 @Suite struct PresetKeyboardTests {
@@ -103,6 +104,16 @@ import Testing
     }
     @Test func autoUpdateMakesDraftDirty() {
         #expect(draft(path: "", autoUpdate: false) != draft(path: "", autoUpdate: true))
+    }
+}
+
+@Suite struct NotificationAccessTests {
+    @Test func mapsSystemValues() {
+        #expect(notificationAccess(authorizationStatus: .authorized, alertSetting: .enabled) == .authorized)
+        #expect(notificationAccess(authorizationStatus: .authorized, alertSetting: .disabled) == .denied)
+        #expect(notificationAccess(authorizationStatus: .denied, alertSetting: .disabled) == .denied)
+        #expect(notificationAccess(authorizationStatus: .notDetermined, alertSetting: .notSupported) == .notDetermined)
+        #expect(notificationAccess(authorizationStatus: .provisional, alertSetting: .enabled) == .other)
     }
 }
 
