@@ -4,6 +4,7 @@ mod command;
 mod commands;
 mod format;
 mod headless;
+mod hotkey;
 mod icon;
 mod launch_mode;
 mod menu_model;
@@ -23,7 +24,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 use tauri::menu::Menu;
 use tauri::{Manager, RunEvent, Wry};
-use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+use tauri_plugin_global_shortcut::ShortcutState;
 
 pub struct AppState {
     pub settings_path: PathBuf,
@@ -34,6 +35,10 @@ pub struct AppState {
     pub update: Mutex<Option<ceibo_core::update::Release>>,
     /// Paquete ya descargado y verificado que se instala al cerrar la app (actualización automática).
     pub staged: Mutex<Option<std::path::PathBuf>>,
+    /// Esta instancia es la de la bandeja y maneja el atajo global (no la de `--settings`).
+    pub owns_shortcut: bool,
+    /// Atajo registrado ahora (texto canónico); `None` si el sistema no dejó registrarlo.
+    pub registered_shortcut: Mutex<Option<String>>,
 }
 
 fn main() {
@@ -62,7 +67,6 @@ fn main() {
     // Modo --settings: siempre una ventana propia, sin segunda bandeja ni atajo
     // (lo más simple y seguro; Guardar escribe el mismo JSON que lee la app de bandeja).
     let settings_only = mode == launch_mode::LaunchMode::SettingsOnly;
-    let shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyR);
 
     let built = tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
@@ -72,8 +76,9 @@ fn main() {
         ))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(move |app, pressed, event| {
-                    if *pressed == shortcut && event.state() == ShortcutState::Pressed {
+                // Solo hay un atajo registrado (el de Ajustes): cualquier pulsación lo es.
+                .with_handler(move |app, _pressed, event| {
+                    if event.state() == ShortcutState::Pressed {
                         recorder::toggle(app);
                     }
                 })
@@ -86,6 +91,8 @@ fn main() {
             lister: window_list::default_lister(),
             update: Mutex::new(None),
             staged: Mutex::new(None),
+            owns_shortcut: !settings_only,
+            registered_shortcut: Mutex::new(None),
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_settings,
@@ -110,8 +117,11 @@ fn main() {
             }
             tray::create(&handle)?;
             // Si falla (por ejemplo en Wayland) se registra y se sigue sin atajo.
-            if let Err(e) = app.global_shortcut().register(shortcut) {
-                eprintln!("ceibo: no se pudo registrar Ctrl+Alt+R: {e}");
+            let state = app.state::<AppState>();
+            let wanted = ceibo_core::settings::Settings::load(&state.settings_path).shortcut;
+            match hotkey::replace(&handle, None, &wanted) {
+                Ok(()) => *state.registered_shortcut.lock().expect("shortcut") = Some(wanted),
+                Err(e) => eprintln!("ceibo: {wanted}: {e}"),
             }
             update_check::spawn(&handle);
             std::thread::spawn(move || loop {

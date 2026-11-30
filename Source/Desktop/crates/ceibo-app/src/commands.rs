@@ -120,6 +120,20 @@ pub fn save_settings(
     state: State<'_, AppState>,
     mut settings: Settings,
 ) -> Result<SaveResult, String> {
+    // El atajo se valida y se registra antes de guardar: si falla, no se toca nada.
+    settings.shortcut = ceibo_core::shortcut::parse_shortcut(&settings.shortcut)
+        .map_err(|e| format!("Atajo inválido: {e}"))?
+        .to_string();
+    let new_shortcut = settings.shortcut.clone();
+    let mut registered = state.registered_shortcut.lock().expect("shortcut");
+    let changed = new_shortcut != Settings::load(&state.settings_path).shortcut
+        || (state.owns_shortcut && registered.is_none());
+    let previous = registered.clone();
+    let rebind = state.owns_shortcut && changed;
+    if rebind {
+        crate::hotkey::replace(&app, previous.as_deref(), &new_shortcut)?;
+        *registered = Some(new_shortcut.clone());
+    }
     let wanted = settings.launch_at_login;
     let manager = app.autolaunch();
     let current = manager.is_enabled().unwrap_or(false);
@@ -137,8 +151,20 @@ pub fn save_settings(
             settings.launch_at_login = current;
         }
     }
-    let stored = store_settings(&state.settings_path, settings)
-        .map_err(|e| format!("No se pudieron guardar los ajustes: {e}"))?;
+    let stored = match store_settings(&state.settings_path, settings) {
+        Ok(s) => s,
+        Err(e) => {
+            if rebind {
+                // No se guardó: vuelve el atajo anterior.
+                if let Some(p) = &previous {
+                    let _ = crate::hotkey::replace(&app, Some(&new_shortcut), p);
+                }
+                *registered = previous;
+            }
+            return Err(format!("No se pudieron guardar los ajustes: {e}"));
+        }
+    };
+    drop(registered);
     crate::tray::refresh_idle_menu(&app);
     Ok(SaveResult {
         settings: stored,
