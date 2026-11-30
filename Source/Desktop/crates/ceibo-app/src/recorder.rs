@@ -251,6 +251,9 @@ pub fn stop_blocking(app: &AppHandle) {
     let settings = Settings::load(&state.settings_path);
     match result {
         Ok(true) => {
+            if should_reveal(settings.reveal_on_stop, true, active.output.exists()) {
+                reveal_recording(&active.output);
+            }
             if settings.notify_saved {
                 let name = file_name(&active.output);
                 notify::info(
@@ -274,6 +277,37 @@ pub fn stop_blocking(app: &AppHandle) {
                 &format!("No se pudo detener ffmpeg ({e}); el archivo puede estar incompleto."),
             );
         }
+    }
+}
+
+/// ¿Abrir la carpeta? Solo con la grabación guardada bien, el ajuste activo y el archivo presente.
+fn should_reveal(reveal_on_stop: bool, saved_ok: bool, file_exists: bool) -> bool {
+    reveal_on_stop && saved_ok && file_exists
+}
+
+/// Programa y argumentos para mostrar la grabación: Explorer selecciona el archivo (Windows);
+/// en Linux se abre la carpeta que lo contiene con `xdg-open`. `None` si no aplica.
+fn reveal_command(os: Option<TargetOs>, file: &Path) -> Option<(String, Vec<String>)> {
+    match os? {
+        TargetOs::Windows => Some((
+            "explorer.exe".into(),
+            vec![format!("/select,{}", file.display())],
+        )),
+        TargetOs::Linux => {
+            let dir = file.parent().filter(|d| !d.as_os_str().is_empty())?;
+            Some(("xdg-open".into(), vec![dir.display().to_string()]))
+        }
+    }
+}
+
+/// Mejor esfuerzo: nunca falla la grabación; los errores van a stderr.
+fn reveal_recording(file: &Path) {
+    let Some((program, args)) = reveal_command(host_os(), file) else {
+        return;
+    };
+    // Explorer devuelve código 1 aunque abra bien: se ignora el estado de salida.
+    if let Err(e) = std::process::Command::new(&program).args(&args).spawn() {
+        eprintln!("ceibo: no se pudo abrir la carpeta con {program}: {e}");
     }
 }
 
@@ -333,6 +367,47 @@ pub fn quit(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reveal_decision_needs_setting_success_and_file() {
+        assert!(should_reveal(true, true, true));
+        assert!(!should_reveal(false, true, true));
+        assert!(!should_reveal(true, false, true));
+        assert!(!should_reveal(true, true, false));
+    }
+
+    #[test]
+    fn reveal_command_windows_selects_the_file() {
+        let f = Path::new(r"C:\Users\a b\Videos\Ceibo\r.mp4");
+        assert_eq!(
+            reveal_command(Some(TargetOs::Windows), f),
+            Some((
+                "explorer.exe".to_string(),
+                vec![r"/select,C:\Users\a b\Videos\Ceibo\r.mp4".to_string()]
+            ))
+        );
+    }
+
+    #[test]
+    fn reveal_command_linux_opens_the_containing_folder() {
+        let f = Path::new("/home/a/Videos/Ceibo/r.mp4");
+        assert_eq!(
+            reveal_command(Some(TargetOs::Linux), f),
+            Some((
+                "xdg-open".to_string(),
+                vec!["/home/a/Videos/Ceibo".to_string()]
+            ))
+        );
+        assert_eq!(
+            reveal_command(Some(TargetOs::Linux), Path::new("r.mp4")),
+            None
+        );
+    }
+
+    #[test]
+    fn reveal_command_is_none_where_not_applicable() {
+        assert_eq!(reveal_command(None, Path::new("/x/r.mp4")), None);
+    }
 
     #[test]
     fn last_target_maps_to_screen_or_window() {
