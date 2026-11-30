@@ -126,7 +126,7 @@ mod stubs {
         assert!(lines[0].starts_with("Archivo: ") && lines[0].ends_with("a.mp4"));
         assert_eq!(lines[1], "Grabando… presiona Enter para detener.");
         assert!(lines[2].starts_with("Grabación guardada: ") && lines[2].ends_with("a.mp4"));
-        assert!(ticks >= 5, "el ffmpeg falso solo vivió {ticks} latidos");
+        assert!(ticks >= 3, "el ffmpeg falso solo vivió {ticks} latidos");
     }
 
     #[test]

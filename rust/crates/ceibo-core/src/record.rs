@@ -88,9 +88,7 @@ pub struct RecordPlan {
 impl fmt::Display for RecordError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::MicDeviceRequired => {
-                f.write_str("En Windows hace falta indicar el micrófono con --mic-device NOMBRE.")
-            }
+            Self::MicDeviceRequired => f.write_str("En Windows hace falta indicar el micrófono."),
         }
     }
 }
@@ -531,7 +529,7 @@ mod tests {
     fn error_messages_are_spanish() {
         assert!(RecordError::MicDeviceRequired
             .to_string()
-            .contains("--mic-device"));
+            .contains("micrófono"));
         assert_eq!(
             RecordWarning::SystemAudioUnavailable.to_string(),
             "El audio del sistema todavía no está disponible en Windows; se graba sin él."
