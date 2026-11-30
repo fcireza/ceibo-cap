@@ -66,6 +66,7 @@
     "launchAtLogin": { "default": false },
     "appearance": { "default": "auto" },
     "autoUpdate": { "default": false },
-    "revealOnStop": { "default": true }
+    "revealOnStop": { "default": true },
+    "shortcut": { "defaultByOs": { "macos": "⌥⌘R", "windows": "Ctrl+Alt+R", "linux": "Ctrl+Alt+R" } }
   }
 }
