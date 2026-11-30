@@ -114,6 +114,27 @@ pub fn get_recordings_dir() -> String {
     recordings_dir().display().to_string()
 }
 
+/// Qué hacer con el atajo global al guardar. Solo un atajo editado y que no se puede registrar impide
+/// guardar; un registro fallido del arranque nunca bloquea otros ajustes.
+#[derive(Debug, PartialEq)]
+enum ShortcutAction {
+    /// Registrar el nuevo atajo (si falla, no se guarda nada).
+    Rebind,
+    /// El atajo no cambió pero no estaba registrado: reintentar sin bloquear.
+    Retry,
+    /// No tocar el atajo.
+    Keep,
+}
+
+fn shortcut_action(owns_shortcut: bool, edited: bool, registered: bool) -> ShortcutAction {
+    match (owns_shortcut, edited, registered) {
+        (false, _, _) => ShortcutAction::Keep,
+        (true, true, _) => ShortcutAction::Rebind,
+        (true, false, false) => ShortcutAction::Retry,
+        (true, false, true) => ShortcutAction::Keep,
+    }
+}
+
 #[tauri::command]
 pub fn save_settings(
     app: AppHandle,
@@ -126,13 +147,23 @@ pub fn save_settings(
         .to_string();
     let new_shortcut = settings.shortcut.clone();
     let mut registered = state.registered_shortcut.lock().expect("shortcut");
-    let changed = new_shortcut != Settings::load(&state.settings_path).shortcut
-        || (state.owns_shortcut && registered.is_none());
+    let edited = new_shortcut != Settings::load(&state.settings_path).shortcut;
     let previous = registered.clone();
-    let rebind = state.owns_shortcut && changed;
-    if rebind {
-        crate::hotkey::replace(&app, previous.as_deref(), &new_shortcut)?;
-        *registered = Some(new_shortcut.clone());
+    let action = shortcut_action(state.owns_shortcut, edited, registered.is_some());
+    let rebind = action == ShortcutAction::Rebind;
+    match action {
+        ShortcutAction::Rebind => {
+            crate::hotkey::replace(&app, previous.as_deref(), &new_shortcut)?;
+            *registered = Some(new_shortcut.clone());
+        }
+        // El registro del arranque había fallado (Wayland, atajo ocupado): se reintenta sin molestar;
+        // si vuelve a fallar, el resto de los ajustes se guarda igual.
+        ShortcutAction::Retry => {
+            if crate::hotkey::replace(&app, None, &new_shortcut).is_ok() {
+                *registered = Some(new_shortcut.clone());
+            }
+        }
+        ShortcutAction::Keep => {}
     }
     let wanted = settings.launch_at_login;
     let manager = app.autolaunch();
@@ -176,6 +207,24 @@ pub fn save_settings(
 mod tests {
     use super::*;
     use ceibo_core::quality::{AudioQuality, VideoCodec, VideoResolution};
+
+    #[test]
+    fn a_failed_startup_registration_never_blocks_saving() {
+        // Regresión: con el registro del arranque fallido (Wayland, atajo ocupado) y el atajo sin editar,
+        // guardar cualquier ajuste no debe exigir registrarlo otra vez.
+        assert_eq!(shortcut_action(true, false, false), ShortcutAction::Retry);
+        assert_ne!(shortcut_action(true, false, false), ShortcutAction::Rebind);
+    }
+
+    #[test]
+    fn only_an_edited_shortcut_is_rebound() {
+        assert_eq!(shortcut_action(true, true, true), ShortcutAction::Rebind);
+        assert_eq!(shortcut_action(true, true, false), ShortcutAction::Rebind);
+        assert_eq!(shortcut_action(true, false, true), ShortcutAction::Keep);
+        // La ventana de Ajustes (otro proceso) nunca toca el atajo global.
+        assert_eq!(shortcut_action(false, true, false), ShortcutAction::Keep);
+        assert_eq!(shortcut_action(false, false, false), ShortcutAction::Keep);
+    }
 
     #[test]
     fn get_save_round_trip_on_a_temp_path() {
