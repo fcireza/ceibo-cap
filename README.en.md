@@ -79,7 +79,7 @@ One window with the same sections on every system and an explicit **Save** (and 
 
 | System | App | Capture | System audio | Status |
 | --- | --- | --- | --- | --- |
-| **macOS 15+** (Apple Silicon) | native Swift, menu bar | ScreenCaptureKit | Yes | The most complete. Full screen or one app, system audio and microphone. |
+| **macOS 15+** (Apple Silicon and Intel) | native Swift, menu bar | ScreenCaptureKit | Yes | The most complete. Full screen or one app, system audio and microphone. |
 | **Windows 11** | Tauri 2 (Rust), tray | `ffmpeg` + `gdigrab` | **Not yet** (records without it and warns) | Builds and passes tests in CI; not tried on a real PC. |
 | **Linux** | Tauri 2 (Rust), tray | `ffmpeg` + `x11grab` | Yes (PulseAudio / PipeWire) | **X11 only**; **Wayland not yet**. Not tried on a real machine. |
 | **GNOME** | Shell extension | same as Linux | same as Linux | Native indicator with left and right click; not tried on a real GNOME. |

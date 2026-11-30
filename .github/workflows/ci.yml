@@ -34,6 +34,8 @@ jobs:
       - name: Swift tests
         run: swift test
       - name: Bundle and package
+        env:
+          CEIBO_UNIVERSAL: "1"   # the release is arm64 + x86_64: build it the same way here
         run: |
           ./build.sh
           ./scripts/make-dmg.sh

@@ -3,16 +3,32 @@
 # screen/mic permissions for "Ceibo Cap" instead of attributing them to Terminal.
 set -euo pipefail
 cd "$(dirname "$0")"
-swift build -c release
+# CEIBO_UNIVERSAL=1 builds an arm64 + x86_64 binary (Apple Silicon and Intel); the default is the host architecture.
+# Each architecture gets its own scratch path: SwiftPM writes both to the same product folder otherwise,
+# and the second build would overwrite the first (and its object files, which the dSYM needs).
+if [ "${CEIBO_UNIVERSAL:-}" = "1" ]; then
+  mkdir -p .build/universal
+  for arch in arm64 x86_64; do
+    swift build -c release --triple "$arch-apple-macosx15.0" --scratch-path ".build/$arch"
+    cp "$(swift build -c release --triple "$arch-apple-macosx15.0" --scratch-path ".build/$arch" --show-bin-path)/ceibo" ".build/universal/ceibo-$arch"
+  done
+  lipo -create .build/universal/ceibo-arm64 .build/universal/ceibo-x86_64 -output .build/universal/ceibo
+  BIN=.build/universal/ceibo
+  ARTIFACTS=.build/arm64/artifacts
+else
+  swift build -c release
+  BIN=.build/release/ceibo
+  ARTIFACTS=.build/artifacts
+fi
 APP=build/CeiboCap.app
 rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS"
-cp .build/release/ceibo "$APP/Contents/MacOS/ceibo"
+cp "$BIN" "$APP/Contents/MacOS/ceibo"
 cp Info.plist "$APP/Contents/Info.plist"
 # Sparkle.framework: from the CEIBO_SPARKLE_XCFRAMEWORK slice when set (offline/CLT builds), else from SwiftPM's artifacts.
 if [ -n "${CEIBO_SPARKLE_XCFRAMEWORK:-}" ]; then
   SPARKLE_SRC="$CEIBO_SPARKLE_XCFRAMEWORK/macos-arm64_x86_64/Sparkle.framework"
 else
-  SPARKLE_SRC=".build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework"
+  SPARKLE_SRC="$ARTIFACTS/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework"
 fi
 if [ ! -d "$SPARKLE_SRC" ]; then
   echo "error: Sparkle.framework not found at $SPARKLE_SRC (run swift build, or set CEIBO_SPARKLE_XCFRAMEWORK to an extracted Sparkle.xcframework)" >&2

@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${CEIBO_VERSION:?CEIBO_VERSION is required}"
-BIN=.build/release/ceibo
+BIN=build/CeiboCap.app/Contents/MacOS/ceibo   # the shipped binary (host or universal)
 [ -x "$BIN" ] || { echo "Missing $BIN: run ./build.sh first" >&2; exit 1; }
 OUT=build/CeiboCap.dSYM
 rm -rf "$OUT"

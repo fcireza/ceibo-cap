@@ -134,6 +134,7 @@ jobs:
         env:
           CEIBO_VERSION: ${{ needs.prepare.outputs.version }}
           CEIBO_BUILD: ${{ github.run_number }}
+          CEIBO_UNIVERSAL: "1"   # Apple Silicon and Intel
         run: |
           ./build.sh
           ./scripts/make-dmg.sh
