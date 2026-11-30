@@ -7,7 +7,10 @@
 Native top-bar indicator for the Ceibo Cap screen recorder. GNOME hides classic tray icons, and an
 extension can tell the buttons apart: **left click** starts/stops recording, **right click** opens
 the menu (same items and order as the Mac app). While recording the icon is red and shows `mm:ss`.
-The shortcut `Ctrl+Alt+R` (GSettings key `toggle-recording`) also toggles recording.
+The shortcut also toggles recording. It is `Ctrl+Alt+R` by default and follows the `shortcut` setting of `ceibo-app`
+(edit it in the Settings window or with `ceibo-app settings set shortcut "Ctrl+Shift+K"`): when the menu opens, the
+extension converts it to an accelerator (`<Primary><Shift>k`) and writes it to the GSettings key `toggle-recording`,
+which the registered keybinding picks up without reloading.
 
 Recording goes through `ceibo-app record`; "Ajustes…" runs `ceibo-app --settings`.
 
