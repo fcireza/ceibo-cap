@@ -6,6 +6,8 @@ name: Update cask
 #   brew tap fcireza/ceibo-cap https://github.com/fcireza/ceibo-cap
 #   brew install --cask ceibo-cap
 on:
+  # zizmor: ignore[dangerous-triggers] -- the job only runs trusted code from main (ref: main) and never
+  # checks out or executes anything from the triggering run; the tag and checksum are validated before use.
   workflow_run:
     workflows: [Release]
     types: [completed]
