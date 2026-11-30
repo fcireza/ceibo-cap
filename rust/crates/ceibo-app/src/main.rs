@@ -1,13 +1,17 @@
 //! Ceibo para Linux y Windows: ícono de bandeja y ventana de Ajustes (Tauri 2).
 
+mod command;
 mod commands;
 mod format;
+mod headless;
 mod icon;
 mod launch_mode;
 mod menu_model;
 mod monitor;
 mod notify;
+mod process_wait;
 mod recorder;
+mod setting_keys;
 mod settings_window;
 mod tray;
 mod update_check;
@@ -33,14 +37,31 @@ pub struct AppState {
 }
 
 fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mode = match launch_mode::parse(&args) {
+        Ok(mode) => mode,
+        Err(m) => {
+            eprintln!("Error: {m}");
+            std::process::exit(i32::from(headless::EXIT_INVALID));
+        }
+    };
+    // Subcomandos: sin Tauri, sin ventana ni bandeja.
+    if let launch_mode::LaunchMode::Headless(cmd) = &mode {
+        return match headless::run(cmd) {
+            Ok(()) => (),
+            Err(f) => {
+                eprintln!("Error: {}", f.message());
+                std::process::exit(i32::from(f.exit_code()));
+            }
+        };
+    }
     let Some(settings_path) = resolve_settings_path() else {
         eprintln!("ceibo: no se encontró la carpeta de configuración.");
         std::process::exit(1);
     };
-    let args: Vec<String> = std::env::args().skip(1).collect();
     // Modo --settings: siempre una ventana propia, sin segunda bandeja ni atajo
     // (lo más simple y seguro; Guardar escribe el mismo JSON que lee la app de bandeja).
-    let settings_only = launch_mode::parse(&args) == launch_mode::LaunchMode::SettingsOnly;
+    let settings_only = mode == launch_mode::LaunchMode::SettingsOnly;
     let shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyR);
 
     let built = tauri::Builder::default()

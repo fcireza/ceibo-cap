@@ -1,4 +1,4 @@
-# Builds the Windows CLI (rust/) and packages it into dist\ceibo-<version>-windows-<arch>.zip.
+# Builds the Windows app (rust/) and packages it into dist\ceibo-<version>-windows-<arch>.zip.
 # CEIBO_VERSION sets the version in the file name (default: 0.0.0-dev).
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
@@ -8,31 +8,32 @@ $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x86_64'
 $name = "ceibo-$version-windows-$arch"
 
 Push-Location rust
-cargo build --release --locked -p ceibo-cli -p ceibo-app
+cargo build --release --locked -p ceibo-app
 if ($LASTEXITCODE -ne 0) { throw 'cargo build failed' }
 Pop-Location
 
 $stage = Join-Path ([System.IO.Path]::GetTempPath()) ([System.Guid]::NewGuid().ToString())
 $pkg = Join-Path $stage $name
 New-Item -ItemType Directory -Path $pkg, 'dist' -Force | Out-Null
-Copy-Item 'rust\target\release\ceibo.exe', 'rust\target\release\ceibo-app.exe' $pkg
+Copy-Item 'rust\target\release\ceibo-app.exe' $pkg
 @"
 Ceibo Cap $version (Windows)
 
   ceibo-app.exe    tray icon + Settings window (needs the WebView2 runtime,
                    already included in Windows 11)
-  ceibo.exe        command line: settings, record, dry-run
 
 Requires ffmpeg on the PATH. System audio is captured with WASAPI loopback (not
 yet tried on a real machine). Microphone capture needs a device name
-(--mic-device, or CEIBO_MIC_DEVICE for the tray app).
+(set CEIBO_MIC_DEVICE).
 "@ | Set-Content -Path (Join-Path $pkg 'README.txt') -Encoding utf8
 $zip = Join-Path 'dist' "$name.zip"
 if (Test-Path $zip) { Remove-Item $zip }
 Compress-Archive -Path $pkg -DestinationPath $zip
 try {
-  & (Join-Path $pkg 'ceibo.exe') version
-  if ($LASTEXITCODE -ne 0) { throw 'ceibo.exe version failed' }
+  # Smoke test: the packaged binary runs headless and reads settings from a scratch file.
+  $env:CEIBO_SETTINGS_PATH = Join-Path $stage 'settings.json'
+  & (Join-Path $pkg 'ceibo-app.exe') settings | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw 'ceibo-app.exe settings failed' }
 } finally {
   Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
 }

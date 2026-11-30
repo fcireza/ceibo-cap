@@ -5,7 +5,7 @@
 ```
 Sources/ceibo/        macOS app (Swift: menu bar, Settings, recording)
 Tests/ceiboTests/     Swift tests (need the full Xcode)
-rust/                 shared core, `ceibo` CLI and `ceibo-app` tray app
+rust/                 shared core and `ceibo-app` tray app
 gnome-extension/      GNOME Shell extension
 brand/                logo and assets generated from a single geometry
 docs/                 documentation (es and en), releases, platforms and screenshots

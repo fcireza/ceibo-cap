@@ -21,14 +21,14 @@ test('formatSize: 1023.9 KB no se muestra como 1024 KB', () => {
     assert.equal(formatSize(1023 * 1024), '1023 KB');
 });
 
-test('parseOutputPath: contrato de stdout de `ceibo record`', () => {
+test('parseOutputPath: contrato de stdout de `ceibo-app record`', () => {
     assert.equal(parseOutputPath('Archivo: /home/u/Videos/Grabaciones/a b.mp4'), '/home/u/Videos/Grabaciones/a b.mp4');
     assert.equal(parseOutputPath('Grabación guardada: /tmp/x.mp4  '), '/tmp/x.mp4');
     assert.equal(parseOutputPath('Grabando… Enter para detener'), null);
     assert.equal(parseOutputPath(' Archivo: /tmp/x.mp4'), null);
 });
 
-test('parseCeiboSettings: contrato JSON de `ceibo settings`', () => {
+test('parseCeiboSettings: contrato JSON de `ceibo-app settings`', () => {
     const s = parseCeiboSettings('{"systemAudio":true,"mic":false,"notifyStart":true,"notifySaved":false}');
     assert.deepEqual(s, {systemAudio: true, mic: false, notifyStart: true, notifySaved: false});
     assert.equal(parseCeiboSettings(''), null);

@@ -9,7 +9,6 @@ Ceibo Cap (Ceibo Capture) es un grabador de pantalla de un clic para la barra de
 | [Instalación](install.md) | Instalar en macOS, Windows, Linux y GNOME; actualizar y quitar. |
 | [Uso](usage.md) | El día a día: grabar, el menú, los atajos y dónde quedan los videos. |
 | [Ajustes](settings.md) | Cada ajuste, sus valores, los presets y los valores por defecto. |
-| [Línea de comandos](cli.md) | El comando `ceibo` de Windows y Linux, con ejemplos. |
 | [Cómo funciona](how-it-works.md) | Arquitectura, captura por sistema, dónde se guardan los datos y privacidad. |
 | [Solución de problemas](troubleshooting.md) | Síntomas, causas y soluciones. |
 | [Desarrollo](development.md) | Compilar, probar, CI, releases, marca y diseño. |

@@ -28,7 +28,6 @@ Español | [English](README.en.md)
 - [Instalación](docs/es/install.md): macOS, Windows, Linux y GNOME; actualizar y quitar.
 - [Uso](docs/es/usage.md): grabar, el menú, los atajos y dónde quedan los videos.
 - [Ajustes](docs/es/settings.md): cada ajuste, los presets y los valores por defecto.
-- [Línea de comandos](docs/es/cli.md): el comando `ceibo` de Windows y Linux.
 - [Cómo funciona](docs/es/how-it-works.md): arquitectura, captura por sistema, datos y privacidad.
 - [Solución de problemas](docs/es/troubleshooting.md): síntomas, causas y soluciones.
 - [Desarrollo](docs/es/development.md): compilar, probar, CI, releases, marca y diseño.
@@ -112,9 +111,8 @@ Aceptá el permiso de **Grabación de pantalla y audio del sistema** la primera 
 Requisitos: `ffmpeg` en el `PATH` y [Rust](https://rustup.rs). En Linux también `libwebkit2gtk-4.1` y `libayatana-appindicator`.
 
 ```sh
-cd rust && cargo build --release -p ceibo-app -p ceibo-cli
+cd rust && cargo build --release -p ceibo-app
 ./target/release/ceibo-app          # bandeja + Ajustes
-./target/release/ceibo --help       # línea de comandos: settings, record, dry-run
 ```
 
 ### Extensión de GNOME

@@ -1,4 +1,4 @@
-//! Espera de parada del CLI (Enter o tiempo); el control de ffmpeg vive en ceibo-core.
+//! Espera de parada de `ceibo-app record` (Enter o tiempo); el control de ffmpeg vive en ceibo-core.
 
 use std::io::{self, BufRead};
 use std::process::Child;

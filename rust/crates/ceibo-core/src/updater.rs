@@ -1,6 +1,6 @@
 //! Instalar una versión nueva en Windows y Linux: descarga el paquete del release con `gh`, verifica
 //! su SHA-256 contra `SHA256SUMS` y deja un script auxiliar que espera a que el programa termine,
-//! reemplaza `ceibo` y `ceibo-app` y, si se pide, vuelve a abrir la app.
+//! reemplaza `ceibo-app` y, si se pide, vuelve a abrir la app.
 //!
 //! Lo puro (nombres, sumas, scripts) se prueba aparte; descargar y lanzar el script hacen E/S.
 
@@ -83,7 +83,7 @@ pub fn linux_script(asset: &Path, install_dir: &Path, pid: u32, relaunch: Option
          T=$(mktemp -d) || exit 1\n\
          tar -xzf {asset} -C \"$T\" || exit 1\n\
          DIR={dir}\n\
-         for f in ceibo ceibo-app; do\n\
+         for f in ceibo-app; do\n\
          \x20 SRC=$(find \"$T\" -type f -name \"$f\" | head -n 1)\n\
          \x20 [ -n \"$SRC\" ] || continue\n\
          \x20 cp \"$SRC\" \"$DIR/$f.new\" && chmod 755 \"$DIR/$f.new\" && mv -f \"$DIR/$f.new\" \"$DIR/$f\"\n\
@@ -115,7 +115,7 @@ pub fn windows_script(
          Wait-Process -Id {pid} -ErrorAction SilentlyContinue\r\n\
          $t = Join-Path $env:TEMP ('ceibo-update-' + [guid]::NewGuid())\r\n\
          Expand-Archive -LiteralPath {asset} -DestinationPath $t\r\n\
-         foreach ($f in 'ceibo.exe', 'ceibo-app.exe') {{\r\n\
+         foreach ($f in 'ceibo-app.exe') {{\r\n\
          \x20 $src = Get-ChildItem -Path $t -Recurse -Filter $f | Select-Object -First 1\r\n\
          \x20 if ($src) {{ Copy-Item -LiteralPath $src.FullName -Destination {dir} -Force }}\r\n\
          }}\r\n\
@@ -304,14 +304,13 @@ mod tests {
         assert!(!ps.contains("Start-Process"));
     }
 
-    /// Corre el script de Linux de verdad con un paquete falso: reemplaza los binarios y no deja basura.
+    /// Corre el script de Linux de verdad con un paquete falso: reemplaza el binario y no deja basura.
     #[cfg(unix)]
     #[test]
     fn linux_script_replaces_the_binaries() {
         let d = tempfile::tempdir().expect("tmp");
         let pkg = d.path().join("pkg/ceibo-9.9.9-linux-x86_64");
         std::fs::create_dir_all(&pkg).expect("pkg");
-        std::fs::write(pkg.join("ceibo"), "new-cli").expect("w");
         std::fs::write(pkg.join("ceibo-app"), "new-app").expect("w");
         let asset = d.path().join("ceibo-9.9.9-linux-x86_64.tar.gz");
         let ok = Command::new("tar")
@@ -325,7 +324,6 @@ mod tests {
         assert!(ok.success());
         let install = d.path().join("bin");
         std::fs::create_dir_all(&install).expect("bin");
-        std::fs::write(install.join("ceibo"), "old-cli").expect("w");
         std::fs::write(install.join("ceibo-app"), "old-app").expect("w");
         let script = d.path().join("apply.sh");
         // pid 1 + 1 millón: un proceso que no existe, así que no espera.
@@ -333,14 +331,10 @@ mod tests {
         let st = Command::new("sh").arg(&script).status().expect("sh");
         assert!(st.success());
         assert_eq!(
-            std::fs::read_to_string(install.join("ceibo")).expect("r"),
-            "new-cli"
-        );
-        assert_eq!(
             std::fs::read_to_string(install.join("ceibo-app")).expect("r"),
             "new-app"
         );
-        assert!(!install.join("ceibo.new").exists());
+        assert!(!install.join("ceibo-app.new").exists());
         assert!(!asset.exists(), "el paquete descargado se borra");
     }
 }

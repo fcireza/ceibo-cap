@@ -51,12 +51,11 @@ Requisitos: Windows 11, [Rust](https://rustup.rs) y `ffmpeg` en el `PATH` (por e
 
 ```powershell
 cd rust
-cargo build --release -p ceibo-app -p ceibo-cli
+cargo build --release -p ceibo-app
 .\target\release\ceibo-app.exe        # bandeja + Ajustes
-.\target\release\ceibo.exe --help     # línea de comandos
 ```
 
-El audio del sistema todavía no está disponible: se graba sin él y la app avisa. Para el micrófono hay que indicar el dispositivo (`--mic-device` en la CLI o la variable `CEIBO_MIC_DEVICE` para la app).
+El audio del sistema todavía no está disponible: se graba sin él y la app avisa. Para el micrófono hay que indicar el dispositivo (la variable `CEIBO_MIC_DEVICE`).
 
 ## Linux
 
@@ -64,9 +63,8 @@ Requisitos: `ffmpeg`, Rust y, para la app de bandeja, `libwebkit2gtk-4.1` y `lib
 
 ```sh
 cd rust
-cargo build --release -p ceibo-app -p ceibo-cli
+cargo build --release -p ceibo-app
 ./target/release/ceibo-app            # bandeja + Ajustes
-./target/release/ceibo --help         # línea de comandos
 ```
 
 ## Extensión de GNOME
@@ -78,7 +76,7 @@ GNOME no muestra íconos de bandeja sin una extensión. La extensión de Ceibo C
 gnome-extensions enable ceibo@fcireza.github.io
 ```
 
-En Wayland hay que cerrar sesión y volver a entrar. Necesita `ceibo` y `ceibo-app` en el `PATH` (o en `~/.local/bin`) y `ffmpeg`. Más detalles en el [README de la extensión](../../gnome-extension/README.md), en inglés.
+En Wayland hay que cerrar sesión y volver a entrar. Necesita `ceibo-app` en el `PATH` (o en `~/.local/bin`) y `ffmpeg`. Más detalles en el [README de la extensión](../../gnome-extension/README.md), en inglés.
 
 ## Actualizar
 

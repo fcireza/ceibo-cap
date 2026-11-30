@@ -1,20 +1,27 @@
 //! Modo de arranque según los argumentos de la línea de comandos.
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+use crate::command::{self, Command};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LaunchMode {
     /// App de bandeja con atajo global (comportamiento normal).
     Tray,
     /// Solo la ventana de Ajustes: sin bandeja ni atajo; termina al cerrarla.
     SettingsOnly,
+    /// Subcomando sin ventana ni bandeja (lo usa la extensión de GNOME).
+    Headless(Command),
 }
 
 /// Interpreta los argumentos (sin el nombre del programa).
-/// Los argumentos desconocidos se ignoran para no romper el arranque normal.
-pub fn parse(args: &[String]) -> LaunchMode {
-    if args.iter().any(|a| a == "--settings") {
-        LaunchMode::SettingsOnly
+/// Un subcomando (`record`, `settings`, `update`) va primero y se valida de forma estricta;
+/// fuera de eso los argumentos desconocidos se ignoran para no romper el arranque normal.
+pub fn parse(args: &[String]) -> Result<LaunchMode, String> {
+    if command::is_subcommand(args) {
+        command::parse(args).map(LaunchMode::Headless)
+    } else if args.iter().any(|a| a == "--settings") {
+        Ok(LaunchMode::SettingsOnly)
     } else {
-        LaunchMode::Tray
+        Ok(LaunchMode::Tray)
     }
 }
 
@@ -28,17 +35,29 @@ mod tests {
 
     #[test]
     fn no_args_is_tray() {
-        assert_eq!(parse(&[]), LaunchMode::Tray);
+        assert_eq!(parse(&[]), Ok(LaunchMode::Tray));
     }
 
     #[test]
     fn settings_flag_is_settings_only() {
-        assert_eq!(parse(&a(&["--settings"])), LaunchMode::SettingsOnly);
-        assert_eq!(parse(&a(&["--x", "--settings"])), LaunchMode::SettingsOnly);
+        assert_eq!(parse(&a(&["--settings"])), Ok(LaunchMode::SettingsOnly));
+        assert_eq!(
+            parse(&a(&["--x", "--settings"])),
+            Ok(LaunchMode::SettingsOnly)
+        );
     }
 
     #[test]
     fn other_args_stay_tray() {
-        assert_eq!(parse(&a(&["--setting", "settings"])), LaunchMode::Tray);
+        assert_eq!(parse(&a(&["--setting", "settings"])), Ok(LaunchMode::Tray));
+    }
+
+    #[test]
+    fn subcommands_are_headless_and_validated() {
+        assert_eq!(
+            parse(&a(&["update", "--json"])),
+            Ok(LaunchMode::Headless(Command::UpdateJson))
+        );
+        assert!(parse(&a(&["settings", "set"])).is_err());
     }
 }

@@ -508,15 +508,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ceibo-cli"
-version = "0.1.0"
-dependencies = [
- "ceibo-core",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
 name = "ceibo-core"
 version = "0.1.0"
 dependencies = [
