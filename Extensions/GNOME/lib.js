@@ -1,3 +1,4 @@
+// SPDX-FileCopyrightText: 2026 Federico Cireza
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Ayudantes puros de la extensión (sin imports gi://), para poder probarlos con `node --test`.
 

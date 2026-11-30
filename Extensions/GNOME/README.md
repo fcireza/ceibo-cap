@@ -100,7 +100,7 @@ The `gnome-extension` CI job runs the same command.
 
 ## License
 
-The extension in this folder is GPL-2.0-or-later (see `LICENSE`), as the GNOME extensions store requires GPL-compatible terms. The rest of the repository is MIT.
+Copyright © 2026 Federico Cireza. The extension in this folder is GPL-2.0-or-later (see `LICENSE`), as the GNOME extensions store requires GPL-compatible terms. The rest of the repository is MIT.
 
 ## Tests
 

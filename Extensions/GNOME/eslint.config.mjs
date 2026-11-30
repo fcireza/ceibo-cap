@@ -14,6 +14,7 @@
 //
 // Run: see "Lint" in README.md.
 //
+// SPDX-FileCopyrightText: 2026 Federico Cireza (the adaptation for Ceibo Cap)
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import {createRequire} from 'node:module';

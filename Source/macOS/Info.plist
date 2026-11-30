@@ -4,6 +4,7 @@
   <key>CFBundleIdentifier</key><string>dev.fcireza.ceibo</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundleName</key><string>Ceibo Cap</string>
+  <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Federico Cireza. MIT License.</string>
   <key>CFBundleDisplayName</key><string>Ceibo Cap</string>
   <key>CFBundleExecutable</key><string>ceibo</string>
   <key>CFBundlePackageType</key><string>APPL</string>
