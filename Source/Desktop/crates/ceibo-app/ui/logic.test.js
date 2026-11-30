@@ -39,3 +39,25 @@ console.log('logic.js: ok');
 // «Actualizaciones» (automáticas) es un ajuste editable: cambiarlo cuenta como cambio sin guardar.
 assert.strictEqual(L.isDirty({ ...base, autoUpdate: false }, { ...base, autoUpdate: false }), false);
 assert.strictEqual(L.isDirty({ ...base, autoUpdate: true }, { ...base, autoUpdate: false }), true);
+
+// Contrato compartido (Source/contract/ceibo-contract.json): presets, pistas y valores por defecto.
+const fs = require('fs');
+const path = require('path');
+const contract = JSON.parse(fs.readFileSync(
+  path.join(__dirname, '..', '..', '..', '..', 'contract', 'ceibo-contract.json'), 'utf8'));
+Object.entries(contract.presets).forEach(([id, p]) => {
+  const mine = presets.find((x) => x.id === id);
+  assert.ok(mine, `preset ${id} falta en el test`);
+  assert.deepStrictEqual(
+    [mine.resolution, mine.fps, mine.codec, mine.audio], [p.resolution, p.fps, p.codec, p.audio], id);
+  assert.strictEqual(L.hintFor(id), p.hint, `hint de ${id}`);
+});
+assert.strictEqual(presets.length, Object.keys(contract.presets).length);
+assert.strictEqual(L.hintFor(null), contract.customHint);
+// Los valores por defecto de la ventana de prueba coinciden con el contrato.
+Object.entries(contract.settings).forEach(([k, v]) => {
+  if (k in base) assert.strictEqual(base[k], v.default, `default de ${k}`);
+});
+// Claves editables: todas existen en el contrato.
+L.EDITABLE_KEYS.forEach((k) => assert.ok(k in contract.settings, `${k} falta en el contrato`));
+console.log('logic.js contract: ok');
