@@ -1,0 +1,173 @@
+//! Subcomandos sin ventana de `ceibo-app` (los que lanza la extensión de GNOME).
+//! Son el contrato de stdout que interpreta `gnome-extension/lib.js`.
+
+use std::path::Path;
+use std::process::{Command, Output};
+
+fn app() -> Command {
+    Command::new(env!("CARGO_BIN_EXE_ceibo-app"))
+}
+
+fn run(settings: &Path, args: &[&str]) -> Output {
+    app()
+        .env("CEIBO_SETTINGS_PATH", settings)
+        .args(args)
+        .output()
+        .expect("run ceibo-app")
+}
+
+fn out(o: &Output) -> String {
+    String::from_utf8_lossy(&o.stdout).into_owned()
+}
+
+fn err(o: &Output) -> String {
+    String::from_utf8_lossy(&o.stderr).into_owned()
+}
+
+#[test]
+fn settings_default_then_set_persists() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let s = dir.path().join("sub").join("s.json");
+    let o = run(&s, &["settings"]);
+    assert_eq!(o.status.code(), Some(0));
+    assert!(out(&o).contains("\"fps\": 30"));
+    assert!(!s.exists());
+    let o = run(&s, &["settings", "set", "quality", "small"]);
+    assert_eq!(o.status.code(), Some(0));
+    assert_eq!(out(&o), "Ajuste guardado: quality = small\n");
+    let o = run(&s, &["settings"]);
+    assert!(out(&o).contains("\"fps\": 15"));
+    assert!(out(&o).contains("\"codec\": \"hevc\""));
+}
+
+#[test]
+fn invalid_input_exits_2_and_does_not_write() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let s = dir.path().join("s.json");
+    let o = run(&s, &["settings", "set", "fps", "24"]);
+    assert_eq!(o.status.code(), Some(2));
+    assert!(err(&o).starts_with("Error: Valor inválido"));
+    assert!(out(&o).is_empty());
+    assert!(!s.exists());
+    for args in [
+        &["settings", "otra"][..],
+        &["update"],
+        &["record", "--nada"],
+    ] {
+        let o = run(&s, args);
+        assert_eq!(o.status.code(), Some(2), "{args:?}");
+        assert!(out(&o).is_empty());
+    }
+}
+
+#[cfg(unix)]
+mod stubs {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+    use std::process::Stdio;
+
+    /// Directorio con un ejecutable falso `name` y el PATH que lo antepone.
+    fn with_stub(name: &str, script: &str) -> (tempfile::TempDir, String) {
+        let dir = tempfile::tempdir().expect("tmp");
+        let bin = dir.path().join("bin");
+        std::fs::create_dir(&bin).expect("bin");
+        let f = bin.join(name);
+        std::fs::write(&f, script).expect("script");
+        std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        let path = format!(
+            "{}:{}",
+            bin.display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
+        (dir, path)
+    }
+
+    fn record_with_fake(script: &str, existing_output: bool) -> (Output, usize) {
+        let (dir, path) = with_stub("ffmpeg", script);
+        let target = dir.path().join("out").join("a.mp4");
+        if existing_output {
+            std::fs::create_dir_all(target.parent().expect("parent")).expect("dir");
+            std::fs::write(&target, "x").expect("write");
+        }
+        let o = app()
+            .env("CEIBO_SETTINGS_PATH", dir.path().join("s.json"))
+            .env("CEIBO_TEST_OS", "linux")
+            .env("PATH", path)
+            .stdin(Stdio::null())
+            .args(["record", "--seconds", "1", "--output"])
+            .arg(&target)
+            .output()
+            .expect("run ceibo-app");
+        // Latidos que el ffmpeg falso escribe mientras sigue vivo (ver `eof_on_stdin_does_not_stop_early`).
+        let ticks = std::fs::read_to_string(dir.path().join("bin/ffmpeg.ticks"))
+            .map(|t| t.lines().count())
+            .unwrap_or(0);
+        (o, ticks)
+    }
+
+    #[test]
+    fn failing_ffmpeg_exits_1_without_saved_message() {
+        let (o, _) = record_with_fake("#!/bin/sh\nexit 1\n", false);
+        assert_eq!(o.status.code(), Some(1), "{}", err(&o));
+        assert!(out(&o).starts_with("Archivo: "));
+        assert!(!out(&o).contains("Grabación guardada"));
+        assert!(err(&o).contains("ffmpeg terminó con error"));
+    }
+
+    #[test]
+    fn eof_on_stdin_does_not_stop_early() {
+        // El ffmpeg falso late cada décima de segundo hasta que le llega `q` por stdin
+        // (`exec 3<&0`: un proceso en segundo plano de `sh` pierde su stdin).
+        let script = "#!/bin/sh\nLOG=\"$0.ticks\"\nSTOP=\"$0.stop\"\nexec 3<&0\n( read l <&3; : > \"$STOP\" ) &\nwhile [ ! -e \"$STOP\" ]; do echo t >> \"$LOG\"; sleep 0.1; done\nexit 0\n";
+        let (o, ticks) = record_with_fake(script, false);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        let text = out(&o);
+        let lines: Vec<&str> = text.lines().collect();
+        assert!(lines[0].starts_with("Archivo: ") && lines[0].ends_with("a.mp4"));
+        assert_eq!(lines[1], "Grabando… presiona Enter para detener.");
+        assert!(lines[2].starts_with("Grabación guardada: ") && lines[2].ends_with("a.mp4"));
+        assert!(ticks >= 5, "el ffmpeg falso solo vivió {ticks} latidos");
+    }
+
+    #[test]
+    fn existing_output_exits_2_and_is_left_alone() {
+        let (o, ticks) = record_with_fake("#!/bin/sh\nexit 0\n", true);
+        assert_eq!(o.status.code(), Some(2), "{}", err(&o));
+        assert!(err(&o).contains("ya existe"));
+        assert!(out(&o).is_empty());
+        assert_eq!(ticks, 0);
+    }
+
+    fn update_json(path: &str) -> Output {
+        let dir = tempfile::tempdir().expect("tmp");
+        app()
+            .env("CEIBO_SETTINGS_PATH", dir.path().join("s.json"))
+            .env("PATH", path)
+            .args(["update", "--json"])
+            .output()
+            .expect("run ceibo-app")
+    }
+
+    #[test]
+    fn update_json_reports_a_newer_release() {
+        let gh = "#!/bin/sh\necho '{\"tagName\":\"v99.0.0\",\"url\":\"https://x/y\",\"isPrerelease\":false}'\n";
+        let (_keep, path) = with_stub("gh", gh);
+        let o = update_json(&path);
+        assert_eq!(o.status.code(), Some(0));
+        let v: serde_json::Value = serde_json::from_str(&out(&o)).expect("json");
+        assert_eq!(v["available"], true);
+        assert_eq!(v["latest"], "99.0.0");
+        assert_eq!(v["url"], "https://x/y");
+        assert!(v["current"].is_string());
+    }
+
+    #[test]
+    fn update_json_without_gh_says_nothing_is_available() {
+        let empty = tempfile::tempdir().expect("tmp");
+        let o = update_json(&empty.path().display().to_string());
+        assert_eq!(o.status.code(), Some(0));
+        let v: serde_json::Value = serde_json::from_str(&out(&o)).expect("json");
+        assert_eq!(v["available"], false);
+        assert!(v["latest"].is_null() && v["url"].is_null());
+    }
+}
