@@ -83,8 +83,7 @@ import Testing
     @Test func hintsComeFromValues() {
         #expect(QualityPreset.small.hint == "720p · 15 fps · HEVC · audio medio. El más liviano.")
         #expect(QualityPreset.normal.hint == "1080p · 30 fps · H.264 · audio alto. Equilibrado.")
-        #expect(QualityPreset.high.hint.hasPrefix("Resolución original · 30 fps · H.264 · audio alto. "))
-        #expect(QualityPreset.high.hint.contains("≈10 GB por hora"))
+        #expect(QualityPreset.high.hint == "Resolución original · 30 fps · H.264. ≈10 GB por hora (medido en tu Mac).")
         #expect(!QualityPreset.normal.hint.contains("GB"))
     }
 }
