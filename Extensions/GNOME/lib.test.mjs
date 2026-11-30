@@ -115,3 +115,17 @@ test('contrato update --json: disponible, sin novedades y salida inválida', () 
     assert.equal(parseUpdateInfo(withSamples(fixture('update-none.json'))), null);
     assert.equal(parseUpdateInfo(withSamples(fixture('update-invalid.txt'))), null);
 });
+
+// extension.js needs the Shell and cannot run in node: pin the wiring of the Wayland guard at source level,
+// so removing the Meta import, the detection call or the check in _start breaks a test.
+test('extension.js wires the Wayland guard (source-level contract)', () => {
+    const src = readFileSync(new URL('./extension.js', import.meta.url), 'utf8');
+    assert.match(src, /^import Meta from 'gi:\/\/Meta';$/m);
+    assert.match(src, /recordingSupport\(Meta\.is_wayland_compositor\(\)\)/);
+    const start = src.slice(src.indexOf('async _start()'));
+    const guard = start.slice(0, start.indexOf('const ceibo = this._findProgram'));
+    assert.match(guard, /this\._support\(\)/);
+    assert.match(guard, /!support\.allowed/);
+    assert.match(guard, /this\._notify\('Ceibo Cap', support\.reason\)/);
+    assert.doesNotMatch(src, /_waylandNotified/, 'the notice must appear on every attempt');
+});

@@ -123,7 +123,10 @@ jobs:
         env:
           CEIBO_LINT_DEPS: ${{ runner.temp }}/eslint
         run: |
-          npm install --prefix "$CEIBO_LINT_DEPS" --no-audit --no-fund --no-save eslint@9.39.5 @eslint/js@9.39.5
+          # package-lock.json pins every transitive dependency, so the lint result only changes with the repository.
+          mkdir -p "$CEIBO_LINT_DEPS"
+          cp package.json package-lock.json "$CEIBO_LINT_DEPS/"
+          (cd "$CEIBO_LINT_DEPS" && npm ci --no-audit --no-fund)
           "$CEIBO_LINT_DEPS/node_modules/.bin/eslint" --config eslint.config.mjs .
       - name: Pack
         run: ./Extensions/GNOME/pack.sh

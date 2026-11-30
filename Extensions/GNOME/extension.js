@@ -130,7 +130,6 @@ export default class CeiboExtension extends Extension {
         this._lastStderr = '';
         this._destroyed = false;
         this._starting = false;
-        this._waylandNotified = false;
     }
 
     enable() {
@@ -439,11 +438,8 @@ export default class CeiboExtension extends Extension {
             return;
         const support = this._support();
         if (!support.allowed) {
-            // Se avisa solo la primera vez en cada activación; el menú ya muestra el motivo.
-            if (!this._waylandNotified) {
-                this._waylandNotified = true;
-                this._notify('Ceibo Cap', support.reason);
-            }
+            // Se avisa en cada intento (menú o atajo): si no, el atajo parece roto.
+            this._notify('Ceibo Cap', support.reason);
             return;
         }
         const ceibo = this._findProgram('ceibo-app');

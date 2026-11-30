@@ -88,10 +88,11 @@ cannot be explained should be removed or rewritten. The only provably dead code 
 
 ## Lint
 
-The store reviewers use GNOME's ESLint rules, vendored in `eslint.config.mjs`. Nothing is installed in the repository; install the pinned versions in a scratch folder and point the config at it:
+The store reviewers use GNOME's ESLint rules, vendored in `eslint.config.mjs`. Nothing is installed in the repository: `package.json` and `package-lock.json` only pin the tooling (every transitive dependency too, so the result is reproducible). Install it in a scratch folder with `npm ci` and point the config at it:
 
 ```sh
-npm install --prefix /tmp/ceibo-lint --no-save eslint@9.39.5 @eslint/js@9.39.5
+mkdir -p /tmp/ceibo-lint && cp package.json package-lock.json /tmp/ceibo-lint/
+(cd /tmp/ceibo-lint && npm ci)
 CEIBO_LINT_DEPS=/tmp/ceibo-lint /tmp/ceibo-lint/node_modules/.bin/eslint --config eslint.config.mjs .
 ```
 
