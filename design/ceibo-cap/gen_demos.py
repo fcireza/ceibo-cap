@@ -281,6 +281,8 @@ def build(os_id):
     f2 = form
     f2 = f2.replace('Lo que suena en la Mac (reuniones, videos)', 'Lo que suena en la Mac (reuniones, videos)' if os_id == 'macos' else 'Lo que suena en el equipo (reuniones, videos)')
     f2 = re.sub(r'<kbd>[^<]*</kbd>', '<kbd>' + c['kbd'] + '</kbd>', f2)
+    # The editable shortcut (design 02) keeps its default in a hidden field: it must match the system's default.
+    f2 = f2.replace('name="shortcut" value="⌥⌘R"', 'name="shortcut" value="' + c['kbd'] + '"').replace('Atajo actual ⌥⌘R.', 'Atajo actual ' + c['kbd'] + '.')
     f2 = f2.replace('<small>~/Movies/Grabaciones</small>', '<small id="dir"></small>')
     f2 = f2.replace('<button type="button" class="btn">Cambiar…</button>', '<button type="button" class="btn" id="choose">Cambiar…</button>')
     f2 = f2.replace('<p class="muted" id="hint"></p>', '<p class="muted" id="hint"></p>')

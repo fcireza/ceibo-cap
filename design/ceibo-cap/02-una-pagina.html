@@ -141,12 +141,14 @@ function applyPreset(k){const p=presets[k];for(const n in p)f.elements[n].value=
 const sc=document.getElementById('sc'),scK=sc.querySelector('kbd'),scR=document.getElementById('sc-reset'),scIn=f.elements.shortcut,SC_DEF=scIn.defaultValue;
 function scShow(){scK.textContent=scIn.value;sc.setAttribute('aria-label','Atajo actual '+scIn.value+'. Clic para cambiarlo');scR.hidden=scIn.value===SC_DEF}
 function scStop(){sc.classList.remove('rec');document.removeEventListener('keydown',scKey,true);scShow()}
+const scWords=SC_DEF.includes('+');/* Windows y Linux escriben «Ctrl+Alt+R»; macOS usa símbolos «⌥⌘R» */
+function scMods(e){return scWords?[e.ctrlKey&&'Ctrl',e.altKey&&'Alt',e.shiftKey&&'Shift',e.metaKey&&'Super'].filter(Boolean).join('+'):(e.ctrlKey?'⌃':'')+(e.altKey?'⌥':'')+(e.shiftKey?'⇧':'')+(e.metaKey?'⌘':'')}
 function scKey(e){e.preventDefault();e.stopPropagation();if(e.key==='Escape'){scStop();return}
- const mods=(e.ctrlKey?'⌃':'')+(e.altKey?'⌥':'')+(e.shiftKey?'⇧':'')+(e.metaKey?'⌘':'');
+ const mods=scMods(e);
  if(['Control','Alt','Shift','Meta'].includes(e.key)){scK.textContent=mods||'Presioná las teclas…';return}
- if(!mods){scK.textContent='Sumá ⌘, ⌥ o ⌃';return}
+ if(!mods){scK.textContent=scWords?'Sumá Ctrl o Alt':'Sumá ⌘, ⌥ o ⌃';return}
  const k=e.code.startsWith('Key')?e.code.slice(3):e.code.startsWith('Digit')?e.code.slice(5):e.key.length===1?e.key.toUpperCase():e.key;
- scIn.value=mods+k;scStop();scIn.dispatchEvent(new Event('change',{bubbles:true}))}
+ scIn.value=mods+(scWords?'+':'')+k;scStop();scIn.dispatchEvent(new Event('change',{bubbles:true}))}
 sc.addEventListener('click',()=>{if(sc.classList.contains('rec'))return;sc.classList.add('rec');scK.textContent='Presioná las teclas…';document.addEventListener('keydown',scKey,true)});
 sc.addEventListener('blur',()=>{if(sc.classList.contains('rec'))scStop()});
 scR.addEventListener('click',()=>{scIn.value=SC_DEF;scShow();scIn.dispatchEvent(new Event('change',{bubbles:true}))});
