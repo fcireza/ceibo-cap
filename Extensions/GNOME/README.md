@@ -62,6 +62,30 @@ The extension parses the stdout/stderr and exit codes of `ceibo-app record`, `se
 with them byte for byte. If an output or a parser changes, change the fixture and both sides in the
 same commit; changing only one side makes the other test fail.
 
+## Store review checklist
+
+Rules of extensions.gnome.org ([review guidelines](https://gjs.guide/extensions/review-guidelines/review-guidelines.html)) and where this extension satisfies them. Nothing here was tested on a real GNOME Shell.
+
+| Rule | Where |
+| --- | --- |
+| Nothing created before `enable()`; everything destroyed, disconnected and removed in `disable()` | `extension.js`: the constructor only resets plain fields; `enable()` builds the indicator, keybinding and signals; `disable()` removes the keybinding, signal, tick and kill sources, cancels the cancellable, destroys the indicator and message source. The one documented exception (a ≤5 s timeout while ffmpeg closes the file) is described in "Lock screen and shutdown behaviour" |
+| `unlock-dialog` session mode explained | comment above `disable()` in `extension.js` |
+| Schema id under `org.gnome.shell.extensions`, file named `<id>.gschema.xml`, shipped in the zip | `schemas/org.gnome.shell.extensions.ceibo.gschema.xml`; `pack.sh` includes `schemas` |
+| `uuid` is `extension-id@namespace`, namespace not `gnome.org` | `metadata.json`: `ceibo@fcireza.github.io` |
+| `shell-version` lists only stable releases (46–50), no unneeded keys | `metadata.json` |
+| No binaries or libraries in the zip | `pack.sh` lists only `metadata.json`, JS, CSS, `LICENSE`, SVG icons and the schema; `Builds/linux/build.sh` checks the zip layout |
+| External dependencies documented | `ceibo-app` (the Ceibo Cap binary, shipped separately) and `ffmpeg`: see "Requirements"; processes are spawned with an argv array (no shell), have time limits and are stopped on `disable()` |
+| Compatible license | GPL-2.0-or-later: `LICENSE`, SPDX header in every JS file, included in the zip |
+| Linter | `eslint.config.mjs` (GNOME's rules), run in the `gnome-extension` CI job; see "Lint". The upstream jsdoc preset is not enabled |
+| Functional | On Wayland recording is disabled with an explanation (see the note at the top); X11 recording is untested on a real session |
+
+**Authorship.** The store rejects submissions that look AI-generated or carry unnecessary code, and
+asks developers to be able to explain what they submit. Parts of this code were written with AI
+assistance. Before submitting, the owner must read `extension.js` and `lib.js` end to end and be able
+to explain each piece (lifecycle, the stop/detach logic, the `ceibo-app` contract); anything that
+cannot be explained should be removed or rewritten. The only provably dead code found while linting
+(a stored but never read `_menuSignalId`; the menu is destroyed with the indicator) was removed.
+
 ## Lint
 
 The store reviewers use GNOME's ESLint rules, vendored in `eslint.config.mjs`. Nothing is installed in the repository; install the pinned versions in a scratch folder and point the config at it:

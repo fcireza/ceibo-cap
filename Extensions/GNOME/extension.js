@@ -128,7 +128,6 @@ export default class CeiboExtension extends Extension {
         this._startedAt = 0;
         this._outputPath = null;
         this._lastStderr = '';
-        this._menuSignalId = 0;
         this._destroyed = false;
         this._starting = false;
         this._waylandNotified = false;
@@ -162,6 +161,9 @@ export default class CeiboExtension extends Extension {
         this._refreshState();
     }
 
+    // Se usa el modo de sesión `unlock-dialog` (metadata.json) para que una grabación en curso no se
+    // corte al bloquear la pantalla. El atajo solo actúa en Shell.ActionMode.NORMAL, así que no
+    // recibe eventos de teclado con la pantalla bloqueada; disable() limpia todo en cualquier modo.
     disable() {
         this._gen++;
         this._destroyed = true;
@@ -263,7 +265,7 @@ export default class CeiboExtension extends Extension {
         quit.connect('activate', () => this._quit());
         menu.addMenuItem(quit);
 
-        this._menuSignalId = menu.connect('open-state-changed', (_m, open) => {
+        menu.connect('open-state-changed', (_m, open) => {
             if (open) {
                 this._loadCeiboSettings();
                 this._checkForUpdate();
