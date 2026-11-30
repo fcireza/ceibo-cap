@@ -12,6 +12,9 @@ cask "ceibo-cap" do
     strategy :github_latest
   end
 
+  # The app updates itself with Sparkle (signed appcast on each release).
+  auto_updates true
+
   depends_on macos: :sequoia
 
   app "Ceibo Cap.app"
