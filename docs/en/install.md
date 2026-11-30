@@ -20,7 +20,7 @@ This installs the latest published release (the app is signed ad hoc, not notari
 
 ```sh
 git clone https://github.com/fcireza/ceibo-cap.git && cd ceibo-cap
-./scripts/install.sh
+./Builds/macos/install.sh
 ```
 
 The script builds, signs (ad-hoc), copies `CeiboCap.app` to `~/Applications` and opens it. If an older `Ceibo.app` from a previous install exists, it moves it to the Trash so two copies never share the same bundle identifier.
@@ -32,15 +32,15 @@ The first time, macOS asks for the **Screen & System Audio Recording** permissio
 With an ad-hoc signature macOS treats every build as a different app and asks for the permission again. To avoid it, create a local signing identity once. You must run the script yourself in your terminal: it uses its own keychain and never touches your login keychain.
 
 ```sh
-./scripts/setup-signing.sh
+./Builds/macos/setup-signing.sh
 ```
 
-When it finishes it prints the exact command to build with that identity (using the `CEIBO_SIGN_IDENTITY` and `CEIBO_KEYCHAIN` variables); use it with `./scripts/install.sh`.
+When it finishes it prints the exact command to build with that identity (using the `CEIBO_SIGN_IDENTITY` and `CEIBO_KEYCHAIN` variables); use it with `./Builds/macos/install.sh`.
 
 ### A `.dmg` to install by dragging
 
 ```sh
-./build.sh && ./scripts/make-dmg.sh      # build/CeiboCap.dmg
+./Builds/macos/build.sh && ./Builds/macos/make-dmg.sh      # Builds/out/macos/CeiboCap.dmg
 ```
 
 On another Mac, macOS blocks the first launch of an app that is not notarized: open it with right click → Open.
@@ -72,11 +72,11 @@ cargo build --release -p ceibo-app
 GNOME does not show tray icons without an extension. The Ceibo Cap extension adds a native indicator in the top bar where left click records and right click opens the menu.
 
 ```sh
-./gnome-extension/install.sh
+./Extensions/GNOME/install.sh
 gnome-extensions enable ceibo@fcireza.github.io
 ```
 
-On Wayland you have to log out and back in. It needs `ceibo-app` on the `PATH` (or in `~/.local/bin`) and `ffmpeg`. More details in the [extension README](../../gnome-extension/README.md).
+On Wayland you have to log out and back in. It needs `ceibo-app` on the `PATH` (or in `~/.local/bin`) and `ffmpeg`. More details in the [extension README](../../Extensions/GNOME/README.md).
 
 ## Update
 

@@ -1,5 +1,5 @@
 //! Subcomandos sin ventana de `ceibo-app` (los que lanza la extensión de GNOME).
-//! Son el contrato de stdout que interpreta `gnome-extension/lib.js`.
+//! Son el contrato de stdout que interpreta `Extensions/GNOME/lib.js`.
 
 use std::path::Path;
 use std::process::{Command, Output};

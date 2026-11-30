@@ -10,7 +10,7 @@ The app's messages are in Spanish; they are quoted as shown, with their meaning 
 | The icon does not appear in the menu bar | The bar is full (especially with a notch) | Close another menu-bar app or reorder icons with ⌘ + drag. |
 | The video is empty or black | The recording permission is missing | System Settings → Privacy & Security → Screen & System Audio Recording: enable Ceibo Cap and restart the app. |
 | No system audio | The permission is missing or the option is off | Check that **Audio del sistema** is on in the menu or in Settings. |
-| Two similar apps in Applications | An old `Ceibo.app` is left over | Run `./scripts/install.sh` again, which moves it to the Trash, or delete it by hand. |
+| Two similar apps in Applications | An old `Ceibo.app` is left over | Run `./Builds/macos/install.sh` again, which moves it to the Trash, or delete it by hand. |
 | «La carpeta elegida no está disponible» (the chosen folder is not available) | The folder was deleted, unmounted or lacks permissions | `~/Movies/Grabaciones` is used; pick another in Settings → General. |
 | The Settings window is not visible | It is behind another window | Menu → **Ajustes…** brings it to the front. |
 

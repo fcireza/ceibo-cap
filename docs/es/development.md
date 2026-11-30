@@ -3,28 +3,31 @@
 ## Estructura del repositorio
 
 ```
-Sources/ceibo/        app de macOS (Swift: barra de menú, Ajustes, grabación)
-Tests/ceiboTests/     tests de Swift (necesitan Xcode completo)
-rust/                 núcleo compartido y app de bandeja `ceibo-app`
-gnome-extension/      extensión de GNOME Shell
+Source/macOS/         app de macOS (Swift: barra de menú, Ajustes, grabación) con su Package.swift,
+                      Info.plist, Resources/, Sources/ceibo/ y Tests/ceiboTests/ (los tests necesitan Xcode completo)
+Source/Desktop/       workspace de Rust: núcleo compartido y app de bandeja `ceibo-app` (Windows y Linux)
+Extensions/GNOME/     extensión de GNOME Shell
 brand/                logo y assets generados desde una sola geometría
 docs/                 documentación (es y en), releases, plataformas y capturas
-design/ceibo-cap/     diseño: Ajustes, menú, demos por sistema y logo
-scripts/  linux/  windows/    instalación, empaquetado y firma
+design/ceibo-cap/     diseño: Ajustes, menú, demos por sistema y el logo
+Builds/               scripts: macos/ (compilar, instalar, dmg, firma), linux/, windows/, release/ (checksums, gate, appcast)
+Builds/out/           resultados, ignorados por git: macos/ (CeiboCap.app, .dmg, .dSYM), dist/ (assets del release), gnome/ (zip de la extensión)
 .github/workflows/    CI, release y escaneos
 odd/tasks/            especificaciones y tareas del proyecto
 ```
 
+Los resultados van a `Builds/out/` (ignorado por git): `Builds/out/macos/` tiene `CeiboCap.app`, el `.dmg` y el `.dSYM`; `Builds/out/dist/` tiene los assets del release (paquetes, `.dSYM.zip`); `Builds/out/gnome/` tiene el zip de la extensión.
+
 ## Compilar y probar
 
 ```sh
-swift build -c release                          # app de macOS
-swift test                                      # solo con Xcode completo (CI lo corre)
-cd rust && cargo fmt --all --check
-cd rust && cargo clippy --workspace --all-targets --locked -- -D warnings
-cd rust && cargo test --workspace --locked
-node rust/crates/ceibo-app/ui/logic.test.js     # lógica de la ventana de Ajustes
-cd gnome-extension && node --test lib.test.mjs  # funciones puras de la extensión
+swift build --package-path Source/macOS -c release   # app de macOS
+swift test --package-path Source/macOS              # solo con Xcode completo (CI lo corre)
+cd Source/Desktop && cargo fmt --all --check
+cd Source/Desktop && cargo clippy --workspace --all-targets --locked -- -D warnings
+cd Source/Desktop && cargo test --workspace --locked
+node Source/Desktop/crates/ceibo-app/ui/logic.test.js     # lógica de la ventana de Ajustes
+cd Extensions/GNOME && node --test lib.test.mjs  # funciones puras de la extensión
 ```
 
 Las herramientas de línea de comandos de Xcode no traen el plugin de swift-testing: `swift test` solo corre con Xcode completo. En esta máquina de desarrollo los tests de Swift los ejecuta el CI.
@@ -53,7 +56,7 @@ El logo sale de una sola geometría. Para regenerar todos los archivos (hace fal
 
 ```sh
 python3 brand/gen_assets.py     # brand/svg y brand/png
-./scripts/make-icns.sh          # recursos de macOS
+./Builds/macos/make-icns.sh          # recursos de macOS
 ```
 
 ## Diseño
@@ -64,11 +67,11 @@ Las maquetas están en `design/ceibo-cap/` (Ajustes y menú de la barra) y las d
 python3 design/ceibo-cap/gen_demos.py
 ```
 
-`.build/release/ceibo --snapshot <carpeta>` renderiza la vista real de Ajustes de macOS a PNG, sin abrir ventanas. Ver [design/ceibo-cap/README.md](../../design/ceibo-cap/README.md).
+`Source/macOS/.build/release/ceibo --snapshot <carpeta>` renderiza la vista real de Ajustes de macOS a PNG, sin abrir ventanas. Ver [design/ceibo-cap/README.md](../../design/ceibo-cap/README.md).
 
 ## Compilar Sparkle sin red
 
-La app de macOS incluye Sparkle mediante SwiftPM. Con solo las Command Line Tools o sin red, SwiftPM no puede bajar el artefacto binario de Sparkle. Solo para esas compilaciones, bajá `Sparkle-for-Swift-Package-Manager.zip` de la [versión 2.10.1 de Sparkle](https://github.com/sparkle-project/Sparkle/releases/tag/2.10.1), extraelo y apuntá `CEIBO_SPARKLE_XCFRAMEWORK` al `Sparkle.xcframework` extraído antes de `swift build` / `./build.sh`. CI y las compilaciones normales la dejan sin definir y usan el paquete remoto.
+La app de macOS incluye Sparkle mediante SwiftPM. Con solo las Command Line Tools o sin red, SwiftPM no puede bajar el artefacto binario de Sparkle. Solo para esas compilaciones, bajá `Sparkle-for-Swift-Package-Manager.zip` de la [versión 2.10.1 de Sparkle](https://github.com/sparkle-project/Sparkle/releases/tag/2.10.1), extraelo y apuntá `CEIBO_SPARKLE_XCFRAMEWORK` al `Sparkle.xcframework` extraído antes de `swift build` / `Builds/macos/build.sh`. CI y las compilaciones normales la dejan sin definir y usan el paquete remoto.
 
 ## Convenciones
 

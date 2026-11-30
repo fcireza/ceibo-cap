@@ -8,7 +8,7 @@
 | No aparece el ícono en la barra | La barra está llena (sobre todo con notch) | Cerrá alguna app de la barra o reordená los íconos con ⌘ + arrastrar. |
 | El video sale vacío o negro | Falta el permiso de grabación | Ajustes del Sistema → Privacidad y seguridad → Grabación de pantalla y audio del sistema: activá Ceibo Cap y reiniciá la app. |
 | No se oye el audio del sistema | Falta el permiso o la opción está apagada | Revisá que **Audio del sistema** esté activado en el menú o en Ajustes. |
-| Hay dos apps parecidas en Aplicaciones | Queda una `Ceibo.app` vieja | Volvé a correr `./scripts/install.sh`, que la mueve a la papelera, o borrala a mano. |
+| Hay dos apps parecidas en Aplicaciones | Queda una `Ceibo.app` vieja | Volvé a correr `./Builds/macos/install.sh`, que la mueve a la papelera, o borrala a mano. |
 | «La carpeta elegida no está disponible» | La carpeta se borró, se desmontó o no tiene permisos | Se usa `~/Movies/Grabaciones`; elegí otra en Ajustes → General. |
 | No se ve la ventana de Ajustes | Está detrás de otra | Menú → **Ajustes…** la trae al frente. |
 

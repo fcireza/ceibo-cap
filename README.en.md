@@ -31,7 +31,7 @@
 - [How it works](docs/en/how-it-works.md): architecture, capture per system, data and privacy.
 - [Troubleshooting](docs/en/troubleshooting.md): symptoms, causes and fixes.
 - [Development](docs/en/development.md): build, test, CI, releases, brand and design.
-- [Releasing](docs/RELEASING.md), [Linux and Windows](docs/PLATFORMS.md), [GNOME extension](gnome-extension/README.md), [Design](design/ceibo-cap/README.md) and [Security](SECURITY.md).
+- [Releasing](docs/RELEASING.md), [Linux and Windows](docs/PLATFORMS.md), [GNOME extension](Extensions/GNOME/README.md), [Design](design/ceibo-cap/README.md) and [Security](SECURITY.md).
 
 ## How to use it
 
@@ -101,24 +101,24 @@ Or from source:
 
 ```sh
 git clone https://github.com/fcireza/ceibo-cap.git && cd ceibo-cap
-./scripts/install.sh     # builds and copies CeiboCap.app to ~/Applications
+./Builds/macos/install.sh     # builds and copies CeiboCap.app to ~/Applications
 ```
 
-Accept the **Screen & System Audio Recording** permission the first time. Without a stable signing identity macOS asks again after every build: see [`scripts/setup-signing.sh`](scripts/setup-signing.sh) and [Releasing](docs/RELEASING.md).
+Accept the **Screen & System Audio Recording** permission the first time. Without a stable signing identity macOS asks again after every build: see [`Builds/macos/setup-signing.sh`](Builds/macos/setup-signing.sh) and [Releasing](docs/RELEASING.md).
 
 ### Windows and Linux
 
 Requirements: `ffmpeg` on the `PATH` and [Rust](https://rustup.rs). On Linux also `libwebkit2gtk-4.1` and `libayatana-appindicator`.
 
 ```sh
-cd rust && cargo build --release -p ceibo-app
+cd Source/Desktop && cargo build --release -p ceibo-app
 ./target/release/ceibo-app          # tray + Settings
 ```
 
 ### GNOME extension
 
 ```sh
-./gnome-extension/install.sh
+./Extensions/GNOME/install.sh
 gnome-extensions enable ceibo@fcireza.github.io   # on Wayland: log out and back in
 ```
 

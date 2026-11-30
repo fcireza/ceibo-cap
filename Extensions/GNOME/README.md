@@ -25,7 +25,7 @@ gnome-extensions enable ceibo@fcireza.github.io
 ```
 
 On Wayland, log out and back in first. `./pack.sh` writes
-`dist/ceibo@fcireza.github.io.shell-extension.zip`.
+`Builds/out/gnome/ceibo@fcireza.github.io.shell-extension.zip`.
 
 ## Lock screen and shutdown behaviour
 

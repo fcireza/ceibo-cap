@@ -42,9 +42,9 @@ macOS identifies an app by its code signature. An ad-hoc signature changes with 
 screen/audio permission prompt comes back after each update. To avoid it, sign every build with the
 same self-signed identity (once, in your own terminal; agents must not touch your keychains):
 
-1. `./scripts/setup-signing.sh` creates the identity in its own keychain and prints that keychain's path.
-2. For local builds: `CEIBO_SIGN_IDENTITY='Ceibo Local Signing' CEIBO_KEYCHAIN=<that path> ./scripts/install.sh`.
-3. For the CI releases: `CEIBO_KEYCHAIN=<that path> ./scripts/export-signing-secret.sh` stores the identity as the
+1. `./Builds/macos/setup-signing.sh` creates the identity in its own keychain and prints that keychain's path.
+2. For local builds: `CEIBO_SIGN_IDENTITY='Ceibo Local Signing' CEIBO_KEYCHAIN=<that path> ./Builds/macos/install.sh`.
+3. For the CI releases: `CEIBO_KEYCHAIN=<that path> ./Builds/macos/export-signing-secret.sh` stores the identity as the
    `CEIBO_SIGN_P12` and `CEIBO_SIGN_P12_PASSWORD` repository secrets; the Release workflow then signs the `.dmg` with it.
 
 The first install after switching identity asks for the permissions one last time. A self-signed
