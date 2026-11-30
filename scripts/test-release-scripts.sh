@@ -5,7 +5,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 d="$tmp/dist"; mkdir "$d"
 echo a > "$d/CeiboCap-1.2.3.dmg"; echo "<rss/>" > "$d/appcast.xml"; echo b > "$d/CeiboCap-1.2.3.dSYM.zip"; echo c > "$d/ceibo-1.2.3-linux-x86_64.tar.gz"
-echo e > "$d/ceibo@fcireza.github.io.shell-extension.zip"
+echo e > "$d/ceibo-1.2.3-gnome-extension.zip"
 "$here/release-checksums.sh" "$d" >/dev/null
 "$here/check-release-assets.sh" "$d" 1.2.3 --linux >/dev/null || { echo "gate failed on a complete release" >&2; exit 1; }
 # expect_fail <message fragment> <gate args...>: the gate must fail AND say why.
@@ -47,7 +47,7 @@ rm "$d/.hidden" "$d/.hidden.sha256"; "$here/release-checksums.sh" "$d" >/dev/nul
 # --- more behaviors -------------------------------------------------------------------------
 w="$tmp/win"; mkdir "$w"
 echo a > "$w/CeiboCap-2.0.0.dmg"; echo "<rss/>" > "$w/appcast.xml"; echo b > "$w/CeiboCap-2.0.0.dSYM.zip"
-echo l > "$w/ceibo-2.0.0-linux-x86_64.tar.gz"; echo e > "$w/ceibo@fcireza.github.io.shell-extension.zip"
+echo l > "$w/ceibo-2.0.0-linux-x86_64.tar.gz"; echo e > "$w/ceibo-2.0.0-gnome-extension.zip"
 echo w > "$w/ceibo-2.0.0-windows-x86_64.zip"
 "$here/release-checksums.sh" "$w" >/dev/null
 "$here/check-release-assets.sh" "$w" 2.0.0 --linux --windows >/dev/null || { echo "gate failed on a complete linux+windows release" >&2; exit 1; }
@@ -58,8 +58,8 @@ expect_fail "missing or empty asset: CeiboCap-2.0.0.dSYM.zip" "$w" 2.0.0 --linux
 
 # A name that only matches SHA256SUMS as a regex (dots) must not count as listed.
 echo b > "$w/CeiboCap-2.0.0.dSYM.zip"; "$here/release-checksums.sh" "$w" >/dev/null
-sed -i.bak 's/ceibo@fcireza.github.io.shell-extension.zip/ceibo@fcireza-github-io-shell-extension.zip/' "$w/SHA256SUMS"; rm "$w/SHA256SUMS.bak"
-expect_fail "ceibo@fcireza.github.io.shell-extension.zip is not listed" "$w" 2.0.0 --linux --windows
+sed -i.bak 's/ceibo-2.0.0-gnome-extension.zip/ceibo-2.0.0-gnome_extension.zip/' "$w/SHA256SUMS"; rm "$w/SHA256SUMS.bak"
+expect_fail "ceibo-2.0.0-gnome-extension.zip is not listed" "$w" 2.0.0 --linux --windows
 
 expect_fail "Unknown option: --bogus" "$w" 2.0.0 --bogus
 mkdir "$tmp/empty"

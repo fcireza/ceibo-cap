@@ -32,9 +32,11 @@ for f in ceibo ceibo-app README.txt; do
 done
 # The GNOME Shell extension ships next to the CLI package.
 ./gnome-extension/pack.sh
-cp gnome-extension/dist/*.shell-extension.zip dist/
+# Same naming scheme as the other assets; `gnome-extensions install` reads the UUID from metadata.json, not from the file name.
+GNOME_ZIP="dist/ceibo-${VERSION}-gnome-extension.zip"
+cp gnome-extension/dist/*.shell-extension.zip "$GNOME_ZIP"
 for f in extension.js metadata.json schemas/org.gnome.shell.extensions.ceibo.gschema.xml icons/ceibo-idle.svg icons/ceibo-recording.svg; do
-  unzip -l dist/ceibo@fcireza.github.io.shell-extension.zip | grep " ${f}$" >/dev/null || { echo "Extension zip is missing ${f}" >&2; exit 1; }
+  unzip -l "$GNOME_ZIP" | grep " ${f}$" >/dev/null || { echo "Extension zip is missing ${f}" >&2; exit 1; }
 done
 "$STAGE/$NAME/ceibo" version
 echo "Built dist/${NAME}.tar.gz"

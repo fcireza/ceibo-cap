@@ -4,7 +4,7 @@ Releases are on [GitHub Releases](https://github.com/fcireza/ceibo-cap/releases)
 
 ## macOS
 
-Requirements: macOS 15 or later, Apple Silicon and the Xcode command line tools (`xcode-select --install`).
+Requirements: macOS 15 or later (Apple Silicon or Intel) and the Xcode command line tools (`xcode-select --install`).
 
 ### With Homebrew
 

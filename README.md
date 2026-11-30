@@ -79,7 +79,7 @@ Una sola ventana, con las mismas secciones en todos los sistemas y un **Guardar*
 
 | Sistema | App | Captura | Audio del sistema | Estado |
 | --- | --- | --- | --- | --- |
-| **macOS 15+** (Apple Silicon) | Swift nativo, barra de menú | ScreenCaptureKit | Sí | La más completa. Pantalla completa o una app, sistema y micrófono. |
+| **macOS 15+** (Apple Silicon e Intel) | Swift nativo, barra de menú | ScreenCaptureKit | Sí | La más completa. Pantalla completa o una app, sistema y micrófono. |
 | **Windows 11** | Tauri 2 (Rust), bandeja | `ffmpeg` + `gdigrab` | **Todavía no** (graba sin él y avisa) | Compila y pasa los tests en CI; sin probar en una PC real. |
 | **Linux** | Tauri 2 (Rust), bandeja | `ffmpeg` + `x11grab` | Sí (PulseAudio / PipeWire) | **Solo X11**; **Wayland todavía no**. Sin probar en una máquina real. |
 | **GNOME** | Extensión de Shell | igual que Linux | igual que Linux | Indicador nativo con clic izquierdo y derecho; sin probar en un GNOME real. |
