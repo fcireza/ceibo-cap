@@ -66,6 +66,10 @@ python3 design/ceibo-cap/gen_demos.py
 
 `.build/release/ceibo --snapshot <carpeta>` renderiza la vista real de Ajustes de macOS a PNG, sin abrir ventanas. Ver [design/ceibo-cap/README.md](../../design/ceibo-cap/README.md).
 
+## Compilar Sparkle sin red
+
+La app de macOS incluye Sparkle mediante SwiftPM. Con solo las Command Line Tools o sin red, SwiftPM no puede bajar el artefacto binario de Sparkle. Solo para esas compilaciones, bajá `Sparkle-for-Swift-Package-Manager.zip` de la [versión 2.10.1 de Sparkle](https://github.com/sparkle-project/Sparkle/releases/tag/2.10.1), extraelo y apuntá `CEIBO_SPARKLE_XCFRAMEWORK` al `Sparkle.xcframework` extraído antes de `swift build` / `./build.sh`. CI y las compilaciones normales la dejan sin definir y usan el paquete remoto.
+
 ## Convenciones
 
 - Commits en inglés con **Conventional Commits** (`feat:`, `fix:`, `docs:`, `ci:`…), pequeños y con las pruebas y la documentación junto al cambio.

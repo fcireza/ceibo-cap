@@ -66,6 +66,10 @@ python3 design/ceibo-cap/gen_demos.py
 
 `.build/release/ceibo --snapshot <folder>` renders the real macOS Settings view to PNG without opening any window. See [design/ceibo-cap/README.md](../../design/ceibo-cap/README.md).
 
+## Sparkle offline builds
+
+The macOS app embeds Sparkle through SwiftPM. With only the Command Line Tools or without network, SwiftPM cannot fetch Sparkle's binary artifact. For those builds only, download `Sparkle-for-Swift-Package-Manager.zip` from the [Sparkle 2.10.1 release](https://github.com/sparkle-project/Sparkle/releases/tag/2.10.1), extract it and point `CEIBO_SPARKLE_XCFRAMEWORK` at the extracted `Sparkle.xcframework` before `swift build` / `./build.sh`. CI and normal builds leave it unset and use the remote package.
+
 ## Conventions
 
 - English commits using **Conventional Commits** (`feat:`, `fix:`, `docs:`, `ci:`…), small, with tests and documentation alongside the change.

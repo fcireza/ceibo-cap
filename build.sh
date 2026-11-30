@@ -8,6 +8,18 @@ APP=build/CeiboCap.app
 rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS"
 cp .build/release/ceibo "$APP/Contents/MacOS/ceibo"
 cp Info.plist "$APP/Contents/Info.plist"
+# Sparkle.framework: from the CEIBO_SPARKLE_XCFRAMEWORK slice when set (offline/CLT builds), else from SwiftPM's artifacts.
+if [ -n "${CEIBO_SPARKLE_XCFRAMEWORK:-}" ]; then
+  SPARKLE_SRC="$CEIBO_SPARKLE_XCFRAMEWORK/macos-arm64_x86_64/Sparkle.framework"
+else
+  SPARKLE_SRC=".build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework"
+fi
+if [ ! -d "$SPARKLE_SRC" ]; then
+  echo "error: Sparkle.framework not found at $SPARKLE_SRC (run swift build, or set CEIBO_SPARKLE_XCFRAMEWORK to an extracted Sparkle.xcframework)" >&2
+  exit 1
+fi
+mkdir -p "$APP/Contents/Frameworks"
+ditto "$SPARKLE_SRC" "$APP/Contents/Frameworks/Sparkle.framework"
 mkdir -p "$APP/Contents/Resources"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 cp Resources/MenuBar*.png Resources/Watermark.png "$APP/Contents/Resources/"
@@ -21,6 +33,22 @@ fi
 # The ad-hoc signature below carries a fixed requirement (the bundle id) instead, so every build and
 # every release counts as the same app, with no certificate or secret to manage.
 # A real identity (CEIBO_SIGN_IDENTITY, see scripts/setup-signing.sh) still wins when given.
+# Sign Sparkle inside-out (XPC services, helpers, framework) before the app; nested code must be signed first.
+# Sparkle's own requirements stay default: only the app carries the fixed designated requirement.
+sparkle_sign_args=(--force --options runtime)
+FW="$APP/Contents/Frameworks/Sparkle.framework"
+sparkle_identity="-"
+[ -n "${CEIBO_SIGN_IDENTITY:-}" ] && sparkle_identity="$CEIBO_SIGN_IDENTITY"
+sparkle_keychain=()
+[ -n "${CEIBO_KEYCHAIN:-}" ] && [ -n "${CEIBO_SIGN_IDENTITY:-}" ] && sparkle_keychain=(--keychain "$CEIBO_KEYCHAIN")
+for item in \
+  "$FW/Versions/B/XPCServices/Installer.xpc" \
+  "$FW/Versions/B/XPCServices/Downloader.xpc" \
+  "$FW/Versions/B/Autoupdate" \
+  "$FW/Versions/B/Updater.app" \
+  "$FW"; do
+  [ -e "$item" ] && codesign "${sparkle_sign_args[@]}" --sign "$sparkle_identity" "${sparkle_keychain[@]}" "$item"
+done
 BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Contents/Info.plist")
 if [ -n "${CEIBO_SIGN_IDENTITY:-}" ]; then
   keychain_args=()
@@ -29,5 +57,5 @@ if [ -n "${CEIBO_SIGN_IDENTITY:-}" ]; then
 else
   codesign --force --sign - -r="designated => identifier \"$BUNDLE_ID\"" "$APP"
 fi
-codesign --verify --strict "$APP"
+codesign --verify --deep --strict "$APP"
 echo "Built $APP"

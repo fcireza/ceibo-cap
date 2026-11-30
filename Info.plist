@@ -11,4 +11,7 @@
   <key>LSMinimumSystemVersion</key><string>15.0</string>
   <key>LSUIElement</key><true/>
   <key>NSMicrophoneUsageDescription</key><string>Ceibo Cap usa el micrófono solo si activás la opción Micrófono.</string>
+  <key>SUFeedURL</key><string>https://github.com/fcireza/ceibo-cap/releases/latest/download/appcast.xml</string>
+  <key>SUPublicEDKey</key><string>pOyzM8mH76ZX0ErkK2CaM8yewNNasf/E+693cqHUF7M=</string>
+  <key>SUEnableAutomaticChecks</key><true/>
 </dict></plist>
