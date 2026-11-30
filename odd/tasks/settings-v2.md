@@ -11,10 +11,15 @@ Apply the approved design (design/ceibo-cap/02-una-pagina.html) to the real apps
 
 - S7: Design comment 9tio9kur on 02-una-pagina.html (element `kbd` "⌥⌘R" of the General "Atajo" row): "Que sea esitable, en todos los sitemas. Con este por default" — the shortcut is editable on every system, with the current one as the default (design: click the key, press the new combination, Esc cancels, "Restablecer" returns to the default; the hidden field `shortcut` joins the dirty-state logic). Per-system defaults: macOS ⌥⌘R, Windows and Linux Ctrl+Alt+R; GNOME uses the GSettings key `toggle-recording`.
 
+- S8: "que la misma app pida todos los permisos necesarios al instalar/abrir. en caso de que no los de que deje un mensaje en Ajustes y saque la seccion correspondiente." — on first open the macOS app requests every permission it needs (screen recording, microphone, notifications); when one is missing, Ajustes shows a "Faltan permisos" notice (design 02) with, per missing permission, a button that opens the matching System Settings pane; the notice disappears when everything is granted. (Interpretation of "saque la sección correspondiente": open the matching System Settings section.) Windows and Linux need no OS permission prompts.
+- S9: "En las barras de herramiemtas de los distintos sistemas en Grabar o Deter, debe figirar el Acceso rapido por command. para que el usuario este al tanto" — the menu items Grabar pantalla completa and Detener grabación show the saved shortcut on every system (macOS menu, Tauri tray menu, GNOME popup menu); design 04 and the demos show it.
+
 ## Tasks
 - [ ] T1 (S1,S2,S3,S4) macOS Swift app. Surface: Source/macOS/**, docs/en/troubleshooting.md, docs/es/troubleshooting.md, docs/en/settings.md, docs/es/settings.md.
 - [ ] T2 (S1,S2,S3,S6) Desktop (Tauri UI + Rust settings + tray recorder) and the GNOME golden fixture. Surface: Source/Desktop/**, Extensions/GNOME/fixtures/**.
 - [ ] T4 (S7) Editable shortcut in the apps (the contract has `settings.shortcut.defaultByOs`; macOS stores symbols such as ⌥⌘R, Windows and Linux store "Ctrl+Alt+R"): macOS (Carbon hotkey re-registration, Prefs key `shortcut`, validation: at least one modifier), Tauri (global-shortcut plugin re-registration, settings key `shortcut`), GNOME (the extension reads/writes `toggle-recording` and the settings window edits it through `ceibo-app settings set shortcut`), contract key and tests. Not started: needs the approved design.
+- [ ] T5 (S8) macOS: request screen recording, microphone and notification permissions at first open; permission status model (pure, tested); "Faltan permisos" block in Ajustes with deep links; refresh when the window appears and when the app becomes active.
+- [ ] T6 (S9) Menus: macOS NSMenu key equivalent display or right-aligned shortcut text on the record/stop items, Tauri tray menu accelerators, GNOME popup menu item with the shortcut label; the shortcut shown is the saved one and updates after a save.
 - [ ] T3 Review (native), PR, CI, merge; then confirm with the user how the macOS result looks.
 
 ## Log

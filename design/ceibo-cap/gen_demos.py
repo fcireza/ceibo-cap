@@ -195,8 +195,8 @@ function item(label,o={}){const li=document.createElement('li');li.setAttribute(
 const hr=()=>document.createElement('hr');
 function upd(){const li=item('Actualizar a 0.2.0',{fn:()=>toast('Ceibo Cap','Abriendo la descarga de la versión 0.2.0')});const d=document.createElement('i');d.className='nw';d.setAttribute('role','img');d.setAttribute('aria-label','Versión nueva');li.append(d);return li}
 function buildMenu(){menu.innerHTML='';
- if(rec){menu.append(item('Detener grabación  '+fmt(elapsed()),{head:1,fn:stopRec}))}
- else{menu.append(item('Grabar pantalla completa',{head:1,on:target==='screen',fn:()=>{target='screen';persist();startRec()}}));
+ if(rec){menu.append(item('Detener grabación  '+fmt(elapsed()),{head:1,k:S.shortcut,fn:stopRec}))}
+ else{menu.append(item('Grabar pantalla completa',{head:1,k:S.shortcut,on:target==='screen',fn:()=>{target='screen';persist();startRec()}}));
   /* design 04 says «app» on every system; on Windows and Linux the window list is still a placeholder (see the usage docs) */
   const sub=item('Grabar una app',{});sub.classList.add('sub');const ul=document.createElement('ul');ul.className='submenu';
   ['Google Chrome','Zoom','Terminal'].forEach(a=>ul.append(item(a,{on:target===a,fn:()=>{target=a;persist();startRec()}})));sub.append(ul);menu.append(sub);
@@ -293,6 +293,7 @@ def build(os_id):
         chrome = '<div class="chrome"><div class="t">Ajustes — Ceibo Cap</div><button class="gx" id="wc" aria-label="Cerrar" type="button">✕</button></div>'
         winbtns = "$('#wc').onclick=closeWin;"
     f2 = form
+    f2 = re.sub(r'<section class="perms".*?</section>\n', '', f2, flags=re.S)   # the permissions notice is a design artboard concern only
     f2 = f2.replace('Lo que suena en la Mac (reuniones, videos)', 'Lo que suena en la Mac (reuniones, videos)' if os_id == 'macos' else 'Lo que suena en el equipo (reuniones, videos)')
     f2 = re.sub(r'<kbd>[^<]*</kbd>', '<kbd>' + c['kbd'] + '</kbd>', f2)
     # The editable shortcut (design 02) keeps its default in a hidden field: it must match the system's default.

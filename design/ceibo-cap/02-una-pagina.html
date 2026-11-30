@@ -60,6 +60,8 @@ details .row{border-top:1px solid var(--line)}
 .wm{position:absolute;inset:0;display:flex;align-items:center;justify-content:flex-start;pointer-events:none;opacity:.09}
 .wm svg{position:absolute;left:50%;top:50%;height:104%;width:auto;aspect-ratio:1/1;max-width:none;transform:translate(-61.6%,-50%);filter:saturate(1.3)}/* el punto REC (61,6 % del ancho del logo) queda siempre en el centro horizontal de la ventana; el logo escala con el alto */
 .titlebar,form,.foot{position:relative;z-index:1}
+.perms{margin:0 0 14px}.perms h2{margin:0 0 4px;color:#c2410c}.perms p{margin:0 0 8px}
+.perms .card{border-color:color-mix(in srgb,#f08a1c 55%,var(--line))}
 .card{background:color-mix(in srgb,var(--panel) 93%,transparent)}/* the earlier solid .card rule is the fallback where color-mix() is unsupported */
 html{--ok:#1f8a3b}
 .title{display:flex;flex-direction:column;align-items:center;line-height:1.25}
@@ -82,6 +84,14 @@ details.sec .row{border-top:0}details.sec .row+.row{border-top:1px solid var(--l
 <div class="wm" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-9.57 3.50 96.68 96.68"><defs><linearGradient id="wmg1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7a3a"/><stop offset=".55" stop-color="#ec3a22"/><stop offset="1" stop-color="#b8161c"/></linearGradient><linearGradient id="wmg2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb04a"/><stop offset=".6" stop-color="#ff6a2c"/><stop offset="1" stop-color="#e8351e"/></linearGradient></defs><g transform="translate(50 90)"><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="url(#wmg1)" fill-opacity="0.35" transform="rotate(22)"/><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="url(#wmg1)" fill-opacity="0.5" transform="rotate(11)"/><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="url(#wmg2)" fill-opacity="0.65" transform="rotate(0)"/><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="url(#wmg1)" fill-opacity="0.8" transform="rotate(-11)"/><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="url(#wmg2)" fill-opacity="1" transform="rotate(-22)"/><circle r="5" cy="-1" fill="#d4121a" stroke="#ffffff" stroke-width="1.90"/></g></svg></div>
 <div class="titlebar"><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div><div class="title"><b>Ajustes</b><small>Ceibo Cap</small><small class="ver">Versión 0.1.0 · <span class="newv">0.2.0 disponible<i class="nw" role="img" aria-label="Versión nueva"></i></span></small></div></div>
 <form id="f" autocomplete="off">
+ <section class="perms" id="perms" aria-labelledby="h-p"><h2 id="h-p">Faltan permisos</h2>
+  <p class="muted">Ceibo Cap los pide al abrirse. Si no los diste, activalos en Ajustes del Sistema (esta sección desaparece cuando están todos).</p>
+  <div class="card">
+   <div class="row"><span>Grabación de pantalla<small>Necesario para grabar la pantalla y el audio del sistema</small></span><button type="button" class="btn" aria-label="Abrir Ajustes del Sistema">Abrir Ajustes</button></div>
+   <div class="row"><span>Micrófono<small>Solo hace falta si activás el micrófono</small></span><button type="button" class="btn" aria-label="Abrir Ajustes del Sistema">Abrir Ajustes</button></div>
+   <div class="row"><span>Notificaciones<small>Para los avisos de grabación guardada y de poco espacio</small></span><button type="button" class="btn" aria-label="Abrir Ajustes del Sistema">Abrir Ajustes</button></div>
+  </div>
+ </section>
  <section aria-labelledby="h-q"><h2 id="h-q">Calidad</h2>
   <div class="seg" role="radiogroup" aria-label="Calidad">
    <label><input type="radio" name="q" value="small">Pequeña</label><label><input type="radio" name="q" value="normal" checked>Normal</label><label><input type="radio" name="q" value="high">Alta</label>
