@@ -1,0 +1,19 @@
+# settings-v2: softer watermark, collapsed sections, reveal the recording on stop, notification state
+Apply the approved design (design/ceibo-cap/02-una-pagina.html) to the real apps and fix the macOS notifications.
+
+## Specs
+- S1: "Cuando paro la grabacion debe figurar la carpeta donde se guardo. Es configurable este punto desde Ajustes -> General (por default - true)" — new setting `revealOnStop` (default true) with a General row "Mostrar la carpeta al detener · Abre la carpeta con la grabación terminada" (design 02); when a recording is saved and the setting is on, the app opens the recordings folder with the new file selected (macOS Finder reveal; Windows Explorer select; Linux file manager on the folder).
+- S2: "El logo en ajustes, hacelo mas transparente. o los ajustes mas opaco." — watermark opacity .17 → .09 and cards 86 % → 93 % opaque (design 02 and the demos are already updated; the macOS view and the Tauri UI follow).
+- S3: "Todos los Details Cerrados, menos general." — only General open by default; Sonido, Video and Notificaciones closed (Calidad is not a collapsible section).
+- S4: "No veo que lleguen las notificaciones Sytem" — macOS: the app requests only `.alert` authorization and ignores the result and the errors of `add(...)`. Show the real authorization state in Ajustes → Notificaciones (for example "macOS tiene las notificaciones desactivadas para Ceibo Cap" with a button that opens System Settings → Notifications), request authorization properly, and log errors. A duplicate bundle (`~/Applications/CeiboCap.app` next to `/Applications/Ceibo Cap.app`, same bundle id) may also confuse macOS: mention it in docs/*/troubleshooting.md.
+- S5: "aplica los cambios" (after the design review in the canvas).
+- S6: the shared contract `Source/contract/ceibo-contract.json` gets `settings.revealOnStop.default = true` (already added); every platform's tests read it.
+
+## Tasks
+- [ ] T1 (S1,S2,S3,S4) macOS Swift app. Surface: Source/macOS/**, docs/en/troubleshooting.md, docs/es/troubleshooting.md, docs/en/settings.md, docs/es/settings.md.
+- [ ] T2 (S1,S2,S3,S6) Desktop (Tauri UI + Rust settings + tray recorder) and the GNOME golden fixture. Surface: Source/Desktop/**, Extensions/GNOME/fixtures/**.
+- [ ] T3 Review (native), PR, CI, merge; then confirm with the user how the macOS result looks.
+
+## Log
+- L1: user message (2026-11-30) after the first design review: items 1–5 plus "Para los ultmios puntos abre el design"; the design was edited and opened in the canvas; then "aplica los cambios".
+- L2: Item 1 (the white circle with a stop square left of the Ceibo icon) is not drawn by Ceibo: the app creates one NSStatusItem and only /Applications/Ceibo Cap.app runs; most probably the macOS recording control. Not part of this work.
