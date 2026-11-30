@@ -5,6 +5,12 @@ Español | [English](README.en.md)
 **Un clic y graba.** **Ceibo Cap** (Ceibo Capture) vive en la barra de menú (o en la bandeja) y graba tu pantalla completa o una sola app, con el audio del sistema, tu micrófono o ninguno. Sin cuentas, sin nube, sin ventanas de más: los videos quedan en tu carpeta de Videos.
 
 <p align="center">
+  <a href="https://github.com/fcireza/ceibo-cap/releases/latest"><img src="https://img.shields.io/github/v/release/fcireza/ceibo-cap?style=flat-square&color=EC3A22&label=release" alt="Latest release"></a>
+  <a href="https://github.com/fcireza/ceibo-cap/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/fcireza/ceibo-cap/ci.yml?branch=main&style=flat-square&label=CI" alt="CI status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/fcireza/ceibo-cap?style=flat-square" alt="MIT license"></a>
+</p>
+
+<p align="center">
   <img src="https://img.shields.io/badge/macOS-15%2B-1A1218?labelColor=1A1218&color=EC3A22&style=for-the-badge" alt="macOS 15+">
   <img src="https://img.shields.io/badge/Windows-11-1A1218?labelColor=1A1218&color=FF7A3A&style=for-the-badge" alt="Windows 11">
   <img src="https://img.shields.io/badge/Linux-X11%20%C2%B7%20GNOME-1A1218?labelColor=1A1218&color=B8161C&style=for-the-badge" alt="Linux X11 y GNOME">
@@ -21,6 +27,19 @@ Español | [English](README.en.md)
 <p align="center">
   <a href="https://github.com/Gentleman-Programming/gentle-ai"><img src="https://raw.githubusercontent.com/Gentleman-Programming/gentle-ai/main/docs/assets/brand/built-with-gentle-ai.png" height="64" alt="Built with Gentle-AI"></a>
 </p>
+
+<p align="center"><img src="docs/images/design-macos.png" alt="Ceibo Cap en macOS: el menú de la barra y la ventana de Ajustes" width="760"></p>
+
+## Instalación rápida
+
+```sh
+# macOS (Apple Silicon e Intel)
+brew tap fcireza/ceibo-cap https://github.com/fcireza/ceibo-cap
+brew trust fcireza/ceibo-cap     # Homebrew 7 o posterior
+brew install --cask ceibo-cap
+```
+
+Los paquetes de Windows y Linux están en [GitHub Releases](https://github.com/fcireza/ceibo-cap/releases/latest); más detalles en [Instalación](docs/es/install.md).
 
 ## Documentación
 

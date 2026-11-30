@@ -2,3 +2,9 @@
 # expectations (JS tests): keep LF on every platform, including Windows checkouts with core.autocrlf.
 Extensions/GNOME/fixtures/** text eol=lf
 Source/contract/** text eol=lf
+
+# Language statistics: design mockups and demos (HTML), brand assets and documentation are not the
+# program, so they are marked as documentation and GitHub reports Swift and Rust instead of HTML.
+design/** linguist-documentation
+brand/** linguist-documentation
+docs/** linguist-documentation

@@ -1,0 +1,14 @@
+name: Feature request
+description: An idea to improve Ceibo Cap
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would it solve
+    validations: {required: true}
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to see
+      description: The simplest UX wins here (one click to start, one click to stop).
