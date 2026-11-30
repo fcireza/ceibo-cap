@@ -2,6 +2,7 @@
 
 use ceibo_core::quality::{AudioQuality, QualityPreset, VideoCodec, VideoResolution, FPS_VALUES};
 use ceibo_core::settings::{Appearance, Settings, BIG_GB_VALUES};
+use ceibo_core::shortcut::parse_shortcut;
 
 fn parse_bool(value: &str) -> Result<bool, String> {
     match value.to_lowercase().as_str() {
@@ -75,6 +76,11 @@ pub fn apply_setting(settings: &mut Settings, key: &str, value: &str) -> Result<
         "launch-at-login" => settings.launch_at_login = parse_bool(value)?,
         "auto-update" => settings.auto_update = parse_bool(value)?,
         "reveal-on-stop" => settings.reveal_on_stop = parse_bool(value)?,
+        "shortcut" => {
+            settings.shortcut = parse_shortcut(value)
+                .map_err(|e| format!("Valor inválido «{value}» para {key}: {e}"))?
+                .to_string();
+        }
         "appearance" => {
             settings.appearance = match value {
                 "light" => Appearance::Light,
@@ -127,6 +133,8 @@ mod tests {
         assert!(!s.system_audio && s.mic && !s.notify_saved && s.notify_start);
         assert!(!s.notify_disk && !s.notify_big && s.launch_at_login);
         assert_eq!(s.notify_big_gb, 10);
+        apply_setting(&mut s, "shortcut", "shift+ctrl+k").expect("shortcut");
+        assert_eq!(s.shortcut, "Ctrl+Shift+K");
     }
 
     #[test]
@@ -140,6 +148,9 @@ mod tests {
             ("mic", "quizás"),
             ("reveal-on-stop", "quizás"),
             ("notify-big-gb", "3"),
+            ("shortcut", "R"),
+            ("shortcut", "Shift+R"),
+            ("shortcut", "Ctrl+F13"),
             ("nada", "on"),
         ] {
             let mut s = Settings::default();

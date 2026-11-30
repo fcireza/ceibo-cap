@@ -27,7 +27,7 @@ If you change a Video or Sound value by hand, the quality becomes **Custom** (*P
 | Notices | Low disk space | yes / no (warns under 10 GB free) | yes |
 | Notices | Very large file | yes / no, and the size: 2, 5 or 10 GB | yes, 5 GB |
 | Notices | Missing permission (or `ffmpeg`) | always | always |
-| General | Shortcut | editable; ⌥⌘R on macOS, Ctrl+Alt+R on Windows and Linux. On macOS: click the key, press the new combination (⌘, ⌥ or ⌃ is required; Esc cancels) and **Save**; **Restablecer** (reset) returns to the default. ⌘Q, ⌘W, ⌘H and ⌘M are reserved by the system | ⌥⌘R (macOS), Ctrl+Alt+R (Windows and Linux) |
+| General | Shortcut | editable; ⌥⌘R on macOS, Ctrl+Alt+R on Windows and Linux. **macOS:** click the key, press the new combination (⌘, ⌥ or ⌃ is required; Esc cancels) and **Save**; ⌘Q, ⌘W, ⌘H and ⌘M are reserved by the system. **Windows and Linux:** click the key and press the combination (at least Ctrl, Alt or Super; Esc cancels), or `ceibo-app settings set shortcut "Ctrl+Shift+K"` (modifiers Ctrl, Alt, Shift, Super plus a letter, a digit or F1–F12; anything else exits with code 2). On GNOME the extension follows it. **Restablecer** (Reset) returns to the default | ⌥⌘R (macOS), Ctrl+Alt+R (Windows and Linux) |
 | General | Open at login | yes / no | no |
 | General | Updates (automatic: installed when the app closes) | yes / no | no |
 | General | Save to | destination folder (macOS only) | `~/Movies/Grabaciones` |

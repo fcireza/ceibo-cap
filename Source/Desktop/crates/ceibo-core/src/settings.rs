@@ -79,6 +79,9 @@ pub struct Settings {
     /// Al guardar una grabación, abre la carpeta (Explorer/gestor de archivos) con el archivo.
     #[serde(deserialize_with = "lenient_true")]
     pub reveal_on_stop: bool,
+    /// Atajo global en palabras («Ctrl+Alt+R»); inválido cae al predeterminado.
+    #[serde(deserialize_with = "lenient_shortcut")]
+    pub shortcut: String,
     /// Última versión nueva ya avisada, para no repetir el aviso.
     #[serde(deserialize_with = "lenient")]
     pub notified_version: String,
@@ -107,6 +110,15 @@ fn lenient_big_gb<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
     })
 }
 
+/// Atajo predeterminado de Windows y Linux (`settings.shortcut.defaultByOs` del contrato).
+pub const DEFAULT_SHORTCUT: &str = "Ctrl+Alt+R";
+
+fn lenient_shortcut<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    let s: Option<String> = lenient(d)?;
+    Ok(s.and_then(|s| crate::shortcut::parse_shortcut(&s).ok())
+        .map_or_else(|| DEFAULT_SHORTCUT.to_string(), |p| p.to_string()))
+}
+
 fn lenient_target<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
     let s: Option<String> = lenient(d)?;
     Ok(s.unwrap_or_else(default_target))
@@ -131,6 +143,7 @@ impl Default for Settings {
             appearance: Appearance::Auto,
             auto_update: false,
             reveal_on_stop: true,
+            shortcut: DEFAULT_SHORTCUT.into(),
             notified_version: String::new(),
         }
     }
@@ -218,6 +231,7 @@ mod tests {
             "notifyBigGb",
             "launchAtLogin",
             "revealOnStop",
+            "shortcut",
         ] {
             assert!(json.contains(k), "falta {k}: {json}");
         }
@@ -327,6 +341,22 @@ mod tests {
     }
 
     #[test]
+    fn shortcut_is_lenient_and_stored_canonical() {
+        assert_eq!(Settings::default().shortcut, "Ctrl+Alt+R");
+        let d = tmp();
+        let path = d.path().join("s.json");
+        for (json, want) in [
+            (r#"{"shortcut":"shift+ctrl+k"}"#, "Ctrl+Shift+K"),
+            (r#"{"shortcut":"K"}"#, "Ctrl+Alt+R"),
+            (r#"{"shortcut":7}"#, "Ctrl+Alt+R"),
+            (r#"{"mic":true}"#, "Ctrl+Alt+R"),
+        ] {
+            std::fs::write(&path, json).expect("write");
+            assert_eq!(Settings::load(&path).shortcut, want, "{json}");
+        }
+    }
+
+    #[test]
     fn update_settings_default_off_and_survive_bad_values() {
         let s = Settings::default();
         assert!(!s.auto_update);
@@ -350,6 +380,12 @@ mod tests {
         let actual = serde_json::to_value(Settings::default()).expect("json");
         let expected = c["settings"].as_object().expect("settings");
         for (k, e) in expected {
+            if k == "shortcut" {
+                // Por sistema: Windows y Linux comparten el texto «Ctrl+Alt+R».
+                assert_eq!(actual[k], e["defaultByOs"]["windows"], "default de {k}");
+                assert_eq!(actual[k], e["defaultByOs"]["linux"], "default de {k}");
+                continue;
+            }
             assert_eq!(&actual[k], &e["default"], "default de {k}");
         }
         for k in actual.as_object().expect("obj").keys() {

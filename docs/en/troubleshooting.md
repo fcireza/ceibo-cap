@@ -33,6 +33,7 @@ The app's messages are in Spanish; they are quoted as shown, with their meaning 
 | «No se encontró ffmpeg» | `ffmpeg` is not installed | Install it with your distribution's package manager. |
 | No icon in GNOME | GNOME does not show tray icons | Install the [GNOME extension](install.md#gnome-extension) or the «AppIndicator» extension. |
 | The Ctrl+Alt+R shortcut does nothing | On Wayland global shortcuts may not work | With the GNOME extension the shell itself registers the shortcut; otherwise use the menu. |
+| Saving a new shortcut says «No se pudo usar ese atajo: ya lo usa otra app o el sistema.» (that app or the system already uses it) | Another app or the system already owns that combination | Pick another one, or **Restablecer** (Reset) to go back to Ctrl+Alt+R. The previous shortcut stays active. |
 | `ceibo-app` does not start | `libwebkit2gtk-4.1` or `libayatana-appindicator` is missing | Install those packages. |
 
 ## On any system

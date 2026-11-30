@@ -31,6 +31,7 @@
 | «No se encontró ffmpeg» | `ffmpeg` no está instalado | Instalalo con el gestor de paquetes de tu distribución. |
 | No se ve el ícono en GNOME | GNOME no muestra íconos de bandeja | Instalá la [extensión de GNOME](install.md#extensión-de-gnome) o la extensión «AppIndicator». |
 | El atajo Ctrl+Alt+R no hace nada | En Wayland los atajos globales pueden no funcionar | Con la extensión de GNOME el atajo lo registra el propio shell; si no, usá el menú. |
+| Al guardar un atajo nuevo dice «No se pudo usar ese atajo: ya lo usa otra app o el sistema.» | Otra app o el sistema ya tiene esa combinación | Elegí otra, o **Restablecer** para volver a Ctrl+Alt+R. Se mantiene el atajo anterior. |
 | `ceibo-app` no arranca | Faltan `libwebkit2gtk-4.1` o `libayatana-appindicator` | Instalá esos paquetes. |
 
 ## En cualquier sistema

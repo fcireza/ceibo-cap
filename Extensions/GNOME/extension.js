@@ -13,7 +13,7 @@ import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, shortcutToAccelerator, acceleratorNeedsUpdate} from './lib.js';
 
 const STOP_TIMEOUT_SECONDS = 10;
 // Tras disable(): ventana máxima antes de forzar la salida de la CLI.
@@ -291,6 +291,16 @@ export default class CeiboExtension extends Extension {
         this._items.systemAudio.setToggleState(!!settings.systemAudio);
         this._items.mic.setToggleState(!!settings.mic);
         this._markAppearance(settings.appearance);
+        this._applyShortcut(settings.shortcut);
+    }
+
+    // El atajo sigue al ajuste `shortcut` de ceibo-app: se escribe en `toggle-recording`,
+    // y el keybinding ya registrado lo toma solo (GSettings lo vigila).
+    _applyShortcut(shortcut) {
+        const accel = shortcutToAccelerator(shortcut);
+        if (!this._gsettings || !acceleratorNeedsUpdate(this._gsettings.get_strv('toggle-recording'), accel))
+            return;
+        this._gsettings.set_strv('toggle-recording', [accel]);
     }
 
     // Marca con una ✓ el modo guardado; un valor desconocido cuenta como Auto.
