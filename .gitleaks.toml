@@ -1,0 +1,9 @@
+# gitleaks configuration (CI runs it over the full history). Default rules stay on.
+title = "ceibo-cap"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Sparkle EdDSA PUBLIC key: it ships in Info.plist and is meant to be public (the private key is a repository secret)."
+regexes = ['''pOyzM8mH76ZX0ErkK2CaM8yewNNasf/E\+693cqHUF7M=''']
