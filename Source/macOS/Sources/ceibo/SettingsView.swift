@@ -55,10 +55,10 @@ final class SettingsModel: ObservableObject {
     @Published private(set) var saved = SettingsDraft.load()
     @Published private(set) var justSaved = false
     /// Newer version known to the app (shown with an orange dot), set by the window owner.
-    /// Which sections are open (Notificaciones starts closed). Kept here, not in @State, so it builds without the SwiftUI macro plugin.
+    /// Which sections are open (only General starts open). Kept here, not in @State, so it builds without the SwiftUI macro plugin.
     @Published var openGeneral = true
-    @Published var openSound = true
-    @Published var openVideo = true
+    @Published var openSound = false
+    @Published var openVideo = false
     @Published var openNotices = false
     /// Applies at once (not part of the draft): a look preference needs no Guardar.
     @Published var appearance = Prefs.appearance {
@@ -173,9 +173,9 @@ private struct PresetPicker: View {
 /// Logo watermark behind the form, as in design 02. Quietly absent when the resource is missing,
 /// e.g. when running outside the .app bundle.
 private struct Watermark: View {
-    /// Design 02: the logo is 104 % of the window height, at 17 % opacity.
+    /// Design 02: the logo is 104 % of the window height, at 9 % opacity (the design pairs it with 93 % opaque cards).
     private static let heightFactor: CGFloat = 1.04
-    private static let opacity = 0.17
+    private static let opacity = 0.09
     /// The REC dot sits at 61.6 % of the logo's width; shifting the centre left by (0.616 - 0.5) of it
     /// puts the dot on the window's vertical axis. Revisit if Resources/Watermark.png changes.
     private static let centerShift: CGFloat = 0.616 - 0.5
@@ -202,17 +202,22 @@ struct SettingsView: View {
     @ObservedObject var model: SettingsModel
     /// The window shows 700 pt and scrolls; snapshots pass a taller value to capture every section.
     var height: CGFloat = 700
+    /// Design 02: cards are 93 % opaque over the watermark.
+    private static let cardOpacity = 0.93
 
     var body: some View {
         ZStack {
             Watermark()
             VStack(spacing: 0) {
                 Form {
-                    quality
-                    general
-                    sound
-                    video
-                    notices
+                    Group {
+                        quality
+                        general
+                        sound
+                        video
+                        notices
+                    }
+                    .listRowBackground(Color(nsColor: .controlBackgroundColor).opacity(Self.cardOpacity))
                 }
                 .formStyle(.grouped)
                 .scrollContentBackground(.hidden)
