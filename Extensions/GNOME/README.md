@@ -52,9 +52,18 @@ The extension depends on these `ceibo-app` behaviours (parsed in `lib.js`, teste
 If stdout gives no path, the notification falls back to the newest file in the recordings folder
 modified since the recording started (only when save notifications are on).
 
+## Output contract with `ceibo-app`
+
+The extension parses the stdout/stderr and exit codes of `ceibo-app record`, `settings` and
+`update --json`. The files in `fixtures/` (see `fixtures/README.md`) **are the contract**: the JS test
+(`lib.test.mjs`) feeds them to the real parsers in `lib.js`, and the Rust test
+(`Source/Desktop/crates/ceibo-app/tests/subcommands.rs`) runs the real binary and compares its output
+with them byte for byte. If an output or a parser changes, change the fixture and both sides in the
+same commit; changing only one side makes the other test fail.
+
 ## Tests
 
-`node --test Extensions/GNOME/lib.test.mjs` (pure helpers only; the GNOME Shell code cannot run there).
+`node --test Extensions/GNOME/lib.test.mjs` (pure helpers and the fixture contract; the GNOME Shell code cannot run there).
 
 ## Known limits
 
