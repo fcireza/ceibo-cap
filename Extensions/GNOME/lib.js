@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Federico Cireza
+// SPDX-License-Identifier: GPL-2.0-or-later
 // Ayudantes puros de la extensión (sin imports gi://), para poder probarlos con `node --test`.
 
 function pad(n) {
@@ -32,7 +34,7 @@ export function parseCeiboSettings(text) {
     try {
         const v = JSON.parse(text);
         return v !== null && typeof v === 'object' && !Array.isArray(v) ? v : null;
-    } catch (_e) {
+    } catch {
         return null;
     }
 }
@@ -61,7 +63,7 @@ export function parseUpdateInfo(text) {
         const v = JSON.parse(String(text));
         if (v && v.available === true && typeof v.latest === 'string' && typeof v.url === 'string')
             return {version: v.latest, url: v.url};
-    } catch (_e) {
+    } catch {
         // salida que no es JSON: sin actualización conocida
     }
     return null;
@@ -97,4 +99,11 @@ export function acceleratorNeedsUpdate(current, accel) {
         return false;
     const norm = a => String(a).replaceAll('<Control>', '<Primary>');
     return !(Array.isArray(current) && current.length === 1 && norm(current[0]) === accel);
+}
+
+// Hoy la captura usa `x11grab`: en una sesión Wayland no puede grabar. Devuelve si se permite y, si no, el motivo para el usuario.
+export function recordingSupport(isWayland) {
+    if (isWayland)
+        return {allowed: false, reason: 'La captura en Wayland todavía no está disponible; iniciá sesión con X11.'};
+    return {allowed: true, reason: null};
 }
