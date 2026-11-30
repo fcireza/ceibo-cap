@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility} from './lib.js';
 
 test('formatElapsed', () => {
@@ -56,4 +57,49 @@ test('menuVisibility: recording hides targets, audio switches and the update ite
     assert.deepEqual(menuVisibility(false, {version: '0.2.0'}), {stop: false, targets: true, audio: true, update: true});
     assert.deepEqual(menuVisibility(false, null), {stop: false, targets: true, audio: true, update: false});
     assert.deepEqual(menuVisibility(true, {version: '0.2.0'}), {stop: true, targets: false, audio: false, update: false});
+});
+
+// --- Contrato con `ceibo-app`: los fixtures de ./fixtures son la salida exacta (ver fixtures/README.md).
+// El mismo conjunto lo compara byte a byte Source/Desktop/crates/ceibo-app/tests/subcommands.rs.
+const fixture = name => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
+const SAMPLE_PATH = '/home/u/Videos/Grabaciones/a b.mp4';
+const SAMPLE_VERSION = '0.1.0';
+const withSamples = text => text.replaceAll('{OUTPUT}', SAMPLE_PATH).replaceAll('{CURRENT}', SAMPLE_VERSION);
+const lines = text => text.split('\n').filter(l => l !== '');
+
+test('contrato record: stdout de éxito informa la ruta en las líneas Archivo: y Grabación guardada:', () => {
+    const paths = lines(withSamples(fixture('record-success.stdout'))).map(parseOutputPath);
+    assert.deepEqual(paths, [SAMPLE_PATH, null, SAMPLE_PATH]);
+});
+
+test('contrato record: ffmpeg falla → ruta en stdout sin "guardada", último stderr es el motivo', () => {
+    const out = withSamples(fixture('record-ffmpeg-failed.stdout'));
+    assert.deepEqual(lines(out).map(parseOutputPath), [SAMPLE_PATH, null]);
+    assert.ok(!out.includes('Grabación guardada'));
+    // extension.js guarda la última línea no vacía de stderr (recortada) en _lastStderr.
+    const last = lines(fixture('record-ffmpeg-failed.stderr')).at(-1).trim();
+    assert.equal(last, 'Error: ffmpeg terminó con error; el archivo puede faltar o estar incompleto.');
+    assert.equal(parseOutputPath(last), null);
+});
+
+test('contrato record: salida ya existente → solo stderr, nada parseable como ruta', () => {
+    const l = lines(withSamples(fixture('record-exists.stderr')));
+    assert.deepEqual(l, [`Error: «${SAMPLE_PATH}» ya existe; no se sobrescribe.`]);
+    assert.deepEqual(l.map(parseOutputPath), [null]);
+});
+
+test('contrato settings: salida completa por defecto', () => {
+    const s = parseCeiboSettings(fixture('settings.json'));
+    assert.deepEqual(s, {
+        resolution: 'original', fps: 30, codec: 'h264', audio: 'high', systemAudio: true, mic: false,
+        lastTarget: 'screen', notifySaved: true, notifyStart: false, notifyDisk: true, notifyBig: true,
+        notifyBigGb: 5, launchAtLogin: false, appearance: 'auto', autoUpdate: false, notifiedVersion: '',
+    });
+    assert.deepEqual(notifyFlags(s), {notifyStart: false, notifySaved: true});
+});
+
+test('contrato update --json: disponible, sin novedades y salida inválida', () => {
+    assert.deepEqual(parseUpdateInfo(withSamples(fixture('update-available.json'))), {version: '99.0.0', url: 'https://x/y'});
+    assert.equal(parseUpdateInfo(withSamples(fixture('update-none.json'))), null);
+    assert.equal(parseUpdateInfo(withSamples(fixture('update-invalid.txt'))), null);
 });
