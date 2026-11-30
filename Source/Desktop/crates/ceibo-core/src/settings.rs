@@ -1,4 +1,4 @@
-//! Ajustes persistidos en JSON (espejo de `Prefs` en main.swift).
+//! Ajustes persistidos en JSON (espejo de `Prefs` en Source/macOS/Sources/ceibo/Prefs.swift; valores en Source/contract/ceibo-contract.json).
 
 use crate::quality::{AudioQuality, QualityPreset, VideoCodec, VideoResolution, FPS_VALUES};
 use serde::de::{DeserializeOwned, Deserializer};
@@ -321,5 +321,44 @@ mod tests {
         assert!(!s.auto_update);
         assert_eq!(s.notified_version, "");
         assert!(s.mic);
+    }
+
+    #[test]
+    fn contract_defaults_and_keys_match() {
+        let c = crate::contract();
+        let actual = serde_json::to_value(Settings::default()).expect("json");
+        let expected = c["settings"].as_object().expect("settings");
+        for (k, e) in expected {
+            assert_eq!(&actual[k], &e["default"], "default de {k}");
+        }
+        for k in actual.as_object().expect("obj").keys() {
+            assert!(
+                expected.contains_key(k) || k == "notifiedVersion",
+                "{k} falta en el contrato"
+            );
+        }
+        let appearance = &c["appearance"];
+        let values: Vec<&str> = appearance["values"]
+            .as_array()
+            .expect("values")
+            .iter()
+            .map(|v| v.as_str().expect("s"))
+            .collect();
+        for (a, v) in [Appearance::Light, Appearance::Auto, Appearance::Dark]
+            .into_iter()
+            .zip(&values)
+        {
+            assert_eq!(serde_json::to_value(a).expect("json"), *v);
+        }
+        assert_eq!(values.len(), 3);
+        assert_eq!(appearance["default"], "auto");
+        assert_eq!(c["alerts"]["bigFileGb"]["default"], default_big_gb());
+        let opts: Vec<u32> = c["alerts"]["bigFileGb"]["options"]
+            .as_array()
+            .expect("o")
+            .iter()
+            .map(|v| v.as_u64().expect("n") as u32)
+            .collect();
+        assert_eq!(opts, BIG_GB_VALUES);
     }
 }

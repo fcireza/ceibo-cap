@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "resolutions": {
+    "original": { "maxHeight": null, "label": "Original" },
+    "p1080": { "maxHeight": 1080, "label": "1080p" },
+    "p720": { "maxHeight": 720, "label": "720p" }
+  },
+  "codecs": {
+    "h264": { "label": "H.264 (compatible)" },
+    "hevc": { "label": "HEVC (archivos más chicos)" }
+  },
+  "audioQualities": {
+    "high": { "sampleRate": 48000, "channels": 2, "label": "Alta (48 kHz estéreo)" },
+    "medium": { "sampleRate": 24000, "channels": 2, "label": "Media (24 kHz estéreo)" },
+    "low": { "sampleRate": 16000, "channels": 1, "label": "Baja (16 kHz mono)" }
+  },
+  "fpsValues": [15, 30, 60],
+  "presets": {
+    "small": {
+      "label": "Pequeña (720p, 15 fps, HEVC)",
+      "shortName": "Pequeña",
+      "resolution": "p720",
+      "fps": 15,
+      "codec": "hevc",
+      "audio": "medium",
+      "hint": "720p · 15 fps · HEVC · audio medio. El más liviano."
+    },
+    "normal": {
+      "label": "Normal (1080p, 30 fps)",
+      "shortName": "Normal",
+      "resolution": "p1080",
+      "fps": 30,
+      "codec": "h264",
+      "audio": "high",
+      "hint": "1080p · 30 fps · H.264 · audio alto. Equilibrado."
+    },
+    "high": {
+      "label": "Alta (resolución original)",
+      "shortName": "Alta",
+      "resolution": "original",
+      "fps": 30,
+      "codec": "h264",
+      "audio": "high",
+      "hint": "Resolución original · 30 fps · H.264. ≈10 GB por hora (medido en tu Mac)."
+    }
+  },
+  "customHint": "Personalizada: elegiste valores de video o audio a mano.",
+  "alerts": {
+    "lowDiskBytes": 10000000000,
+    "bigFileGb": { "options": [2, 5, 10], "default": 5 }
+  },
+  "appearance": { "values": ["light", "auto", "dark"], "default": "auto" },
+  "settings": {
+    "resolution": { "default": "original" },
+    "fps": { "default": 30 },
+    "codec": { "default": "h264" },
+    "audio": { "default": "high" },
+    "systemAudio": { "default": true },
+    "mic": { "default": false },
+    "lastTarget": { "default": "screen" },
+    "notifySaved": { "default": true },
+    "notifyStart": { "default": false },
+    "notifyDisk": { "default": true },
+    "notifyBig": { "default": true },
+    "notifyBigGb": { "default": 5, "swiftKey": "notifyBigGB" },
+    "launchAtLogin": { "default": false },
+    "appearance": { "default": "auto" },
+    "autoUpdate": { "default": false }
+  }
+}

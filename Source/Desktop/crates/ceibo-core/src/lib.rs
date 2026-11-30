@@ -10,3 +10,10 @@ pub mod record;
 pub mod settings;
 pub mod update;
 pub mod updater;
+
+/// El contrato compartido entre Swift, Rust y JS (`Source/contract/ceibo-contract.json`).
+#[cfg(test)]
+pub(crate) fn contract() -> serde_json::Value {
+    serde_json::from_str(include_str!("../../../../contract/ceibo-contract.json"))
+        .expect("contract json")
+}
