@@ -39,7 +39,7 @@ if tar -tzf "${DIST}/${NAME}.tar.gz" | grep -x "${NAME}/ceibo" >/dev/null; then 
 # Same naming scheme as the other assets; `gnome-extensions install` reads the UUID from metadata.json, not from the file name.
 GNOME_ZIP="${DIST}/ceibo-${VERSION}-gnome-extension.zip"
 cp Builds/out/gnome/*.shell-extension.zip "$GNOME_ZIP"
-for f in extension.js metadata.json schemas/org.gnome.shell.extensions.ceibo.gschema.xml icons/ceibo-idle.svg icons/ceibo-recording.svg; do
+for f in extension.js metadata.json LICENSE schemas/org.gnome.shell.extensions.ceibo.gschema.xml icons/ceibo-idle.svg icons/ceibo-recording.svg; do
   unzip -l "$GNOME_ZIP" | grep " ${f}$" >/dev/null || { echo "Extension zip is missing ${f}" >&2; exit 1; }
 done
 # Smoke test: the packaged binary runs headless and reads settings from a scratch file.

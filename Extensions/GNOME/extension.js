@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Federico Cireza
+// SPDX-License-Identifier: GPL-2.0-or-later
 // Ceibo Cap: indicador de la barra superior de GNOME. La captura la hace `ceibo-app record`.
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -13,13 +15,12 @@ import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport} from './lib.js';
 
 const STOP_TIMEOUT_SECONDS = 10;
 // Tras disable(): ventana máxima antes de forzar la salida de la CLI.
 const DETACH_TIMEOUT_SECONDS = 5;
 const SETTINGS_TIMEOUT_SECONDS = 5;
-const WAYLAND_MESSAGE = 'La captura en Wayland todavía no está disponible; iniciá sesión con X11 o esperá la próxima versión';
 
 // TODO(Wayland): la captura en Wayland debería usar la API D-Bus
 // `org.gnome.Shell.Screencast` (solo para el propio shell) o, de forma general, el
@@ -59,7 +60,7 @@ async function runCapture(argv, cancellable = null, timeoutSeconds = SETTINGS_TI
             });
         });
         return proc.get_successful() ? stdout : null;
-    } catch (_e) {
+    } catch {
         // Un Gio.Subprocess que no llegó a iniciar (por ejemplo, binario ausente) no se puede forzar a salir.
         if (started)
             proc.force_exit();
@@ -128,7 +129,6 @@ export default class CeiboExtension extends Extension {
         this._startedAt = 0;
         this._outputPath = null;
         this._lastStderr = '';
-        this._menuSignalId = 0;
         this._destroyed = false;
         this._starting = false;
     }
@@ -161,6 +161,9 @@ export default class CeiboExtension extends Extension {
         this._refreshState();
     }
 
+    // Se usa el modo de sesión `unlock-dialog` (metadata.json) para que una grabación en curso no se
+    // corte al bloquear la pantalla. El atajo solo actúa en Shell.ActionMode.NORMAL, así que no
+    // recibe eventos de teclado con la pantalla bloqueada; disable() limpia todo en cualquier modo.
     disable() {
         this._gen++;
         this._destroyed = true;
@@ -191,6 +194,10 @@ export default class CeiboExtension extends Extension {
         this._iconRec = null;
     }
 
+    _support() {
+        return recordingSupport(Meta.is_wayland_compositor());
+    }
+
     // ---- menú ----
     _buildMenu() {
         const menu = this._indicator.menu;
@@ -198,6 +205,8 @@ export default class CeiboExtension extends Extension {
 
         it.stop = new PopupMenu.PopupMenuItem('Detener grabación  00:00');
         it.stop.connect('activate', () => this._toggle());
+        // Solo en Wayland: aviso fijo (no se puede pulsar) y las opciones de grabar quedan deshabilitadas.
+        it.unsupported = new PopupMenu.PopupMenuItem(this._support().reason ?? '', {reactive: false});
         it.screen = new PopupMenu.PopupMenuItem('Grabar pantalla completa');
         it.screen.connect('activate', () => {
             this._gsettings.set_string('last-target', 'screen');
@@ -208,6 +217,7 @@ export default class CeiboExtension extends Extension {
         none.setSensitive(false);
         it.windows.menu.addMenuItem(none);
         menu.addMenuItem(it.stop);
+        menu.addMenuItem(it.unsupported);
         menu.addMenuItem(it.screen);
         menu.addMenuItem(it.windows);
         it.sepTargets = new PopupMenu.PopupSeparatorMenuItem();
@@ -255,7 +265,7 @@ export default class CeiboExtension extends Extension {
         quit.connect('activate', () => this._quit());
         menu.addMenuItem(quit);
 
-        this._menuSignalId = menu.connect('open-state-changed', (_m, open) => {
+        menu.connect('open-state-changed', (_m, open) => {
             if (open) {
                 this._loadCeiboSettings();
                 this._checkForUpdate();
@@ -276,6 +286,10 @@ export default class CeiboExtension extends Extension {
         it.screen.visible = vis.targets;
         it.windows.visible = vis.targets;
         it.sepTargets.visible = vis.targets;
+        const support = this._support();
+        it.unsupported.visible = vis.targets && !support.allowed;
+        it.screen.setSensitive(support.allowed);
+        it.windows.setSensitive(support.allowed);
         it.systemAudio.visible = vis.audio;
         it.mic.visible = vis.audio;
         it.update.visible = vis.update;
@@ -307,10 +321,12 @@ export default class CeiboExtension extends Extension {
     _findProgram(name) {
         const custom = this._gsettings?.get_string('ceibo-path') ?? '';
         if (custom !== '') {
-            const direct = GLib.file_test(custom, GLib.FileTest.IS_DIR)
-                ? GLib.build_filenamev([custom, name])
-                : (GLib.path_get_basename(custom) === name ? custom
-                    : GLib.build_filenamev([GLib.path_get_dirname(custom), name]));
+            // `ceibo-path` puede ser la carpeta, el propio binario o un binario hermano.
+            let direct = custom;
+            if (GLib.file_test(custom, GLib.FileTest.IS_DIR))
+                direct = GLib.build_filenamev([custom, name]);
+            else if (GLib.path_get_basename(custom) !== name)
+                direct = GLib.build_filenamev([GLib.path_get_dirname(custom), name]);
             if (GLib.file_test(direct, GLib.FileTest.IS_EXECUTABLE))
                 return direct;
         }
@@ -421,8 +437,10 @@ export default class CeiboExtension extends Extension {
     async _start() {
         if (this._proc || this._starting)
             return;
-        if (GLib.getenv('XDG_SESSION_TYPE') === 'wayland') {
-            this._notify('Ceibo Cap', WAYLAND_MESSAGE);
+        const support = this._support();
+        if (!support.allowed) {
+            // Se avisa en cada intento (menú o atajo): si no, el atajo parece roto.
+            this._notify('Ceibo Cap', support.reason);
             return;
         }
         const ceibo = this._findProgram('ceibo-app');
@@ -441,7 +459,7 @@ export default class CeiboExtension extends Extension {
         try {
             // Con tiempo límite; si falla o vence se usan los valores por defecto y se graba igual.
             settings = await this._readCeiboSettings();
-        } catch (_e) {
+        } catch {
             settings = null;
         } finally {
             if (gen === this._gen)
@@ -504,7 +522,7 @@ export default class CeiboExtension extends Extension {
                         next();
                         return;
                     }
-                } catch (_e) {
+                } catch {
                     // pipe roto: se cierra abajo
                 }
                 s.close_async(GLib.PRIORITY_DEFAULT, null, null);
@@ -526,7 +544,7 @@ export default class CeiboExtension extends Extension {
         stdin.write_bytes_async(new GLib.Bytes('\n'), GLib.PRIORITY_DEFAULT, this._cancellable, (s, res) => {
             try {
                 s.write_bytes_finish(res);
-            } catch (_e) {
+            } catch {
                 // el proceso pudo haber terminado
             }
             s.close_async(GLib.PRIORITY_DEFAULT, null, null);
@@ -550,7 +568,7 @@ export default class CeiboExtension extends Extension {
         try {
             proc.get_stdin_pipe().write_bytes(new GLib.Bytes('\n'), null);
             proc.get_stdin_pipe().close(null);
-        } catch (_e) {
+        } catch {
             // ya terminó
         }
         let timeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, DETACH_TIMEOUT_SECONDS, () => {
@@ -565,7 +583,7 @@ export default class CeiboExtension extends Extension {
             }
             try {
                 p.wait_finish(res);
-            } catch (_e) {
+            } catch {
                 // nada que hacer
             }
         });
@@ -574,7 +592,7 @@ export default class CeiboExtension extends Extension {
     _onExit(proc, res, gen) {
         try {
             proc.wait_finish(res);
-        } catch (_e) {
+        } catch {
             return; // cancelado por disable()
         }
         if (gen !== this._gen || proc !== this._proc)
@@ -629,7 +647,7 @@ export default class CeiboExtension extends Extension {
                     });
             });
             size = info.get_size();
-        } catch (_e) {
+        } catch {
             size = null;
         }
         if (gen !== this._gen)
@@ -660,6 +678,8 @@ export default class CeiboExtension extends Extension {
             let bestTime = 0;
             try {
                 for (;;) {
+                    // Las páginas se piden una a una a propósito: cada llamada continúa el mismo enumerador.
+                    // eslint-disable-next-line no-await-in-loop
                     const infos = await new Promise((resolve, reject) => {
                         en.next_files_async(64, GLib.PRIORITY_DEFAULT, this._cancellable, (e, r) => {
                             try {
@@ -685,7 +705,7 @@ export default class CeiboExtension extends Extension {
             if (gen !== this._gen)
                 return null;
             return best ? GLib.build_filenamev([dirPath, best]) : null;
-        } catch (_e) {
+        } catch {
             return null;
         }
     }

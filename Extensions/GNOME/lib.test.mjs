@@ -1,7 +1,9 @@
+// SPDX-FileCopyrightText: 2026 Federico Cireza
+// SPDX-License-Identifier: GPL-2.0-or-later
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport} from './lib.js';
 
 test('formatElapsed', () => {
     assert.equal(formatElapsed(0), '00:00');
@@ -59,6 +61,17 @@ test('menuVisibility: recording hides targets, audio switches and the update ite
     assert.deepEqual(menuVisibility(true, {version: '0.2.0'}), {stop: true, targets: false, audio: false, update: false});
 });
 
+test('recordingSupport: Wayland no puede grabar y explica por qué', () => {
+    assert.deepEqual(recordingSupport(true), {
+        allowed: false,
+        reason: 'La captura en Wayland todavía no está disponible; iniciá sesión con X11.',
+    });
+});
+
+test('recordingSupport: X11 puede grabar y no hay motivo', () => {
+    assert.deepEqual(recordingSupport(false), {allowed: true, reason: null});
+});
+
 // --- Contrato con `ceibo-app`: los fixtures de ./fixtures son la salida exacta (ver fixtures/README.md).
 // El mismo conjunto lo compara byte a byte Source/Desktop/crates/ceibo-app/tests/subcommands.rs.
 const fixture = name => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
@@ -102,4 +115,18 @@ test('contrato update --json: disponible, sin novedades y salida inválida', () 
     assert.deepEqual(parseUpdateInfo(withSamples(fixture('update-available.json'))), {version: '99.0.0', url: 'https://x/y'});
     assert.equal(parseUpdateInfo(withSamples(fixture('update-none.json'))), null);
     assert.equal(parseUpdateInfo(withSamples(fixture('update-invalid.txt'))), null);
+});
+
+// extension.js needs the Shell and cannot run in node: pin the wiring of the Wayland guard at source level,
+// so removing the Meta import, the detection call or the check in _start breaks a test.
+test('extension.js wires the Wayland guard (source-level contract)', () => {
+    const src = readFileSync(new URL('./extension.js', import.meta.url), 'utf8');
+    assert.match(src, /^import Meta from 'gi:\/\/Meta';$/m);
+    assert.match(src, /recordingSupport\(Meta\.is_wayland_compositor\(\)\)/);
+    const start = src.slice(src.indexOf('async _start()'));
+    const guard = start.slice(0, start.indexOf('const ceibo = this._findProgram'));
+    assert.match(guard, /this\._support\(\)/);
+    assert.match(guard, /!support\.allowed/);
+    assert.match(guard, /this\._notify\('Ceibo Cap', support\.reason\)/);
+    assert.doesNotMatch(src, /_waylandNotified/, 'the notice must appear on every attempt');
 });

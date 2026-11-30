@@ -1,0 +1,19 @@
+# gnome-store: make the GNOME extension ready for extensions.gnome.org
+Prepare `Extensions/GNOME` for the review rules of extensions.gnome.org (https://gjs.guide/extensions/review-guidelines/review-guidelines.html).
+
+## Specs
+- S1: "vamos con 2 y 3" — items 2 and 3 of the agent's plan: (2) resolve Wayland: "captura por portal, o al menos avisar claramente en la extensión"; (3) "Ajustar la licencia y pasar ESLint con las reglas de GNOME".
+- S2: Licensing rule of the store: extensions "MUST be distributed under compatible terms (eg. GPL-2.0-or-later, GPL-3.0-or-later)"; the repo stays MIT, the extension folder becomes GPL-2.0-or-later (SPDX headers + LICENSE inside `Extensions/GNOME`, attribution kept).
+- S3: ESLint with the rules GNOME Shell uses (https://gitlab.gnome.org/GNOME/gnome-shell-extensions/tree/main/lint), fixed to zero errors, and run in the `gnome-extension` CI job without renaming that job.
+- S4: Wayland: today recording uses `x11grab`, so on a Wayland session the extension cannot record. Until a real capture path exists, the extension must detect a Wayland session and say so clearly (no silent failure, no recording items that cannot work). A feasibility study decides if portal/PipeWire capture is implemented.
+- S5: Store rule "Extensions must not be AI-generated": the owner must be able to explain the code; the code must be clean, with no unnecessary code, and the review checklist in `Extensions/GNOME/README.md` says so.
+
+## Tasks
+- [ ] T1 (S2,S3,S5) License change and ESLint, plus the review checklist. Surface: Extensions/GNOME/**, .github/workflows/ci.yml, odd/tasks/gnome-store.md.
+- [ ] T2 (S4) Wayland detection and a clear message in the extension (same files as T1, same writer).
+- [ ] T3 (S4) Feasibility study for real Wayland capture (read-only research): ffmpeg `pipewiregrab`, xdg-desktop-portal ScreenCast + PipeWire, GNOME Shell's own screencast service; recommendation with unknowns.
+- [ ] T4 Decide with the user whether to implement Wayland capture untested, only warn, or wait for a real GNOME machine.
+
+## Log
+- L1: "ok, el proyecto ya podria aparecer en Extensiosn GNOME?" then, after the agent listed blockers and a plan: "vamos con 2 y 3".
+- L2: Facts from the review guidelines: no binaries inside the zip (ceibo-app and ffmpeg are external: "strongly discouraged", judged case by case); extensions "fundamentally broken" are rejected; GSettings ids must start with org.gnome.shell.extensions; `shell-version` only stable releases plus at most one development release.
