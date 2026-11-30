@@ -210,7 +210,7 @@ section{display:grid;gap:6px}
 const OS='macos',KBD='⌥⌘R',FOLDER='~/Movies/Grabaciones';
 const vis=e=>getComputedStyle(e).display!=='none';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
-const DEF={q:'high',res:'orig',fps:'30',codec:'H.264',aq:'Alta (48 kHz)',sys:true,mic:false,n_saved:true,n_start:false,n_disk:true,n_big:true,n_big_gb:'5 GB',login:false,reveal:true,shortcut:KBD,folder:FOLDER};
+const DEF={q:'high',res:'orig',fps:'30',codec:'H.264',aq:'Alta (48 kHz)',sys:true,mic:false,n_saved:true,n_start:false,n_disk:true,n_big:true,n_big_gb:'5 GB',login:false,updates:false,reveal:true,shortcut:KBD,folder:FOLDER};
 const PRESETS={small:{res:'720',fps:'15',codec:'HEVC',aq:'Media (24 kHz)'},normal:{res:'1080',fps:'30',codec:'H.264',aq:'Alta (48 kHz)'},high:{res:'orig',fps:'30',codec:'H.264',aq:'Alta (48 kHz)'}};
 const HINTS={small:'720p · 15 fps · HEVC · audio medio. El más liviano.',normal:'1080p · 30 fps · H.264 · audio alto. Equilibrado.',high:'Resolución original · 30 fps · H.264. ≈10 GB por hora (medido en tu Mac).',custom:'Personalizada: elegiste valores de video o audio a mano.'};
 const KEY='ceibo-demo-'+OS;
