@@ -118,6 +118,13 @@ jobs:
           bash -n Extensions/GNOME/pack.sh Extensions/GNOME/install.sh
       - name: Unit tests (pure helpers)
         run: node --test Extensions/GNOME/lib.test.mjs
+      - name: Lint (GNOME Shell ESLint rules)
+        working-directory: Extensions/GNOME
+        env:
+          CEIBO_LINT_DEPS: ${{ runner.temp }}/eslint
+        run: |
+          npm install --prefix "$CEIBO_LINT_DEPS" --no-audit --no-fund --no-save eslint@9.39.5 @eslint/js@9.39.5
+          "$CEIBO_LINT_DEPS/node_modules/.bin/eslint" --config eslint.config.mjs .
       - name: Pack
         run: ./Extensions/GNOME/pack.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

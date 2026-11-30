@@ -60,7 +60,7 @@ async function runCapture(argv, cancellable = null, timeoutSeconds = SETTINGS_TI
             });
         });
         return proc.get_successful() ? stdout : null;
-    } catch (_e) {
+    } catch {
         // Un Gio.Subprocess que no llegó a iniciar (por ejemplo, binario ausente) no se puede forzar a salir.
         if (started)
             proc.force_exit();
@@ -308,10 +308,12 @@ export default class CeiboExtension extends Extension {
     _findProgram(name) {
         const custom = this._gsettings?.get_string('ceibo-path') ?? '';
         if (custom !== '') {
-            const direct = GLib.file_test(custom, GLib.FileTest.IS_DIR)
-                ? GLib.build_filenamev([custom, name])
-                : (GLib.path_get_basename(custom) === name ? custom
-                    : GLib.build_filenamev([GLib.path_get_dirname(custom), name]));
+            // `ceibo-path` puede ser la carpeta, el propio binario o un binario hermano.
+            let direct = custom;
+            if (GLib.file_test(custom, GLib.FileTest.IS_DIR))
+                direct = GLib.build_filenamev([custom, name]);
+            else if (GLib.path_get_basename(custom) !== name)
+                direct = GLib.build_filenamev([GLib.path_get_dirname(custom), name]);
             if (GLib.file_test(direct, GLib.FileTest.IS_EXECUTABLE))
                 return direct;
         }
@@ -442,7 +444,7 @@ export default class CeiboExtension extends Extension {
         try {
             // Con tiempo límite; si falla o vence se usan los valores por defecto y se graba igual.
             settings = await this._readCeiboSettings();
-        } catch (_e) {
+        } catch {
             settings = null;
         } finally {
             if (gen === this._gen)
@@ -505,7 +507,7 @@ export default class CeiboExtension extends Extension {
                         next();
                         return;
                     }
-                } catch (_e) {
+                } catch {
                     // pipe roto: se cierra abajo
                 }
                 s.close_async(GLib.PRIORITY_DEFAULT, null, null);
@@ -527,7 +529,7 @@ export default class CeiboExtension extends Extension {
         stdin.write_bytes_async(new GLib.Bytes('\n'), GLib.PRIORITY_DEFAULT, this._cancellable, (s, res) => {
             try {
                 s.write_bytes_finish(res);
-            } catch (_e) {
+            } catch {
                 // el proceso pudo haber terminado
             }
             s.close_async(GLib.PRIORITY_DEFAULT, null, null);
@@ -551,7 +553,7 @@ export default class CeiboExtension extends Extension {
         try {
             proc.get_stdin_pipe().write_bytes(new GLib.Bytes('\n'), null);
             proc.get_stdin_pipe().close(null);
-        } catch (_e) {
+        } catch {
             // ya terminó
         }
         let timeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, DETACH_TIMEOUT_SECONDS, () => {
@@ -566,7 +568,7 @@ export default class CeiboExtension extends Extension {
             }
             try {
                 p.wait_finish(res);
-            } catch (_e) {
+            } catch {
                 // nada que hacer
             }
         });
@@ -575,7 +577,7 @@ export default class CeiboExtension extends Extension {
     _onExit(proc, res, gen) {
         try {
             proc.wait_finish(res);
-        } catch (_e) {
+        } catch {
             return; // cancelado por disable()
         }
         if (gen !== this._gen || proc !== this._proc)
@@ -630,7 +632,7 @@ export default class CeiboExtension extends Extension {
                     });
             });
             size = info.get_size();
-        } catch (_e) {
+        } catch {
             size = null;
         }
         if (gen !== this._gen)
@@ -661,6 +663,8 @@ export default class CeiboExtension extends Extension {
             let bestTime = 0;
             try {
                 for (;;) {
+                    // Las páginas se piden una a una a propósito: cada llamada continúa el mismo enumerador.
+                    // eslint-disable-next-line no-await-in-loop
                     const infos = await new Promise((resolve, reject) => {
                         en.next_files_async(64, GLib.PRIORITY_DEFAULT, this._cancellable, (e, r) => {
                             try {
@@ -686,7 +690,7 @@ export default class CeiboExtension extends Extension {
             if (gen !== this._gen)
                 return null;
             return best ? GLib.build_filenamev([dirPath, best]) : null;
-        } catch (_e) {
+        } catch {
             return null;
         }
     }

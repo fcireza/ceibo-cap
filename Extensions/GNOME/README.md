@@ -61,6 +61,17 @@ The extension parses the stdout/stderr and exit codes of `ceibo-app record`, `se
 with them byte for byte. If an output or a parser changes, change the fixture and both sides in the
 same commit; changing only one side makes the other test fail.
 
+## Lint
+
+The store reviewers use GNOME's ESLint rules, vendored in `eslint.config.mjs`. Nothing is installed in the repository; install the pinned versions in a scratch folder and point the config at it:
+
+```sh
+npm install --prefix /tmp/ceibo-lint --no-save eslint@9.39.5 @eslint/js@9.39.5
+CEIBO_LINT_DEPS=/tmp/ceibo-lint /tmp/ceibo-lint/node_modules/.bin/eslint --config eslint.config.mjs .
+```
+
+The `gnome-extension` CI job runs the same command.
+
 ## License
 
 The extension in this folder is GPL-2.0-or-later (see `LICENSE`), as the GNOME extensions store requires GPL-compatible terms. The rest of the repository is MIT.

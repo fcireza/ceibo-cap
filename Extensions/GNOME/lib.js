@@ -33,7 +33,7 @@ export function parseCeiboSettings(text) {
     try {
         const v = JSON.parse(text);
         return v !== null && typeof v === 'object' && !Array.isArray(v) ? v : null;
-    } catch (_e) {
+    } catch {
         return null;
     }
 }
@@ -62,7 +62,7 @@ export function parseUpdateInfo(text) {
         const v = JSON.parse(String(text));
         if (v && v.available === true && typeof v.latest === 'string' && typeof v.url === 'string')
             return {version: v.latest, url: v.url};
-    } catch (_e) {
+    } catch {
         // salida que no es JSON: sin actualización conocida
     }
     return null;
