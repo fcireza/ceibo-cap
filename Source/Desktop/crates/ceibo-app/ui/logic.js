@@ -12,7 +12,7 @@
   const HINTS = {
     small: '720p · 15 fps · HEVC · audio medio. El más liviano.',
     normal: '1080p · 30 fps · H.264 · audio alto. Equilibrado.',
-    high: 'Resolución original · 30 fps · H.264. El que más pesa.',
+    high: 'Resolución original · 30 fps · H.264. ≈10 GB por hora (medido en tu Mac).',
     custom: 'Personalizada: elegiste valores de video o audio a mano.',
   };
 

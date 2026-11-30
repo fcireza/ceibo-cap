@@ -44,13 +44,14 @@ enum QualityPreset: CaseIterable {
     var audio: AudioQuality { self == .small ? .medium : .high }
 
     /// Settings caption built from the preset's real values, so it cannot drift from them.
+    /// Canonical texts live in Source/contract/ceibo-contract.json (ContractTests checks them).
     var hint: String {
-        let values = ["\(resolution == .original ? "Resolución original" : resolution.label)", "\(fps) fps",
-                      codec == .hevc ? "HEVC" : "H.264", "audio \(audio.shortLabel)"].joined(separator: " · ")
+        let size = resolution == .original ? "Resolución original" : resolution.label
+        let video = [size, "\(fps) fps", codec == .hevc ? "HEVC" : "H.264"]
         switch self {
-        case .small: return "\(values). El más liviano."
-        case .normal: return "\(values). Equilibrado."
-        case .high: return "\(values). En una grabación medida en esta Mac salió ≈10 GB por hora; no es una garantía."
+        case .small: return (video + ["audio \(audio.shortLabel)"]).joined(separator: " · ") + ". El más liviano."
+        case .normal: return (video + ["audio \(audio.shortLabel)"]).joined(separator: " · ") + ". Equilibrado."
+        case .high: return video.joined(separator: " · ") + ". ≈10 GB por hora (medido en tu Mac)."
         }
     }
 

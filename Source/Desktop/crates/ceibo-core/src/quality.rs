@@ -1,4 +1,4 @@
-//! Calidad de video y audio y presets (espejo de main.swift).
+//! Calidad de video y audio y presets (espejo de Source/macOS/Sources/ceibo/Presets.swift; valores en Source/contract/ceibo-contract.json).
 
 use serde::{Deserialize, Serialize};
 
@@ -200,46 +200,76 @@ mod tests {
         assert_eq!(AudioQuality::Low.label(), "Baja (16 kHz mono)");
     }
 
+    fn res_key(r: VideoResolution) -> &'static str {
+        match r {
+            VideoResolution::Original => "original",
+            VideoResolution::P1080 => "p1080",
+            VideoResolution::P720 => "p720",
+        }
+    }
+
+    fn codec_key(c: VideoCodec) -> &'static str {
+        match c {
+            VideoCodec::H264 => "h264",
+            VideoCodec::Hevc => "hevc",
+        }
+    }
+
+    fn audio_key(a: AudioQuality) -> &'static str {
+        match a {
+            AudioQuality::High => "high",
+            AudioQuality::Medium => "medium",
+            AudioQuality::Low => "low",
+        }
+    }
+
     #[test]
-    fn presets_have_swift_values() {
-        use QualityPreset::*;
-        assert_eq!(
-            (
-                Small.resolution(),
-                Small.fps(),
-                Small.codec(),
-                Small.audio()
-            ),
-            (
-                VideoResolution::P720,
-                15,
-                VideoCodec::Hevc,
-                AudioQuality::Medium
-            )
-        );
-        assert_eq!(
-            (
-                Normal.resolution(),
-                Normal.fps(),
-                Normal.codec(),
-                Normal.audio()
-            ),
-            (
-                VideoResolution::P1080,
-                30,
-                VideoCodec::H264,
-                AudioQuality::High
-            )
-        );
-        assert_eq!(
-            (High.resolution(), High.fps(), High.codec(), High.audio()),
-            (
-                VideoResolution::Original,
-                30,
-                VideoCodec::H264,
-                AudioQuality::High
-            )
-        );
+    fn contract_presets_match() {
+        let c = crate::contract();
+        let presets = c["presets"].as_object().expect("presets");
+        assert_eq!(presets.len(), QualityPreset::ALL.len());
+        for (p, id) in QualityPreset::ALL
+            .into_iter()
+            .zip(["small", "normal", "high"])
+        {
+            let e = &presets[id];
+            assert_eq!(p.label(), e["label"], "{id} label");
+            assert_eq!(p.short_name(), e["shortName"], "{id} shortName");
+            assert_eq!(res_key(p.resolution()), e["resolution"], "{id} resolution");
+            assert_eq!(p.fps(), e["fps"], "{id} fps");
+            assert_eq!(codec_key(p.codec()), e["codec"], "{id} codec");
+            assert_eq!(audio_key(p.audio()), e["audio"], "{id} audio");
+        }
+    }
+
+    #[test]
+    fn contract_qualities_match() {
+        let c = crate::contract();
+        for r in [
+            VideoResolution::Original,
+            VideoResolution::P1080,
+            VideoResolution::P720,
+        ] {
+            let e = &c["resolutions"][res_key(r)];
+            assert_eq!(r.label(), e["label"]);
+            assert_eq!(r.max_height().map(u64::from), e["maxHeight"].as_u64());
+        }
+        for k in [VideoCodec::H264, VideoCodec::Hevc] {
+            assert_eq!(k.label(), c["codecs"][codec_key(k)]["label"]);
+        }
+        for a in [AudioQuality::High, AudioQuality::Medium, AudioQuality::Low] {
+            let e = &c["audioQualities"][audio_key(a)];
+            assert_eq!(a.label(), e["label"]);
+            assert_eq!(a.sample_rate(), e["sampleRate"]);
+            assert_eq!(a.channels(), e["channels"]);
+        }
+        let fps: Vec<u32> = c["fpsValues"]
+            .as_array()
+            .expect("fps")
+            .iter()
+            .map(|v| v.as_u64().expect("n") as u32)
+            .collect();
+        assert_eq!(fps, FPS_VALUES);
     }
 
     #[test]

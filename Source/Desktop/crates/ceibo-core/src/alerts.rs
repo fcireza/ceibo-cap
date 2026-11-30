@@ -22,6 +22,14 @@ mod tests {
     }
 
     #[test]
+    fn contract_threshold_matches() {
+        assert_eq!(
+            crate::contract()["alerts"]["lowDiskBytes"],
+            LOW_DISK_THRESHOLD_BYTES
+        );
+    }
+
+    #[test]
     fn low_disk_warns_only_below_threshold_and_once() {
         let t = LOW_DISK_THRESHOLD_BYTES;
         assert!(should_warn_low_disk(t - 1, t, false));
