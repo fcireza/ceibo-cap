@@ -31,6 +31,7 @@ Si cambiás a mano un valor de Video o Sonido, la calidad pasa a **Personalizada
 | General | Abrir al iniciar sesión | sí / no | no |
 | General | Actualizaciones (automáticas: se instalan al cerrar la app) | sí / no | no |
 | General | Guardar en | carpeta de destino (solo macOS) | `~/Movies/Grabaciones` |
+| General | Mostrar la carpeta al detener | abre la carpeta con la grabación terminada y el archivo seleccionado (macOS) | activado |
 
 Si la carpeta elegida en macOS se borra o se desmonta, Ceibo Cap vuelve a la carpeta por defecto y lo avisa una vez.
 
