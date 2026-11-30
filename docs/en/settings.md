@@ -27,7 +27,7 @@ If you change a Video or Sound value by hand, the quality becomes **Custom** (*P
 | Notices | Low disk space | yes / no (warns under 10 GB free) | yes |
 | Notices | Very large file | yes / no, and the size: 2, 5 or 10 GB | yes, 5 GB |
 | Notices | Missing permission (or `ffmpeg`) | always | always |
-| General | Shortcut | ⌥⌘R (macOS), Ctrl+Alt+R (Windows and Linux) | fixed |
+| General | Shortcut | editable; ⌥⌘R on macOS, Ctrl+Alt+R on Windows and Linux. On macOS: click the key, press the new combination (⌘, ⌥ or ⌃ is required; Esc cancels) and **Save**; **Restablecer** (reset) returns to the default. ⌘Q, ⌘W, ⌘H and ⌘M are reserved by the system | ⌥⌘R (macOS), Ctrl+Alt+R (Windows and Linux) |
 | General | Open at login | yes / no | no |
 | General | Updates (automatic: installed when the app closes) | yes / no | no |
 | General | Save to | destination folder (macOS only) | `~/Movies/Grabaciones` |
