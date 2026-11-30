@@ -9,9 +9,12 @@ Apply the approved design (design/ceibo-cap/02-una-pagina.html) to the real apps
 - S5: "aplica los cambios" (after the design review in the canvas).
 - S6: the shared contract `Source/contract/ceibo-contract.json` gets `settings.revealOnStop.default = true` (already added); every platform's tests read it.
 
+- S7: Design comment 9tio9kur on 02-una-pagina.html (element `kbd` "⌥⌘R" of the General "Atajo" row): "Que sea esitable, en todos los sitemas. Con este por default" — the shortcut is editable on every system, with the current one as the default (design: click the key, press the new combination, Esc cancels, "Restablecer" returns to the default; the hidden field `shortcut` joins the dirty-state logic). Per-system defaults: macOS ⌥⌘R, Windows and Linux Ctrl+Alt+R; GNOME uses the GSettings key `toggle-recording`.
+
 ## Tasks
 - [ ] T1 (S1,S2,S3,S4) macOS Swift app. Surface: Source/macOS/**, docs/en/troubleshooting.md, docs/es/troubleshooting.md, docs/en/settings.md, docs/es/settings.md.
 - [ ] T2 (S1,S2,S3,S6) Desktop (Tauri UI + Rust settings + tray recorder) and the GNOME golden fixture. Surface: Source/Desktop/**, Extensions/GNOME/fixtures/**.
+- [ ] T4 (S7) Editable shortcut in the apps: macOS (Carbon hotkey re-registration, Prefs key `shortcut`, validation: at least one modifier), Tauri (global-shortcut plugin re-registration, settings key `shortcut`), GNOME (the extension reads/writes `toggle-recording` and the settings window edits it through `ceibo-app settings set shortcut`), contract key and tests. Not started: needs the approved design.
 - [ ] T3 Review (native), PR, CI, merge; then confirm with the user how the macOS result looks.
 
 ## Log

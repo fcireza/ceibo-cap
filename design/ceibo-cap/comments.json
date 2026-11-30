@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "comments": [
+    {
+      "id": "9tio9kur",
+      "file": "02-una-pagina.html",
+      "selector": "#f > details:nth-of-type(1) > div > div:nth-of-type(1) > kbd",
+      "excerpt": "⌥⌘R",
+      "comment": "Que sea esitable, en todos los sitemas. Con este por default",
+      "createdAt": "2026-11-30T22:22:33.589Z",
+      "status": "resolved",
+      "sentAt": "2026-11-30T22:22:33.693Z",
+      "resolvedAt": "2026-11-30T22:23:43.306Z",
+      "resolution": "El atajo ahora es editable: clic en la tecla, se pulsa la combinación nueva (Esc cancela) y aparece Restablecer; el predeterminado sigue siendo ⌥⌘R."
+    }
+  ]
+}
