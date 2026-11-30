@@ -1,6 +1,6 @@
 # Platform status
 
-Ceibo Cap is a native Swift app on macOS and a Rust (Tauri 2) tray app plus CLI on Windows and Linux, with a GNOME Shell extension for GNOME. See [How it works](en/how-it-works.md) for the architecture and [Troubleshooting](en/troubleshooting.md) for fixes.
+Ceibo Cap is a native Swift app on macOS and a Rust (Tauri 2) tray app on Windows and Linux, with a GNOME Shell extension for GNOME. See [How it works](en/how-it-works.md) for the architecture and [Troubleshooting](en/troubleshooting.md) for fixes.
 
 | | macOS | Windows | Linux | GNOME |
 |---|---|---|---|---|
@@ -13,7 +13,7 @@ Ceibo Cap is a native Swift app on macOS and a Rust (Tauri 2) tray app plus CLI 
 ## Known gaps
 
 - **Linux**: X11 only. Wayland capture (xdg-desktop-portal + PipeWire, or GNOME's screencast service) is not implemented, so on Wayland sessions the app and the extension show a notification instead of recording.
-- **Windows**: no system audio (WASAPI loopback is not implemented). The microphone needs the `dshow` device name (`--mic-device`, or `CEIBO_MIC_DEVICE` for the tray app).
+- **Windows**: no system audio (WASAPI loopback is not implemented). The microphone needs the `dshow` device name (set `CEIBO_MIC_DEVICE`).
 - **Window list**: "Grabar una app / ventana" lists apps on macOS; on Windows and Linux it shows no windows yet (the X11 and Windows listers are stubs).
 - **Not tried on real machines**: nothing on Windows, Linux or GNOME has been run beyond CI (build, lint, unit and fake-`ffmpeg` tests). The tray, the Settings window, the plugins, the shortcut and a real `ffmpeg` capture are unverified there.
 - **Signing**: macOS builds are ad-hoc signed (see [Installation](en/install.md)); nothing is notarized.
@@ -24,8 +24,7 @@ Ceibo Cap is a native Swift app on macOS and a Rust (Tauri 2) tray app plus CLI 
 |---|---|
 | macOS app | `Sources/ceibo/` |
 | Shared Rust core (settings, presets, alerts, paths, `ffmpeg` command) | `rust/crates/ceibo-core` |
-| `ceibo` CLI | `rust/crates/ceibo-cli` |
-| Tray app and Settings window (Windows, Linux) | `rust/crates/ceibo-app` |
+| Tray app, Settings window and the headless subcommands the GNOME extension uses (Windows, Linux) | `rust/crates/ceibo-app` |
 | GNOME Shell extension | `gnome-extension/` |
 | Packaging scripts | `linux/build.sh`, `windows/build.ps1`, `build.sh`, `scripts/` |
 

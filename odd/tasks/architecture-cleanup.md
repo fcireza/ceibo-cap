@@ -10,7 +10,7 @@ Work from the architecture assessment (2026-11-30): split the 653-line main.swif
 
 ## Tasks
 - [ ] T1 (S1.1) Swift: split `Sources/ceibo/main.swift` into files, no behavior change; tests green; snapshot unchanged. Surface: Sources/ceibo/**, Tests/ceiboTests/**.
-- [ ] T3 (S2,S3) Rust/GNOME/packaging: remove `rust/crates/ceibo-cli`, add the subcommands to `ceibo-app`, point the GNOME extension at them, update scripts, CI, gate, docs. Surface: rust/**, gnome-extension/**, linux/**, windows/**, scripts/check-release-assets.sh, scripts/test-release-scripts.sh, docs/**, README*.md, .github/workflows/**.
+- [x] T3 (S2,S3) Rust/GNOME/packaging: remove `rust/crates/ceibo-cli`, add the subcommands to `ceibo-app`, point the GNOME extension at them, update scripts, CI, gate, docs. Surface: rust/**, gnome-extension/**, linux/**, windows/**, scripts/check-release-assets.sh, scripts/test-release-scripts.sh, docs/**, README*.md, .github/workflows/**.
 - [ ] T2 (S1.2,S1.8,S4) Shared contract file and tests in Swift, Rust and JS; fix the "Alta" hint drift. Needs T1 (new file layout) and T3 (JS/Rust layout).
 - [ ] T4 (S1.3,S5) Contract test for the `ceibo-app` outputs the GNOME extension parses. Needs T3.
 

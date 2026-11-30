@@ -6,15 +6,13 @@
 macOS                         Windows y Linux                      GNOME
 Sources/ceibo/                rust/crates/ceibo-core               gnome-extension/
   app nativa en Swift           lógica pura y comando ffmpeg         indicador en la barra superior
-  (barra de menú, Ajustes,    rust/crates/ceibo-cli                  (usa la CLI `ceibo`)
-   grabación)                   comando `ceibo`
-                              rust/crates/ceibo-app
-                                bandeja + Ajustes (Tauri 2)
+  (barra de menú, Ajustes,    rust/crates/ceibo-app                  (ejecuta `ceibo-app record`)
+   grabación)                   bandeja + Ajustes (Tauri 2)
 ```
 
 - **macOS** es una app nativa en Swift: la barra de menú es AppKit, la ventana de Ajustes es SwiftUI y la grabación usa ScreenCaptureKit.
-- **Windows y Linux** comparten un núcleo en Rust (ajustes, presets, reglas de avisos, carpeta de destino y armado del comando `ffmpeg`). Encima hay una CLI (`ceibo`) y una app de bandeja con Tauri 2 que usa la misma ventana de Ajustes del diseño.
-- **GNOME** suma una extensión que dibuja el indicador en la barra superior y le delega la grabación a la CLI.
+- **Windows y Linux** comparten un núcleo en Rust (ajustes, presets, reglas de avisos, carpeta de destino y armado del comando `ffmpeg`). Encima hay una app de bandeja con Tauri 2 (`ceibo-app`) que usa la misma ventana de Ajustes del diseño.
+- **GNOME** suma una extensión que dibuja el indicador en la barra superior y le delega la grabación a `ceibo-app record`.
 
 ## Captura por sistema
 
@@ -57,4 +55,4 @@ Todo ocurre en tu equipo. Ceibo Cap no sube nada, no pide cuentas y no tiene tel
 | Identificador de la app de macOS | `dev.fcireza.ceibo` |
 | Extensión de GNOME | `ceibo@fcireza.github.io` |
 | App de macOS | `CeiboCap.app` |
-| Binarios de Windows y Linux | `ceibo` (CLI) y `ceibo-app` (bandeja) |
+| Binarios de Windows y Linux | `ceibo-app` (bandeja y subcomandos sin ventana) |

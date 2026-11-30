@@ -28,7 +28,6 @@
 - [Installation](docs/en/install.md): macOS, Windows, Linux and GNOME; update and remove.
 - [Usage](docs/en/usage.md): recording, the menu, shortcuts and where videos go.
 - [Settings](docs/en/settings.md): every setting, the presets and the defaults.
-- [Command line](docs/en/cli.md): the `ceibo` command on Windows and Linux.
 - [How it works](docs/en/how-it-works.md): architecture, capture per system, data and privacy.
 - [Troubleshooting](docs/en/troubleshooting.md): symptoms, causes and fixes.
 - [Development](docs/en/development.md): build, test, CI, releases, brand and design.
@@ -112,9 +111,8 @@ Accept the **Screen & System Audio Recording** permission the first time. Withou
 Requirements: `ffmpeg` on the `PATH` and [Rust](https://rustup.rs). On Linux also `libwebkit2gtk-4.1` and `libayatana-appindicator`.
 
 ```sh
-cd rust && cargo build --release -p ceibo-app -p ceibo-cli
+cd rust && cargo build --release -p ceibo-app
 ./target/release/ceibo-app          # tray + Settings
-./target/release/ceibo --help       # command line: settings, record, dry-run
 ```
 
 ### GNOME extension

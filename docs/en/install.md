@@ -51,12 +51,11 @@ Requirements: Windows 11, [Rust](https://rustup.rs) and `ffmpeg` on the `PATH` (
 
 ```powershell
 cd rust
-cargo build --release -p ceibo-app -p ceibo-cli
+cargo build --release -p ceibo-app
 .\target\release\ceibo-app.exe        # tray + Settings
-.\target\release\ceibo.exe --help     # command line
 ```
 
-System audio is not available yet: it records without it and the app warns you. For the microphone you must give the device (`--mic-device` in the CLI, or the `CEIBO_MIC_DEVICE` variable for the app).
+System audio is not available yet: it records without it and the app warns you. For the microphone you must give the device (the `CEIBO_MIC_DEVICE` variable).
 
 ## Linux
 
@@ -64,9 +63,8 @@ Requirements: `ffmpeg`, Rust and, for the tray app, `libwebkit2gtk-4.1` and `lib
 
 ```sh
 cd rust
-cargo build --release -p ceibo-app -p ceibo-cli
+cargo build --release -p ceibo-app
 ./target/release/ceibo-app            # tray + Settings
-./target/release/ceibo --help         # command line
 ```
 
 ## GNOME extension
@@ -78,7 +76,7 @@ GNOME does not show tray icons without an extension. The Ceibo Cap extension add
 gnome-extensions enable ceibo@fcireza.github.io
 ```
 
-On Wayland you have to log out and back in. It needs `ceibo` and `ceibo-app` on the `PATH` (or in `~/.local/bin`) and `ffmpeg`. More details in the [extension README](../../gnome-extension/README.md).
+On Wayland you have to log out and back in. It needs `ceibo-app` on the `PATH` (or in `~/.local/bin`) and `ffmpeg`. More details in the [extension README](../../gnome-extension/README.md).
 
 ## Update
 
