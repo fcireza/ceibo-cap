@@ -104,43 +104,20 @@ import Testing
     }
 }
 
-@Suite struct UpdatesTests {
-    @Test func newerStableVersionsCompareNumerically() {
-        #expect(Updates.isNewer(current: "0.1.0", latest: "0.1.1"))
-        #expect(Updates.isNewer(current: "0.9.0", latest: "0.10.0"))
-        #expect(Updates.isNewer(current: "0.1.0", latest: "v1.0.0"))
-        #expect(!Updates.isNewer(current: "0.2.0", latest: "0.2.0"))
-        #expect(!Updates.isNewer(current: "0.3.0", latest: "0.2.9"))
+@Suite struct UpdatesPolicyTests {
+    @Test func scheduledChecksWaitWhileRecordingButManualOnesRun() {
+        #expect(!Updates.shouldAllowCheck(isRecording: true, userInitiated: false))
+        #expect(Updates.shouldAllowCheck(isRecording: true, userInitiated: true))
+        #expect(Updates.shouldAllowCheck(isRecording: false, userInitiated: false))
     }
-
-    @Test func prereleaseAndMalformedVersionsNeverNotify() {
-        #expect(!Updates.isNewer(current: "0.1.0", latest: "0.2.0-rc.1"))
-        #expect(!Updates.isNewer(current: "0.0.0-dev", latest: "0.1.0"))
-        #expect(!Updates.isNewer(current: "0.1.0", latest: "1.2"))
+    @Test func relaunchIsPostponedOnlyWhileRecording() {
+        #expect(Updates.shouldPostponeRelaunch(isRecording: true))
+        #expect(!Updates.shouldPostponeRelaunch(isRecording: false))
     }
-
-    @Test func releaseJSONIsParsedAndDraftsOrPrereleasesIgnored() {
-        let ok = Data(#"{"tagName":"v0.2.0","url":"https://x/y","isPrerelease":false,"isDraft":false}"#.utf8)
-        #expect(Updates.parseRelease(ok) == Updates.Release(version: "0.2.0", url: "https://x/y"))
-        #expect(Updates.parseRelease(Data(#"{"tagName":"v0.2.0","url":"u","isPrerelease":true}"#.utf8)) == nil)
-        #expect(Updates.parseRelease(Data(#"{"tagName":"v0.2.0","url":"u","isDraft":true}"#.utf8)) == nil)
-        #expect(Updates.parseRelease(Data("nope".utf8)) == nil)
-    }
-
-    @Test func expectedHashReadsTheMatchingLineOnly() {
-        let h = String(repeating: "a", count: 64)
-        let sums = "\(h)  CeiboCap-0.2.0.dmg\n\(String(repeating: "b", count: 64))  other.zip\n"
-        #expect(Updates.expectedHash(sums: sums, name: "CeiboCap-0.2.0.dmg") == h)
-        #expect(Updates.expectedHash(sums: sums, name: "missing.dmg") == nil)
-        #expect(Updates.expectedHash(sums: "short  x.dmg", name: "x.dmg") == nil)
-    }
-
-    @Test func installScriptWaitsQuotesPathsAndOnlyReopensWhenAsked() {
-        let s = Updates.installScript(dmg: "/tmp/it's/a.dmg", appPath: "/Users/x/Applications/Ceibo Cap.app", pid: 42, relaunch: true)
-        #expect(s.contains("kill -0 42"))
-        #expect(s.contains("'/tmp/it'\\''s/a.dmg'"))
-        #expect(s.contains("DEST='/Users/x/Applications/Ceibo Cap.app'"))
-        #expect(s.contains("open \"$DEST\""))
-        #expect(!Updates.installScript(dmg: "/tmp/a.dmg", appPath: "/x/A.app", pid: 1, relaunch: false).contains("open \"$DEST\""))
+    @Test func legacyAutoUpdateMigratesOnceAndOnlyWhenStored() {
+        #expect(Updates.autoUpdateMigration(legacy: true, alreadyMigrated: false) == true)
+        #expect(Updates.autoUpdateMigration(legacy: false, alreadyMigrated: false) == false)
+        #expect(Updates.autoUpdateMigration(legacy: nil, alreadyMigrated: false) == nil)
+        #expect(Updates.autoUpdateMigration(legacy: true, alreadyMigrated: true) == nil)
     }
 }

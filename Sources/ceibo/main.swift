@@ -2,6 +2,7 @@ import AppKit
 import AVFoundation
 import Carbon.HIToolbox
 import ScreenCaptureKit
+import Sparkle
 import UserNotifications
 
 /// Where recordings go: ~/Movies/Grabaciones (macOS Movies is the system Videos folder).
@@ -108,16 +109,24 @@ enum Appearance: String, CaseIterable {
 
 enum Prefs {
     private static let d = UserDefaults.standard
-    /// Update by itself. Off: the app looks for a newer version when it opens and announces it.
-    /// Installing by itself does not exist yet: today, on or off, it only announces.
+    /// Update by itself: Sparkle's `automaticallyDownloadsUpdates` when the updater exists. Without it
+    /// (headless snapshots, tests) the legacy "autoUpdate" key is read and written, and every write is also
+    /// kept there so both stay in sync. Off: Sparkle only announces new versions.
     static var autoUpdate: Bool {
-        get { d.object(forKey: "autoUpdate") as? Bool ?? false }
-        set { d.set(newValue, forKey: "autoUpdate") }
+        get { Updates.controller?.updater.automaticallyDownloadsUpdates ?? d.object(forKey: "autoUpdate") as? Bool ?? false }
+        set {
+            d.set(newValue, forKey: "autoUpdate")
+            Updates.controller?.updater.automaticallyDownloadsUpdates = newValue
+        }
     }
-    /// Last newer version already announced, so the notice is not repeated.
-    static var notifiedVersion: String {
-        get { d.string(forKey: "notifiedVersion") ?? "" }
-        set { d.set(newValue, forKey: "notifiedVersion") }
+    /// First launch with Sparkle: carries a stored legacy "autoUpdate" value over to Sparkle, once.
+    static func migrateAutoUpdateToSparkle() {
+        let legacy = d.object(forKey: "autoUpdate") as? Bool
+        let done = d.bool(forKey: "autoUpdateMigratedToSparkle")
+        if let v = Updates.autoUpdateMigration(legacy: legacy, alreadyMigrated: done) {
+            Updates.controller?.updater.automaticallyDownloadsUpdates = v
+        }
+        d.set(true, forKey: "autoUpdateMigratedToSparkle")
     }
     static var appearance: Appearance {
         get { Appearance(rawValue: d.string(forKey: "appearance") ?? "") ?? .auto }
@@ -192,7 +201,7 @@ func outputSize(width: CGFloat, height: CGFloat, maxHeight: Int?) -> (Int, Int) 
 }
 
 @MainActor
-final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDelegate, SCRecordingOutputDelegate, UNUserNotificationCenterDelegate {
+final class RecApp: NSObject, NSApplicationDelegate, SPUUpdaterDelegate, NSMenuDelegate, SCStreamDelegate, SCRecordingOutputDelegate, UNUserNotificationCenterDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private var stream: SCStream?
     private var output: SCRecordingOutput?
@@ -219,7 +228,8 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.appearance = Prefs.appearance.nsAppearance
-        scheduleUpdateChecks()
+        Updates.controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self, userDriverDelegate: nil)
+        Prefs.migrateAutoUpdateToSparkle()
         statusMenu.delegate = self
         item.button?.target = self
         item.button?.action = #selector(statusClicked)
@@ -239,11 +249,6 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
 
     func applicationWillTerminate(_ notification: Notification) {
         if let hotKey { UnregisterEventHotKey(hotKey) }
-        // Automatic updates: install a staged dmg when the app quits, without reopening it.
-        if let dmg = stagedUpdate {
-            stagedUpdate = nil
-            _ = Updates.applyOnExit(dmg: dmg, relaunch: false)
-        }
     }
 
     /// Global ⌥⌘R via Carbon (no Accessibility permission). Acts like a left click on the status item.
@@ -320,7 +325,8 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
         look.submenu = lookMenu
         menu.addItem(look)
         add(menu, "Ajustes…", #selector(showSettings), key: ",")
-        if !isRecording, let r = availableUpdate { addUpdateItem(menu, r) }
+        let check = add(menu, "Buscar actualizaciones…", #selector(checkForUpdates))
+        check.isEnabled = !isRecording
         menu.addItem(.separator())
         add(menu, "Salir", #selector(quit), key: "q")
         Task { await refreshSources() }
@@ -412,102 +418,13 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         NSWorkspace.shared.open(dir)
     }
-    @objc private func showSettings() { settings.show(availableUpdate: availableUpdate) }
+    @objc private func showSettings() { settings.show() }
 
     @objc private func startScreen() { begin(target: "screen") }
 
-    /// Automatic updates: download and verify now, install when the app quits.
-    private func stageUpdate(_ r: Updates.Release) {
-        Task.detached {
-            if case .success(let dmg) = Updates.downloadAndVerify(version: r.version) {
-                await MainActor.run {
-                    self.stagedUpdate = dmg
-                    self.post("Ceibo Cap", body: "La versión \(r.version) se instalará al cerrar la app.")
-                }
-            }
-        }
-    }
-
-    /// Newer version found at launch or by the daily check; the menu and Settings read it.
-    private(set) var availableUpdate: Updates.Release?
-
-    /// "Actualizar a X" with an orange dot next to it; only added when a newer version is known.
-    private func addUpdateItem(_ menu: NSMenu, _ r: Updates.Release) {
-        let mi = add(menu, "Actualizar a \(r.version)", #selector(openDownload))
-        let dot = NSImage(size: NSSize(width: 9, height: 9), flipped: false) { rect in
-            NSColor(srgbRed: 0.94, green: 0.54, blue: 0.11, alpha: 1).setFill()
-            NSBezierPath(ovalIn: rect).fill()
-            return true
-        }
-        let attachment = NSTextAttachment()
-        attachment.image = dot
-        attachment.bounds = CGRect(x: 0, y: -0.5, width: 9, height: 9)
-        let title = NSMutableAttributedString(string: "Actualizar a \(r.version)  ")
-        title.append(NSAttributedString(attachment: attachment))
-        mi.attributedTitle = title
-    }
-
-    /// Downloaded and verified dmg waiting to be installed when the app quits (automatic updates).
-    private var stagedUpdate: String?
-
-    /// "Actualizar a X": downloads, verifies, installs and reopens the app. If anything fails it says why
-    /// and opens the download page instead.
-    @objc private func openDownload() {
-        guard let r = availableUpdate else { return }
-        if isRecording {
-            post("Ceibo Cap", body: "Terminá la grabación antes de actualizar.")
-            return
-        }
-        post("Ceibo Cap", body: "Descargando la versión \(r.version)…")
-        Task.detached {
-            let result = Updates.downloadAndVerify(version: r.version)
-            await MainActor.run {
-                switch result {
-                case .success(let dmg):
-                    if let failure = Updates.applyOnExit(dmg: dmg, relaunch: true) {
-                        self.updateFailed(failure, page: r.url)
-                    } else {
-                        self.stagedUpdate = nil
-                        self.post("Ceibo Cap", body: "Instalando; la app se reinicia sola.")
-                        NSApp.terminate(nil)
-                    }
-                case .failure(let failure):
-                    self.updateFailed(failure, page: r.url)
-                }
-            }
-        }
-    }
-
-    private func updateFailed(_ failure: Updates.Failure, page: String) {
-        post("Ceibo Cap", body: "No se pudo actualizar: \(failure).")
-        if let url = URL(string: page) { NSWorkspace.shared.open(url) }
-    }
-
-    /// When the app opens and once a day: looks for a newer version, remembers it, and announces
-    /// each new version a single time. With automatic updates on, it also stages the download.
-    private func scheduleUpdateChecks() {
-        Task.detached {
-            try? await Task.sleep(for: .seconds(10))
-            while !Task.isCancelled {
-                let latest = Updates.fetchLatest()
-                await MainActor.run {
-                    let current = Updates.currentVersion
-                    guard let r = latest, Updates.isNewer(current: current, latest: r.version) else {
-                        self.availableUpdate = nil
-                        return
-                    }
-                    self.availableUpdate = r
-                    if Prefs.notifiedVersion != r.version {
-                        Prefs.notifiedVersion = r.version
-                        self.post("Ceibo Cap", body: "Hay una versión nueva: \(r.version) (instalada: \(current)). Usá «Actualizar a \(r.version)» en el menú.")
-                    }
-                    if Prefs.autoUpdate, self.stagedUpdate == nil, !self.isRecording, Updates.installablePath != nil {
-                        self.stageUpdate(r)
-                    }
-                }
-                try? await Task.sleep(for: .seconds(24 * 60 * 60))
-            }
-        }
+    /// Sparkle's own UI: looks for a newer version, shows the notes and installs it.
+    @objc private func checkForUpdates() {
+        Updates.controller?.checkForUpdates(nil)
     }
 
     @objc private func setAppearance(_ sender: NSMenuItem) {
@@ -521,6 +438,30 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
         begin(target: app.bundleIdentifier)
     }
 
+    // MARK: Sparkle delegate: never interrupt a recording
+
+    func updater(_ updater: SPUUpdater, mayPerform updateCheck: SPUUpdateCheck) throws {
+        guard Updates.shouldAllowCheck(isRecording: isRecording, userInitiated: updateCheck == .updates) else {
+            throw NSError(domain: "dev.fcireza.ceibo.updates", code: 1,
+                          userInfo: [NSLocalizedDescriptionKey: "Hay una grabación en curso."])
+        }
+    }
+
+    /// After installing, the relaunch waits for the recording to stop.
+    func updater(_ updater: SPUUpdater, shouldPostponeRelaunchForUpdate item: SUAppcastItem, untilInvokingBlock installHandler: @escaping () -> Void) -> Bool {
+        guard Updates.shouldPostponeRelaunch(isRecording: isRecording) else { return false }
+        pendingRelaunch = installHandler
+        return true
+    }
+
+    private var pendingRelaunch: (() -> Void)?
+
+    private func recordingEnded() {
+        guard let go = pendingRelaunch else { return }
+        pendingRelaunch = nil
+        go()
+    }
+
     @objc private func stop() {
         guard let stream, !busy else { return }
         busy = true
@@ -532,6 +473,7 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
             self.monitor?.invalidate()
             self.setIcon(recording: false)
             self.busy = false
+            self.recordingEnded()
         }
     }
 
@@ -682,6 +624,7 @@ final class RecApp: NSObject, NSApplicationDelegate, NSMenuDelegate, SCStreamDel
         Task { @MainActor in
             self.stream = nil; self.output = nil
             self.ticker?.invalidate(); self.monitor?.invalidate(); self.setIcon(recording: false)
+            self.recordingEnded()
             self.alert("La grabación se detuvo: \(error.localizedDescription)")
         }
     }

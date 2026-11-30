@@ -14,7 +14,7 @@ shopt -s dotglob   # hidden files count as assets too (every loop over * below i
 fail=0
 err() { echo "release gate: $*" >&2; fail=1; }
 
-expected=("CeiboCap-${version}.dmg" "CeiboCap-${version}.dSYM.zip")
+expected=("CeiboCap-${version}.dmg" "CeiboCap-${version}.dSYM.zip" "appcast.xml")   # appcast.xml feeds Sparkle (S6)
 # Linux and Windows packages carry the architecture in the name: at least one of each when enabled,
 # and every match is an expected asset.
 platform_asset() {
