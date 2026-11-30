@@ -13,7 +13,7 @@ if [ "${CEIBO_UNIVERSAL:-}" = "1" ]; then
     cp "$(swift build -c release --triple "$arch-apple-macosx15.0" --scratch-path ".build/$arch" --show-bin-path)/ceibo" ".build/universal/ceibo-$arch"
   done
   lipo -create .build/universal/ceibo-arm64 .build/universal/ceibo-x86_64 -output .build/universal/ceibo
-  lipo -verify_arch .build/universal/ceibo arm64 x86_64 || { echo "error: the universal binary is missing an architecture" >&2; exit 1; }
+  lipo .build/universal/ceibo -verify_arch arm64 x86_64 || { echo "error: the universal binary is missing an architecture" >&2; exit 1; }
   BIN=.build/universal/ceibo
   ARTIFACTS=.build/arm64/artifacts
 else
