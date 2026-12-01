@@ -74,3 +74,23 @@ func shouldRequestMicrophone(_ access: MicrophoneAccess) -> Bool { access == .no
 
 /// Screen recording has no "not determined" state: ask only if not granted and never asked before.
 func shouldRequestScreenRecording(granted: Bool, alreadyAsked: Bool) -> Bool { !granted && !alreadyAsked }
+
+/// Settings that only make sense while their permission is granted (S10).
+enum DependentSetting: Equatable, Hashable {
+    case microphoneRow, notificationsSection
+}
+
+/// Dependent settings to hide. Depends on the permission state only, never on the stored option: a denied user must not
+/// be able to switch the microphone on. The microphone row hides unless authorized; the Notificaciones section hides
+/// when notifications are denied or not determined (quiet states count as granted, as in `missingPermissions`).
+/// Screen recording has no dependent setting.
+func hiddenSettings(microphone: MicrophoneAccess, notifications: NotificationAccess) -> Set<DependentSetting> {
+    var out: Set<DependentSetting> = []
+    if microphone != .authorized { out.insert(.microphoneRow) }
+    if notifications == .denied || notifications == .notDetermined { out.insert(.notificationsSection) }
+    return out
+}
+
+/// Whether a recording may capture the microphone: the option is on AND the permission is granted. The stored option is
+/// left untouched when the permission is missing; it simply has no effect until the permission is granted.
+func shouldCaptureMicrophone(optionOn: Bool, access: MicrophoneAccess) -> Bool { optionOn && access == .authorized }

@@ -65,3 +65,31 @@ import Testing
         #expect(!shouldRequestScreenRecording(granted: true, alreadyAsked: false))
     }
 }
+
+@Suite struct HiddenSettingsTests {
+    @Test func microphoneRowFollowsPermissionState() {
+        #expect(hiddenSettings(microphone: .authorized, notifications: .authorized).isEmpty)
+        for a in [MicrophoneAccess.denied, .restricted, .notDetermined] {
+            #expect(hiddenSettings(microphone: a, notifications: .authorized) == [.microphoneRow])
+        }
+    }
+
+    @Test func notificationsSectionFollowsPermissionState() {
+        for a in [NotificationAccess.denied, .notDetermined] {
+            #expect(hiddenSettings(microphone: .authorized, notifications: a) == [.notificationsSection])
+        }
+        #expect(hiddenSettings(microphone: .authorized, notifications: .other).isEmpty)
+    }
+
+    @Test func bothHiddenTogether() {
+        #expect(hiddenSettings(microphone: .denied, notifications: .denied) == [.microphoneRow, .notificationsSection])
+    }
+
+    @Test func microphoneCaptureNeedsOptionAndPermission() {
+        #expect(shouldCaptureMicrophone(optionOn: true, access: .authorized))
+        #expect(!shouldCaptureMicrophone(optionOn: false, access: .authorized))
+        for a in [MicrophoneAccess.denied, .restricted, .notDetermined] {
+            #expect(!shouldCaptureMicrophone(optionOn: true, access: a))
+        }
+    }
+}
