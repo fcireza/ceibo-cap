@@ -37,4 +37,9 @@ import Testing
         let e = groupWindowsByApp([w(42, "c", "Chrome", "A")])[0]
         #expect(RecordingTarget.window(bundleId: e.bundleId, windowID: e.windows[0].id).string == "c::42")
     }
+
+    @Test func windowTitlesComeNormalizedForDisplay() {
+        let r = groupWindowsByApp([w(1, "c", "Chrome", "  Hello\nWorld  ")])
+        #expect(r[0].windows == [AppWindow(id: 1, title: "Hello World")])
+    }
 }
