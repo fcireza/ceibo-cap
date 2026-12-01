@@ -39,7 +39,7 @@ brew trust fcireza/ceibo-cap     # Homebrew 7 o posterior
 brew install --cask ceibo-cap
 ```
 
-Los paquetes de Windows y Linux están en [GitHub Releases](https://github.com/fcireza/ceibo-cap/releases/latest); más detalles en [Instalación](docs/es/install.md).
+Los paquetes de Windows y Linux están en [GitHub Releases](https://github.com/fcireza/ceibo-cap/releases/latest); más detalles en [Instalación](docs/es/install.md). Si bajás el `.dmg` de macOS en vez de usar Homebrew, la primera vez hay que permitir la app en Ajustes del Sistema → Privacidad y seguridad → **Abrir igual** (está explicado en la [Instalación](docs/es/install.md)).
 
 ## Documentación
 
