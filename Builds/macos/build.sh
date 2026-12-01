@@ -5,13 +5,21 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."   # repo root
 PKG=Source/macOS
 OUT=Builds/out/macos
+# retry <command...>: runs it again once after 20 s if it fails (SwiftPM sometimes fails to download the
+# Sparkle binary artifact from GitHub). A second failure keeps its exit code.
+retry() {
+  "$@" && return 0
+  echo "warning: '$1 $2' failed; retrying once in 20 s (transient package download errors)" >&2
+  sleep 20
+  "$@"
+}
 # CEIBO_UNIVERSAL=1 builds an arm64 + x86_64 binary (Apple Silicon and Intel); the default is the host architecture.
 # Each architecture gets its own scratch path: SwiftPM writes both to the same product folder otherwise,
 # and the second build would overwrite the first (and its object files, which the dSYM needs).
 if [ "${CEIBO_UNIVERSAL:-}" = "1" ]; then
   mkdir -p "$PKG/.build/universal"
   for arch in arm64 x86_64; do
-    swift build --package-path "$PKG" -c release --triple "$arch-apple-macosx15.0" --scratch-path "$PKG/.build/$arch"
+    retry swift build --package-path "$PKG" -c release --triple "$arch-apple-macosx15.0" --scratch-path "$PKG/.build/$arch"
     cp "$(swift build --package-path "$PKG" -c release --triple "$arch-apple-macosx15.0" --scratch-path "$PKG/.build/$arch" --show-bin-path)/ceibo" "$PKG/.build/universal/ceibo-$arch"
   done
   lipo -create "$PKG/.build/universal/ceibo-arm64" "$PKG/.build/universal/ceibo-x86_64" -output "$PKG/.build/universal/ceibo"
@@ -20,7 +28,7 @@ if [ "${CEIBO_UNIVERSAL:-}" = "1" ]; then
   BIN="$PKG/.build/universal/ceibo"
   ARTIFACTS="$PKG/.build/arm64/artifacts"
 else
-  swift build --package-path "$PKG" -c release
+  retry swift build --package-path "$PKG" -c release
   BIN="$PKG/.build/release/ceibo"
   ARTIFACTS="$PKG/.build/artifacts"
 fi

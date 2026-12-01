@@ -29,7 +29,13 @@ jobs:
           plutil -lint Source/macOS/Info.plist
           ./Builds/release/test-release-scripts.sh
       - name: Build
-        run: swift build --package-path Source/macOS -c release
+        # One retry after 20 s: SwiftPM sometimes fails to download the Sparkle binary artifact (network flake).
+        run: |
+          swift build --package-path Source/macOS -c release || {
+            echo "swift build failed; retrying once in 20 s (transient package download errors)"
+            sleep 20
+            swift build --package-path Source/macOS -c release
+          }
       - name: Swift tests
         run: swift test --package-path Source/macOS
       - name: Bundle and package
