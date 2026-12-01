@@ -197,14 +197,16 @@ function upd(){const li=item('Actualizar a 0.2.0',{fn:()=>toast('Ceibo Cap','Abr
 function buildMenu(){menu.innerHTML='';
  if(rec){menu.append(item('Detener grabación  '+fmt(elapsed()),{head:1,k:S.shortcut,fn:stopRec}))}
  else{menu.append(item('Grabar pantalla completa',{head:1,k:S.shortcut,on:target==='screen',fn:()=>{target='screen';persist();startRec()}}));
-  /* design 04 says «app» on every system; on Windows and Linux the window list is still a placeholder (see the usage docs) */
+  /* «Grabar una app» (design 04, same on every system): each app once; an app with several windows expands to
+     «Todas las ventanas» and one entry per window title. A window target is `app::title` (WIN_SEP). */
+  const WIN_SEP='::',pick=id=>()=>{target=id;persist();startRec()};
   const sub=item('Grabar una app',{});sub.classList.add('sub');const ul=document.createElement('ul');ul.className='submenu';
-  /* apps con varias ventanas se despliegan: «Todas las ventanas» y cada ventana por su título */
   [{n:'Google Chrome',w:['Ceibo Cap · GitHub','Gmail — Bandeja de entrada']},{n:'Zoom'},{n:'Terminal'}].forEach(a=>{
-   if(!a.w){ul.append(item(a.n,{on:target===a.n,fn:()=>{target=a.n;persist();startRec()}}));return}
-   const li=item(a.n,{});li.classList.add('sub');const wl=document.createElement('ul');wl.className='submenu';
-   wl.append(item('Todas las ventanas',{on:target===a.n,fn:()=>{target=a.n;persist();startRec()}}),hr());
-   a.w.forEach(t=>{const id=a.n+'::'+t;wl.append(item(t,{on:target===id,fn:()=>{target=id;persist();startRec()}}))});
+   if(!a.w){ul.append(item(a.n,{on:target===a.n,fn:pick(a.n)}));return}
+   const mine=target===a.n||target.startsWith(a.n+WIN_SEP);   /* the parent shows the check when any of its windows is the target */
+   const li=item(a.n,{on:mine});li.classList.add('sub');const wl=document.createElement('ul');wl.className='submenu';
+   wl.append(item('Todas las ventanas',{on:target===a.n,fn:pick(a.n)}),hr());
+   a.w.forEach(t=>{const id=a.n+WIN_SEP+t;wl.append(item(t,{on:target===id,fn:pick(id)}))});
    li.append(wl);ul.append(li)});
   sub.append(ul);menu.append(sub);
   menu.append(hr(),item('Audio del sistema',{on:S.sys,fn:()=>{S.sys=!S.sys;persist();syncForm();toast('Audio del sistema',S.sys?'Activado':'Desactivado')}}),item('Micrófono',{on:S.mic,fn:()=>{S.mic=!S.mic;persist();syncForm();toast('Micrófono',S.mic?'Activado':'Desactivado')}}))}
