@@ -24,6 +24,9 @@ const SETTINGS_TIMEOUT_SECONDS = 5;
 const WINDOWS_TIMEOUT_SECONDS = 10;
 // Sondeo de avisos de poco espacio / archivo grande durante la grabación.
 const ALERT_POLL_SECONDS = 30;
+// Comprobación de actualizaciones: a los ~10 s de habilitar y luego una vez al día.
+const UPDATE_FIRST_CHECK_SECONDS = 10;
+const UPDATE_INTERVAL_SECONDS = 24 * 3600;
 
 // TODO(Wayland): la captura en Wayland debería usar la API D-Bus
 // `org.gnome.Shell.Screencast` (solo para el propio shell) o, de forma general, el
@@ -129,6 +132,8 @@ export default class CeiboExtension extends Extension {
         this._source = null;
         this._tickId = 0;
         this._alertId = 0;
+        this._updateTimerId = 0;
+        this._updateFirstId = 0;
         this._polling = false;
         this._warned = {disk: false, big: false};
         this._flags = notifyFlags(null);
@@ -169,6 +174,15 @@ export default class CeiboExtension extends Extension {
         Main.wm.addKeybinding('toggle-recording', this._gsettings,
             Meta.KeyBindingFlags.NONE, Shell.ActionMode.NORMAL, () => this._toggle());
         this._lastTargetId = this._gsettings.connect('changed::last-target', () => this._refreshMenu());
+        this._updateFirstId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, UPDATE_FIRST_CHECK_SECONDS, () => {
+            this._updateFirstId = 0;
+            this._checkForUpdate();
+            this._updateTimerId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, UPDATE_INTERVAL_SECONDS, () => {
+                this._checkForUpdate();
+                return GLib.SOURCE_CONTINUE;
+            });
+            return GLib.SOURCE_REMOVE;
+        });
         this._refreshState();
     }
 
@@ -186,6 +200,12 @@ export default class CeiboExtension extends Extension {
         }
         this._removeTick();
         this._removeAlertPoll();
+        for (const k of ['_updateFirstId', '_updateTimerId']) {
+            if (this[k]) {
+                GLib.Source.remove(this[k]);
+                this[k] = 0;
+            }
+        }
         if (this._proc)
             this._detachStop();
         if (this._killId) {
@@ -504,6 +524,17 @@ export default class CeiboExtension extends Extension {
         try {
             const proc = new Gio.Subprocess({argv: [app, '--settings'], flags: Gio.SubprocessFlags.NONE});
             proc.init(null);
+            // Al cerrarse Ajustes se recarga: un atajo cambiado ahí se aplica sin reabrir el menú.
+            const gen = this._gen;
+            proc.wait_async(this._cancellable, (p, res) => {
+                try {
+                    p.wait_finish(res);
+                } catch {
+                    return;
+                }
+                if (gen === this._gen)
+                    this._loadCeiboSettings();
+            });
         } catch (e) {
             this._notify('Ceibo Cap', `No se pudo abrir Ajustes: ${e.message}`);
         }
@@ -543,9 +574,9 @@ export default class CeiboExtension extends Extension {
 
     // ---- grabación ----
     _toggle() {
-        if (this._proc)
+        if (this._proc) {
             this._stop(false);
-        else {
+        } else {
             // Repite el último destino (ventana, app o pantalla), como macOS y Tauri.
             const {windowId, appName} = lastTargetToArgs(this._gsettings?.get_string('last-target'));
             this._start(windowId, appName);
