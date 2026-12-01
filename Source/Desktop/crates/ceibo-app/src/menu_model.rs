@@ -8,10 +8,7 @@ use ceibo_core::windows::AppGroup;
 pub const ID_RECORD_SCREEN: &str = "record_screen";
 pub const ID_WINDOWS: &str = "windows";
 pub const ID_WINDOW_PREFIX: &str = "window:";
-/// «Todas las ventanas» de una app con varias: `all:<id de su primera ventana>`.
-pub const ID_ALL_PREFIX: &str = "all:";
 pub const ID_APP_PREFIX: &str = "app:";
-pub const ALL_WINDOWS_TEXT: &str = "Todas las ventanas";
 pub const ID_NO_WINDOWS: &str = "no_windows";
 pub const ID_SYSTEM_AUDIO: &str = "system_audio";
 pub const ID_MIC: &str = "mic";
@@ -132,9 +129,8 @@ fn appearance_menu(current: Appearance) -> Entry {
 /// Menú en reposo, en el orden exacto del diseño.
 /// `update` es la versión nueva disponible, si se conoce: solo entonces aparece el ítem de actualizar.
 /// Contenido de «Grabar una app»: cada app una vez; con una sola ventana es un ítem simple (se
-/// graba directo) y con varias es un submenú «Todas las ventanas» + una entrada por ventana.
-/// En Windows y Linux no se puede grabar una app entera con ffmpeg: «Todas las ventanas» graba su
-/// primera ventana.
+/// graba directo) y con varias es un submenú con una entrada por ventana. ffmpeg no puede grabar
+/// una app entera en Windows ni en Linux: se graba solo la ventana que se elige.
 fn app_entries(settings: &Settings, apps: &[AppGroup]) -> Vec<Entry> {
     if apps.is_empty() {
         return vec![Entry::Item {
@@ -156,12 +152,12 @@ fn app_entries(settings: &Settings, apps: &[AppGroup]) -> Vec<Entry> {
         .filter_map(|app| match app.windows.as_slice() {
             [] => None,
             [only] => Some(window(&only.id, &app.app)),
-            [first, ..] => {
-                let mut items = vec![item(
-                    &format!("{ID_ALL_PREFIX}{}", first.id),
-                    ALL_WINDOWS_TEXT,
-                )];
-                items.extend(app.windows.iter().map(|w| window(&w.id, &w.title)));
+            _ => {
+                let items = app
+                    .windows
+                    .iter()
+                    .map(|w| window(&w.id, &w.title))
+                    .collect();
                 Some(Entry::Submenu {
                     id: format!("{ID_APP_PREFIX}{}", app.app),
                     text: app.app.clone(),
@@ -400,7 +396,7 @@ mod tests {
     }
 
     #[test]
-    fn an_app_with_several_windows_expands_with_all_windows_first() {
+    fn an_app_with_several_windows_expands_with_one_entry_per_window() {
         let s = Settings {
             last_target: "0x3".into(),
             ..Settings::default()
@@ -413,7 +409,6 @@ mod tests {
                 id: "app:Chrome".into(),
                 text: "Chrome".into(),
                 items: vec![
-                    item("all:0x1", "Todas las ventanas"),
                     check("window:0x1", "Correo", false),
                     check("window:0x3", "Mapa", true),
                 ],
