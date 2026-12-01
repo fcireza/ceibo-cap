@@ -181,6 +181,23 @@ export function lastTargetToArgs(value) {
     return none;
 }
 
+// Aviso cuando el último destino ya no existe (el mismo texto que la bandeja de Tauri).
+export const TARGET_GONE_MESSAGE = 'La ventana o app que habías elegido ya no está: se graba la pantalla completa.';
+
+// Qué grabar al repetir `last-target` (atajo o clic). `windows` es la lista de `parseWindowList`:
+// una ventana `0x…` tiene que seguir en la lista y `app:<nombre>` tiene que seguir teniendo ventanas;
+// si no, pantalla completa con `fellBack` (hay que avisar). Si la lista no está (null) o vino vacía
+// (falló el listado, falta xprop) se confía en el destino guardado y `ceibo-app` informa el error.
+export function resolveLastTarget(lastTarget, windows) {
+    const args = lastTargetToArgs(lastTarget);
+    if ((!args.windowId && !args.appName) || !Array.isArray(windows) || windows.length === 0)
+        return {args, fellBack: false};
+    const present = args.windowId
+        ? windows.some(a => a.windows.some(w => w.id.toLowerCase() === args.windowId.toLowerCase()))
+        : windows.some(a => a.app === args.appName && a.windows.length > 0);
+    return present ? {args, fellBack: false} : {args: {windowId: null, appName: null}, fellBack: true};
+}
+
 // ¿El ítem de la app padre lleva ✓? Sí si la app misma o alguna de sus ventanas es el `last-target`.
 export function appIsLastTarget(lastTarget, appName, windowIds) {
     return lastTarget === lastTargetForApp(appName) || windowIds.includes(lastTarget);

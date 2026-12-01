@@ -15,7 +15,7 @@ import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, acceleratorNeedsUpdate, shortcutLabel, parseWindowList, recordArgv, lastTargetForApp, lastTargetToArgs, appIsLastTarget, alertsToRaise, NO_WINDOWS_LABEL, ALL_WINDOWS_LABEL} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, acceleratorNeedsUpdate, shortcutLabel, parseWindowList, recordArgv, lastTargetForApp, resolveLastTarget, TARGET_GONE_MESSAGE, appIsLastTarget, alertsToRaise, NO_WINDOWS_LABEL, ALL_WINDOWS_LABEL} from './lib.js';
 
 const STOP_TIMEOUT_SECONDS = 10;
 // Tras disable(): ventana máxima antes de forzar la salida de la CLI.
@@ -128,6 +128,7 @@ export default class CeiboExtension extends Extension {
         this._windowItems = [];
         this._appItems = [];
         this._listingWindows = false;
+        this._resolvingTarget = false;
         this._shortcutLabels = [];
         this._source = null;
         this._tickId = 0;
@@ -224,6 +225,7 @@ export default class CeiboExtension extends Extension {
         this._windowItems = [];
         this._appItems = [];
         this._listingWindows = false;
+        this._resolvingTarget = false;
         this._shortcutLabels = [];
         this._gsettings = null;
         this._iconIdle = null;
@@ -578,9 +580,37 @@ export default class CeiboExtension extends Extension {
             this._stop(false);
         } else {
             // Repite el último destino (ventana, app o pantalla), como macOS y Tauri.
-            const {windowId, appName} = lastTargetToArgs(this._gsettings?.get_string('last-target'));
-            this._start(windowId, appName);
+            this._startLastTarget();
         }
+    }
+
+    // Antes de repetir una ventana o app comprueba con `ceibo-app windows --json` (async, con tiempo
+    // límite) que siga ahí; si ya no está graba la pantalla completa y avisa (resolveLastTarget).
+    async _startLastTarget() {
+        if (this._resolvingTarget || this._starting)
+            return;
+        const last = this._gsettings?.get_string('last-target');
+        const saved = resolveLastTarget(last, null).args;
+        const ceibo = this._findProgram('ceibo-app');
+        if ((!saved.windowId && !saved.appName) || !ceibo || !this._support().allowed) {
+            this._start(saved.windowId, saved.appName);   // _start avisa si falta algo
+            return;
+        }
+        const gen = this._gen;
+        this._resolvingTarget = true;
+        let text = null;
+        try {
+            text = await runCapture([ceibo, 'windows', '--json'], this._cancellable, WINDOWS_TIMEOUT_SECONDS);
+        } finally {
+            if (gen === this._gen)
+                this._resolvingTarget = false;
+        }
+        if (gen !== this._gen)
+            return;
+        const {args, fellBack} = resolveLastTarget(last, text === null ? null : parseWindowList(text));
+        if (fellBack)
+            this._notify('Ceibo Cap', TARGET_GONE_MESSAGE);
+        this._start(args.windowId, args.appName);
     }
 
     async _start(windowId = null, appName = null) {
