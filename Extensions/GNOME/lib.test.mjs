@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, shortcutLabel, acceleratorNeedsUpdate, parseWindowList, recordArgv, NO_WINDOWS_LABEL} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, shortcutLabel, acceleratorNeedsUpdate, parseWindowList, recordArgv, lastTargetForApp, NO_WINDOWS_LABEL, ALL_WINDOWS_LABEL} from './lib.js';
 
 test('formatElapsed', () => {
     assert.equal(formatElapsed(0), '00:00');
@@ -207,8 +207,26 @@ test('recordArgv: pantalla completa o una ventana', () => {
     assert.deepEqual(recordArgv('c', 'screen'), ['c', 'record']);
 });
 
+test('recordArgv: «Todas las ventanas» pasa el nombre de la app, sin geometría', () => {
+    assert.deepEqual(recordArgv('/bin/ceibo-app', null, 'Firefox'), ['/bin/ceibo-app', 'record', '--app', 'Firefox']);
+    assert.deepEqual(recordArgv('c', undefined, 'Google Chrome'), ['c', 'record', '--app', 'Google Chrome']);
+    // una ventana tiene prioridad; nombres vacíos o que parecerían una opción nunca llegan al argv
+    assert.deepEqual(recordArgv('c', '0x1', 'Firefox'), ['c', 'record', '--window', '0x1']);
+    for (const bad of ['', '  ', '--output', null, 5, 'a\0b'])
+        assert.deepEqual(recordArgv('c', null, bad), ['c', 'record']);
+    assert.equal(lastTargetForApp('Firefox'), 'app:Firefox');
+});
+
+test('parseWindowList ignora los campos de geometría que añade `windows --json` (x, y, width, height)', () => {
+    const raw = fixture('windows.json');
+    assert.match(raw, /"width": 800/);
+    const apps = parseWindowList(raw);
+    assert.deepEqual(Object.keys(apps[0].windows[0]).sort(), ['id', 'title']);
+});
+
 test('textos del submenú «Grabar una app»', () => {
     assert.equal(NO_WINDOWS_LABEL, 'No hay ventanas disponibles');
+    assert.equal(ALL_WINDOWS_LABEL, 'Todas las ventanas');
 });
 
 test('extension.js wires the app/window list (source-level contract)', () => {
@@ -220,8 +238,10 @@ test('extension.js wires the app/window list (source-level contract)', () => {
     assert.match(load, /runCapture\(\[ceibo, 'windows', '--json'\]/);
     assert.match(load, /gen !== this\._gen/);
     // clicking records through the existing start path with the window id
-    assert.match(src, /argv: recordArgv\(ceibo, windowId\)/);
-    assert.match(src, /this\._start\(id\)/);
+    assert.match(src, /this\._start\(appName === null \? id : null, appName\)/);
+    // «Todas las ventanas» is the first entry of the nested app submenu and only passes the name
+    assert.match(src, /sub\.addMenuItem\(nested\);\s*add\(nested\.menu, ALL_WINDOWS_LABEL, lastTargetForApp\(app\.app\), app\.app\);/);
+    assert.match(src, /argv: recordArgv\(ceibo, windowId, appName\)/);
     // items are destroyed and the references cleared in disable()
     assert.match(src, /sub\.removeAll\(\)/);
     assert.match(src.slice(src.indexOf('    disable() {')), /this\._windowItems = \[\]/);
