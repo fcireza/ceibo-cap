@@ -1,4 +1,6 @@
 import AppKit
+import AVFoundation
+import CoreGraphics
 import ServiceManagement
 import SwiftUI
 
@@ -67,9 +69,23 @@ final class SettingsModel: ObservableObject {
     /// Real macOS notification state for Ceibo Cap; nil until read (headless snapshots never read it).
     @Published private(set) var notificationAccess: NotificationAccess?
 
-    func refreshNotificationAccess() {
-        Task { notificationAccess = await NotificationStatus.current() }
+    /// Permissions to list in the "Faltan permisos" block; empty hides it.
+    @Published private(set) var missing: [Permission] = []
+
+    /// Re-reads every permission (window appears, app becomes active again after System Settings).
+    func refreshPermissions() {
+        Task {
+            let n = await NotificationStatus.current()
+            notificationAccess = n
+            missing = missingPermissions(
+                screenRecording: CGPreflightScreenCaptureAccess(),
+                microphone: microphoneAccess(AVCaptureDevice.authorizationStatus(for: .audio)),
+                microphoneWanted: Prefs.mic, notifications: n)
+        }
     }
+
+    /// Snapshot-only (CEIBO_SNAPSHOT_PERMISSIONS=missing): shows the block with every row.
+    func showAllPermissionsMissing() { missing = Permission.allCases }
     /// Applies at once (not part of the draft): a look preference needs no Guardar.
     @Published var appearance = Prefs.appearance {
         didSet { Prefs.appearance = appearance; NSApp.appearance = appearance.nsAppearance }
@@ -278,6 +294,7 @@ struct SettingsView: View {
             VStack(spacing: 0) {
                 Form {
                     Group {
+                        permissions
                         quality
                         general
                         sound
@@ -294,6 +311,25 @@ struct SettingsView: View {
         }
         .frame(width: 540, height: height)
         .background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    @ViewBuilder private var permissions: some View {
+        if !model.missing.isEmpty {
+            Section {
+                Caption(PermissionsNotice.explanation)
+                ForEach(model.missing, id: \.self) { p in
+                    LabeledContent {
+                        Button(PermissionsNotice.buttonTitle) { openSystemSettings(p.settingsURL) }
+                            .accessibilityLabel(PermissionsNotice.buttonLabel)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(p.title)
+                            Caption(p.caption)
+                        }
+                    }
+                }
+            } header: { Text(PermissionsNotice.title) }
+        }
     }
 
     private var quality: some View {
@@ -482,9 +518,17 @@ final class SettingsWindow {
     /// CGWindowID of the window while it exists, so the capture filter can exclude it.
     var windowNumber: Int? { window?.windowNumber }
 
+    private var activeObserver: NSObjectProtocol?
+
     func show() {
         model.reload()
-        model.refreshNotificationAccess()
+        model.refreshPermissions()
+        if activeObserver == nil {
+            // The user comes back from System Settings: re-read the permissions.
+            activeObserver = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.model.refreshPermissions() }
+            }
+        }
         if window == nil {
             let w = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
             w.title = "Ajustes"

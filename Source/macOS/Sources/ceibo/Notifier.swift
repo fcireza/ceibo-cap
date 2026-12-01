@@ -42,6 +42,13 @@ enum NotificationStatus {
     if let error { NSLog("Ceibo Cap: could not schedule a notification: %@", error.localizedDescription) }
 }
 
+/// Opens a System Settings deep link; the notifications pane falls back to its legacy id.
+@MainActor func openSystemSettings(_ link: String) {
+    if link == NotificationStatus.settingsURL { NotificationStatus.openSystemSettings(); return }
+    guard let url = URL(string: link) else { return }
+    NSWorkspace.shared.open(url)
+}
+
 @MainActor
 extension RecApp {
     func post(_ title: String, body: String, category: String? = nil, userInfo: [String: Any] = [:]) {
