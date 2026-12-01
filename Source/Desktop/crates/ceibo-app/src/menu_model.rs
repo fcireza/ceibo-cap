@@ -9,6 +9,15 @@ pub const ID_RECORD_SCREEN: &str = "record_screen";
 pub const ID_WINDOWS: &str = "windows";
 pub const ID_WINDOW_PREFIX: &str = "window:";
 pub const ID_APP_PREFIX: &str = "app:";
+/// «Todas las ventanas» de una app (solo Linux): `all:<app>`.
+pub const ID_ALL_PREFIX: &str = "all:";
+/// `last_target` de «Todas las ventanas»: `app:<app>`.
+pub const LAST_APP_PREFIX: &str = "app:";
+
+/// ¿Este sistema ofrece «Todas las ventanas»? Solo Linux (X11): en Windows y macOS no se muestra.
+pub fn all_windows_supported() -> bool {
+    cfg!(target_os = "linux")
+}
 pub const ID_NO_WINDOWS: &str = "no_windows";
 pub const ID_SYSTEM_AUDIO: &str = "system_audio";
 pub const ID_MIC: &str = "mic";
@@ -129,7 +138,7 @@ fn appearance_menu(current: Appearance) -> Entry {
 /// Contenido de «Grabar una app»: cada app una vez; con una sola ventana es un ítem simple (se
 /// graba directo) y con varias es un submenú con una entrada por ventana. ffmpeg no puede grabar
 /// una app entera en Windows ni en Linux: se graba solo la ventana que se elige.
-fn app_entries(settings: &Settings, apps: &[AppGroup]) -> Vec<Entry> {
+fn app_entries(settings: &Settings, apps: &[AppGroup], all_windows: bool) -> Vec<Entry> {
     if apps.is_empty() {
         return vec![Entry::Item {
             id: ID_NO_WINDOWS.into(),
@@ -151,10 +160,16 @@ fn app_entries(settings: &Settings, apps: &[AppGroup]) -> Vec<Entry> {
             [] => None,
             [only] => Some(window(&only.id, &app.app)),
             _ => {
-                let items = app
-                    .windows
-                    .iter()
-                    .map(|w| window(&w.id, &w.title))
+                let all = all_windows.then(|| {
+                    check(
+                        &format!("{ID_ALL_PREFIX}{}", app.app),
+                        ALL_WINDOWS_TEXT,
+                        settings.last_target == format!("{LAST_APP_PREFIX}{}", app.app),
+                    )
+                });
+                let items = all
+                    .into_iter()
+                    .chain(app.windows.iter().map(|w| window(&w.id, &w.title)))
                     .collect();
                 Some(Entry::Submenu {
                     id: format!("{ID_APP_PREFIX}{}", app.app),
@@ -169,7 +184,19 @@ fn app_entries(settings: &Settings, apps: &[AppGroup]) -> Vec<Entry> {
 /// Menú en reposo, en el orden exacto del diseño.
 /// `update` es la versión nueva disponible, si se conoce: solo entonces aparece el ítem de actualizar.
 pub fn idle_entries(settings: &Settings, apps: &[AppGroup], update: Option<&str>) -> Vec<Entry> {
-    let window_items = app_entries(settings, apps);
+    idle_entries_for(settings, apps, update, all_windows_supported())
+}
+
+pub const ALL_WINDOWS_TEXT: &str = "Todas las ventanas";
+
+/// Como `idle_entries`, con «Todas las ventanas» explícito (las pruebas cubren ambos sistemas).
+pub fn idle_entries_for(
+    settings: &Settings,
+    apps: &[AppGroup],
+    update: Option<&str>,
+    all_windows: bool,
+) -> Vec<Entry> {
+    let window_items = app_entries(settings, apps, all_windows);
     let record = check(
         ID_RECORD_SCREEN,
         "Grabar pantalla completa",
@@ -397,13 +424,57 @@ mod tests {
     }
 
     #[test]
+    fn on_linux_the_expanded_app_starts_with_all_windows() {
+        let s = Settings {
+            last_target: "app:Chrome".into(),
+            ..Settings::default()
+        };
+        let apps = [
+            app("Chrome", &[("0x1", "Correo"), ("0x3", "Mapa")]),
+            app("XTerm", &[("0x2", "xterm")]),
+        ];
+        let items = windows_submenu(&idle_entries_for(&s, &apps, None, true));
+        assert_eq!(
+            items,
+            [
+                Entry::Submenu {
+                    id: "app:Chrome".into(),
+                    text: "Chrome".into(),
+                    items: vec![
+                        check("all:Chrome", "Todas las ventanas", true),
+                        check("window:0x1", "Correo", false),
+                        check("window:0x3", "Mapa", false),
+                    ],
+                },
+                // una app con una sola ventana se graba directo, sin «Todas las ventanas»
+                check("window:0x2", "XTerm", false),
+            ]
+        );
+    }
+
+    #[test]
+    fn without_all_windows_support_the_menu_is_per_window_only() {
+        let apps = [app("Chrome", &[("0x1", "Correo"), ("0x3", "Mapa")])];
+        let items = windows_submenu(&idle_entries_for(&Settings::default(), &apps, None, false));
+        let Entry::Submenu { items, .. } = &items[0] else {
+            panic!("submenú esperado");
+        };
+        assert_eq!(items.len(), 2);
+        assert!(!items.iter().any(
+            |e| matches!(e, Entry::Item { id, text, .. } if id.starts_with("all:") || text == "Todas las ventanas")
+        ));
+        // la compilación actual sigue la regla: solo Linux
+        assert_eq!(all_windows_supported(), cfg!(target_os = "linux"));
+    }
+
+    #[test]
     fn an_app_with_several_windows_expands_with_one_entry_per_window() {
         let s = Settings {
             last_target: "0x3".into(),
             ..Settings::default()
         };
         let apps = [app("Chrome", &[("0x1", "Correo"), ("0x3", "Mapa")])];
-        let items = windows_submenu(&idle_entries(&s, &apps, None));
+        let items = windows_submenu(&idle_entries_for(&s, &apps, None, false));
         assert_eq!(
             items,
             [Entry::Submenu {

@@ -43,13 +43,28 @@ pub struct Resolved {
 /// lista todavía sin hacer (`listed == false`, p. ej. recién abierta la app) no se puede saber:
 /// se confía en el id guardado y, si ya no existe, ffmpeg lo avisa al arrancar. Con la lista
 /// hecha y la ventana ausente se vuelve a la pantalla y `fell_back` pide avisar al usuario.
-pub fn resolve_target(last: &str, groups: &[AppGroup], listed: bool) -> Resolved {
+pub fn resolve_target(
+    last: &str,
+    groups: &[AppGroup],
+    listed: bool,
+    screen: Option<(u32, u32)>,
+) -> Resolved {
     let ok = |target| Resolved {
         target,
         fell_back: false,
     };
     if last == "screen" || last.is_empty() {
         ok(Target::Screen)
+    } else if let Some(name) = last.strip_prefix(crate::menu_model::LAST_APP_PREFIX) {
+        // «Todas las ventanas»: el área se calcula con las ventanas de ahora; si la app ya no
+        // tiene ventanas visibles se vuelve a la pantalla y se avisa.
+        match screen.and_then(|s| ceibo_core::windows::app_area(groups, name, s)) {
+            Some(area) => ok(Target::AppArea(area)),
+            None => Resolved {
+                target: Target::Screen,
+                fell_back: true,
+            },
+        }
     } else if !listed || contains(groups, last) {
         ok(Target::Window(last.to_string()))
     } else {
@@ -63,7 +78,7 @@ pub fn resolve_target(last: &str, groups: &[AppGroup], listed: bool) -> Resolved
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ceibo_core::windows::WindowEntry;
+    use ceibo_core::windows::{Rect, WindowEntry};
 
     fn groups() -> Vec<AppGroup> {
         vec![AppGroup {
@@ -89,8 +104,39 @@ mod tests {
     }
 
     #[test]
+    fn last_app_resolves_to_its_current_area_or_falls_back() {
+        let mut g = groups();
+        g[0].windows[0].geometry = Some(Rect {
+            x: 10,
+            y: 20,
+            width: 301,
+            height: 200,
+        });
+        let area = Resolved {
+            target: Target::AppArea(Rect {
+                x: 10,
+                y: 20,
+                width: 300,
+                height: 200,
+            }),
+            fell_back: false,
+        };
+        let fell = Resolved {
+            target: Target::Screen,
+            fell_back: true,
+        };
+        let s = Some((1920, 1080));
+        assert_eq!(resolve_target("app:firefox", &g, true, s), area);
+        // la app ya no está, no tiene ventanas visibles o no se conoce la pantalla
+        assert_eq!(resolve_target("app:Chrome", &g, true, s), fell);
+        assert_eq!(resolve_target("app:Firefox", &groups(), true, s), fell);
+        assert_eq!(resolve_target("app:Firefox", &g, true, None), fell);
+        assert_eq!(resolve_target("app:Firefox", &[], true, s), fell);
+    }
+
+    #[test]
     fn last_target_falls_back_to_the_screen_when_the_window_is_gone() {
-        let r = |last, g: &[AppGroup], listed| resolve_target(last, g, listed);
+        let r = |last, g: &[AppGroup], listed| resolve_target(last, g, listed, None);
         let win = |id: &str| Resolved {
             target: Target::Window(id.into()),
             fell_back: false,

@@ -67,14 +67,16 @@ impl<T> RecorderState<T> {
 }
 
 /// Nuevo `last_target` a persistir tras un arranque exitoso (`None` si no cambia).
-fn last_target_to_persist(current: &str, target: &Target) -> Option<String> {
-    let new = match target {
-        Target::Screen => "screen",
-        Target::Window(id) => id.as_str(),
-        // El nombre de la app lo conoce quien arranca (ver `start_app_area`).
-        Target::AppArea(_) => return None,
+/// `app` es el nombre de la app cuando el destino es «Todas las ventanas» (se guarda `app:<app>`);
+/// sin nombre un área no cambia el último destino.
+fn last_target_to_persist(current: &str, target: &Target, app: Option<&str>) -> Option<String> {
+    let new = match (target, app) {
+        (Target::Screen, _) => "screen".to_string(),
+        (Target::Window(id), _) => id.clone(),
+        (Target::AppArea(_), Some(name)) => format!("{}{name}", crate::menu_model::LAST_APP_PREFIX),
+        (Target::AppArea(_), None) => return None,
     };
-    (new != current).then(|| new.to_string())
+    (new != current).then_some(new)
 }
 
 /// Carga, cambia solo `last_target` y guarda.
@@ -115,20 +117,32 @@ pub fn toggle(app: &AppHandle) {
         stop_async(app);
     } else if idle {
         let last = Settings::load(&app.state::<AppState>().settings_path).last_target;
-        let resolved = {
+        let is_app = last.starts_with(crate::menu_model::LAST_APP_PREFIX);
+        let (mut groups, mut listed) = {
             let state = app.state::<AppState>();
             let cache = state.windows.lock().ok();
-            crate::window_list::resolve_target(
-                &last,
-                cache.as_ref().map_or(&[][..], |c| c.groups.as_slice()),
+            (
+                cache.as_ref().map(|c| c.groups.clone()).unwrap_or_default(),
                 cache.as_ref().is_some_and(|c| c.last_listed.is_some()),
             )
         };
+        if is_app && !listed {
+            // Un área necesita la geometría de ahora: sin lista todavía se lista aquí mismo.
+            groups =
+                std::panic::catch_unwind(ceibo_core::windows::list_grouped).unwrap_or_default();
+            listed = true;
+        }
+        let screen = if is_app {
+            ceibo_core::windows::x11_screen_size()
+        } else {
+            None
+        };
+        let resolved = crate::window_list::resolve_target(&last, &groups, listed, screen);
         if resolved.fell_back {
             notify::info(
                 app,
                 "Ceibo Cap",
-                "La ventana que habías elegido ya no está: se graba la pantalla completa.",
+                "La ventana o app que habías elegido ya no está: se graba la pantalla completa.",
             );
         }
         start(app, resolved.target);
@@ -136,6 +150,37 @@ pub fn toggle(app: &AppHandle) {
 }
 
 pub fn start(app: &AppHandle, target: Target) {
+    start_named(app, target, None);
+}
+
+/// «Todas las ventanas» de la app `name`: el área se calcula al hacer clic con las ventanas de la
+/// caché; si la app ya no tiene ventanas visibles se avisa y no se graba. Corre en otro hilo
+/// porque leer el tamaño de la pantalla lanza `xwininfo`.
+pub fn start_app_area(app: &AppHandle, name: String) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let area = {
+            let state = app.state::<AppState>();
+            let groups = state
+                .windows
+                .lock()
+                .map(|c| c.groups.clone())
+                .unwrap_or_default();
+            ceibo_core::windows::x11_screen_size()
+                .and_then(|screen| ceibo_core::windows::app_area(&groups, &name, screen))
+        };
+        match area {
+            Some(area) => start_named(&app, Target::AppArea(area), Some(&name)),
+            None => notify::info(
+                &app,
+                "Ceibo Cap",
+                &format!("«{name}» ya no tiene ventanas visibles: no se graba nada."),
+            ),
+        }
+    });
+}
+
+fn start_named(app: &AppHandle, target: Target, app_name: Option<&str>) {
     let state = app.state::<AppState>();
     let Ok(mut guard) = state.recorder.lock() else {
         return;
@@ -209,7 +254,7 @@ pub fn start(app: &AppHandle, target: Target) {
             });
             tray::show_recording(app, 0);
             drop(guard);
-            if let Some(last) = last_target_to_persist(&settings.last_target, &target) {
+            if let Some(last) = last_target_to_persist(&settings.last_target, &target, app_name) {
                 persist_last_target(&state.settings_path, last);
             }
             if settings.notify_start {
@@ -469,14 +514,32 @@ mod tests {
 
     #[test]
     fn last_target_persisted_only_when_changed() {
-        assert_eq!(last_target_to_persist("screen", &Target::Screen), None);
+        let area = Target::AppArea(ceibo_core::windows::Rect {
+            x: 0,
+            y: 0,
+            width: 2,
+            height: 2,
+        });
         assert_eq!(
-            last_target_to_persist("screen", &Target::Window("0x1".into())),
+            last_target_to_persist("screen", &Target::Screen, None),
+            None
+        );
+        assert_eq!(
+            last_target_to_persist("screen", &Target::Window("0x1".into()), None),
             Some("0x1".into())
         );
         assert_eq!(
-            last_target_to_persist("0x1", &Target::Screen),
+            last_target_to_persist("0x1", &Target::Screen, None),
             Some("screen".into())
         );
+        assert_eq!(
+            last_target_to_persist("screen", &area, Some("Chrome")),
+            Some("app:Chrome".into())
+        );
+        assert_eq!(
+            last_target_to_persist("app:Chrome", &area, Some("Chrome")),
+            None
+        );
+        assert_eq!(last_target_to_persist("0x1", &area, None), None);
     }
 }
