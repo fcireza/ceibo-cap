@@ -14,7 +14,7 @@ Clic derecho sobre el ícono (en Linux, sin la extensión de GNOME, un clic). Es
 
 | Ítem | Qué hace |
 | --- | --- |
-| **Grabar pantalla completa** | Graba toda la pantalla. Lleva una ✓ si es el destino actual. En macOS muestra a la derecha el atajo guardado (también en **Detener grabación**). |
+| **Grabar pantalla completa** | Graba toda la pantalla. Lleva una ✓ si es el destino actual. En todos los sistemas muestra a la derecha el atajo guardado (por ejemplo `⌥⌘R` en macOS o `Ctrl+Alt+R` en Windows y Linux), y lo mismo hace **Detener grabación**. |
 | **Grabar una app** | Elige una app (macOS) o una ventana (Windows y Linux). En Windows y Linux la lista de ventanas todavía no está disponible. |
 | **Audio del sistema** | Activa o desactiva lo que suena en el equipo. |
 | **Micrófono** | Activa o desactiva tu voz. |
@@ -23,7 +23,7 @@ Clic derecho sobre el ícono (en Linux, sin la extensión de GNOME, un clic). Es
 | **Ajustes…** | Abre la ventana de [Ajustes](settings.md). Siempre disponible, también grabando; en macOS la ventana no sale en el video. |
 | **Salir** | Cierra Ceibo Cap. Si estás grabando, primero detiene y guarda. |
 
-Mientras graba, el menú muestra **Detener grabación mm:ss** en lugar de las opciones de grabar, y esconde **Audio del sistema** y **Micrófono** (se eligen antes de empezar). Es igual en todos los sistemas. Después de detener, durante unos segundos dice **Guardando…** hasta que el archivo se cierra del todo.
+Mientras graba, el menú muestra **Detener grabación mm:ss** (con el atajo guardado a la derecha, como en **Grabar pantalla completa**) en lugar de las opciones de grabar, y esconde **Audio del sistema** y **Micrófono** (se eligen antes de empezar). Es igual en todos los sistemas. Después de detener, durante unos segundos dice **Guardando…** hasta que el archivo se cierra del todo.
 
 ## Dónde quedan los videos
 
