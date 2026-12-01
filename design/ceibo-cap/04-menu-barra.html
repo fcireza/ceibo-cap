@@ -37,7 +37,9 @@ kbd{font:12px ui-monospace,Menlo,monospace}
  <div class="bar" aria-hidden="true"><span class="logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-15.99 0.14 103.40 103.40"><defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7a3a"/><stop offset=".55" stop-color="#ec3a22"/><stop offset="1" stop-color="#b8161c"/></linearGradient><linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb04a"/><stop offset=".6" stop-color="#ff6a2c"/><stop offset="1" stop-color="#e8351e"/></linearGradient></defs><g transform="translate(50 90)"><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="#8e8e93" fill-opacity="0.55" transform="rotate(11)"/><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="#8e8e93" fill-opacity="0.78" transform="rotate(0)"/><path d="M0 0C-30 -16 -36 -52 -9 -76C-24 -50 -17 -22 0 0Z" fill="#8e8e93" fill-opacity="1" transform="rotate(-11)"/><circle r="8" cy="-1" fill="#8e8e93"/></g></svg></span><span>vie 13:02</span></div>
  <ul class="menu" role="menu" aria-label="Rec">
   <li role="menuitem" tabindex="0" class="on head">Grabar pantalla completa<span class="k">⌥⌘R</span></li>
-  <li role="menuitem" tabindex="0" class="sub">Grabar una app</li>
+  <li role="menuitem" aria-haspopup="menu" tabindex="0" class="sub">Grabar una app<ul class="submenu" role="menu" aria-label="Grabar una app">
+   <li role="menuitem" aria-haspopup="menu" tabindex="0" class="sub">Google Chrome<ul class="submenu" role="menu" aria-label="Ventanas de Google Chrome"><li role="menuitem" tabindex="0">Todas las ventanas</li><hr><li role="menuitem" tabindex="0">Ceibo Cap · GitHub</li><li role="menuitem" tabindex="0">Gmail — Bandeja de entrada</li></ul></li>
+   <li role="menuitem" tabindex="0">Zoom</li><li role="menuitem" tabindex="0">Terminal</li></ul></li>
   <hr>
   <li role="menuitem" tabindex="0" class="on">Audio del sistema</li>
   <li role="menuitem" tabindex="0">Micrófono</li>
@@ -49,6 +51,7 @@ kbd{font:12px ui-monospace,Menlo,monospace}
   <hr>
   <li role="menuitem" tabindex="0">Salir<span class="k">⌘Q</span></li>
  </ul>
+ <p class="note"><b>Grabar una app</b> lista cada app una sola vez; si tiene más de una ventana (por ejemplo dos de Chrome), se despliega con <b>Todas las ventanas</b> y cada ventana por su título (en un navegador, el de la pestaña activa). Una app con una sola ventana se graba directo. Vale igual en macOS, Windows y Linux.</p>
  <p class="note"><b>El mismo menú en macOS, Windows y Linux/GNOME</b> (solo cambian los atajos: ⌘ en Mac, Ctrl en los otros). <strong>Grabar</strong> y <strong>Detener</strong> muestran el atajo guardado en Ajustes (editable), para que se sepa que existe. Clic izquierdo en el ícono: graba lo último elegido (en Linux sin extensión el clic abre el menú y el primer ítem graba). Clic derecho: este menú. Calidad, General, Sonido, Video y Notificaciones viven en <b>Ajustes…</b>. El último archivo se abre desde el aviso «Grabación guardada» o desde la carpeta. <b>«Actualizar a 0.2.0 ●»</b> aparece solo cuando hay una versión nueva (con un punto naranja) y no se muestra mientras grabás; un clic abre la descarga.</p>
 </figure>
 <figure aria-label="Menú grabando">
