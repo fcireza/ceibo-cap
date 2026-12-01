@@ -17,4 +17,4 @@ Other documents in the repository: [Releasing](../RELEASING.md), [Linux and Wind
 
 ## Status in one line
 
-macOS is the most complete platform. Windows and Linux build and pass their tests in CI, but **have not been tried on a real machine yet**; Linux records with X11 only and Windows system audio (WASAPI loopback) builds but has not been tried with real sound.
+macOS is the most complete platform. Windows and Linux build and pass their tests in CI, but **have not been tried on a real machine yet**; Linux records with X11 only and Windows system audio (WASAPI loopback) exists and builds, but has not been tried with real sound.

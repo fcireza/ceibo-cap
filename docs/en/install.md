@@ -63,11 +63,11 @@ cargo build --release -p ceibo-app
 .\target\release\ceibo-app.exe        # tray + Settings
 ```
 
-System audio is not available yet: it records without it and the app warns you. For the microphone you must give the device (the `CEIBO_MIC_DEVICE` variable).
+System audio is captured with WASAPI loopback (if it cannot open, it records without it and the app warns you). The microphone uses the first `dshow` device that `ffmpeg` lists; to pick another, set the `CEIBO_MIC_DEVICE` variable.
 
 ## Linux
 
-Requirements: `ffmpeg`, Rust and, for the tray app, `libwebkit2gtk-4.1` and `libayatana-appindicator`. You need an **X11** session: Wayland is not supported yet.
+Requirements: `ffmpeg`, Rust and, for the tray app, `libwebkit2gtk-4.1` and `libayatana-appindicator`. You need an **X11** session: on Wayland the app says so and does not record (not supported yet).
 
 ```sh
 cd rust

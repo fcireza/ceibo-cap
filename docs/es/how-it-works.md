@@ -20,7 +20,7 @@ Source/macOS/                 Source/Desktop/crates/ceibo-core     Extensions/GN
 | --- | --- | --- | --- |
 | macOS 15+ | ScreenCaptureKit y su grabador de archivos: pantalla completa o una app, y escribe el MP4 con el audio. | Sí, sin drivers | Sí |
 | Linux (X11) | `ffmpeg` con `x11grab`; una ventana con `-window_id`. | Sí, la fuente monitor de PulseAudio o PipeWire | Sí, `default` |
-| Windows | `ffmpeg` con `gdigrab`. | **No todavía** (graba sin él) | Sí, `dshow`, hay que indicar el dispositivo |
+| Windows | `ffmpeg` con `gdigrab`. | Sí (WASAPI loopback; si no se puede abrir, graba sin él y avisa) | Sí, `dshow`: el primer dispositivo que lista `ffmpeg`, o el de `CEIBO_MIC_DEVICE` |
 
 En Windows y Linux la codificación es H.264 (`libx264`, `veryfast`, `crf 23`) o HEVC (`libx265`, `crf 28`), siempre `yuv420p`, con audio AAC y el MP4 **fragmentado**, de modo que una detención brusca deje un archivo reproducible. Para detener, la app le escribe `q` a `ffmpeg` y espera hasta 10 segundos; si no termina, lo cierra a la fuerza.
 

@@ -20,7 +20,7 @@
 | Síntoma | Causa probable | Solución |
 | --- | --- | --- |
 | «No se encontró ffmpeg» | `ffmpeg` no está en el `PATH` | `winget install ffmpeg` y reabrí la terminal o la app. |
-| La grabación no tiene el audio del sistema | Windows: no había una salida de audio predeterminada o no se pudo abrir la captura | La app avisa y graba sin él. Revisá que haya una salida de audio activa y volvé a grabar. El audio de Windows todavía no se probó en una máquina real. |
+| La grabación no tiene el audio del sistema | Windows: no había una salida de audio predeterminada o no se pudo abrir la captura | La app avisa y graba sin él (el audio del sistema usa WASAPI loopback). Revisá que haya una salida de audio activa y volvé a grabar. El audio de Windows todavía no se probó en una máquina real. |
 | «En Windows hace falta indicar el micrófono.» | El micrófono necesita el nombre del dispositivo `dshow` | Definí la variable `CEIBO_MIC_DEVICE`. Ver los nombres con `ffmpeg -list_devices true -f dshow -i dummy`. |
 | El ícono no se ve en la bandeja | Windows lo esconde bajo la flecha ⌃ | Arrastralo a la barra o fijalo desde la configuración de la barra de tareas. |
 
@@ -28,7 +28,7 @@
 
 | Síntoma | Causa probable | Solución |
 | --- | --- | --- |
-| No graba y dice que Wayland no está disponible | La captura en Wayland todavía no está soportada | Iniciá sesión con X11. |
+| No graba y dice que Wayland no está disponible | La captura en Wayland todavía no está soportada (la app de bandeja y la extensión lo avisan y no graban) | Iniciá sesión con X11. |
 | «No se encontró ffmpeg» | `ffmpeg` no está instalado | Instalalo con el gestor de paquetes de tu distribución. |
 | No se ve el ícono en GNOME | GNOME no muestra íconos de bandeja | Instalá la [extensión de GNOME](install.md#extensión-de-gnome) o la extensión «AppIndicator». |
 | El atajo Ctrl+Alt+R no hace nada | En Wayland los atajos globales pueden no funcionar | Con la extensión de GNOME el atajo lo registra el propio shell; si no, usá el menú. |

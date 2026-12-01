@@ -98,11 +98,11 @@ One window with the same sections on every system and an explicit **Save** (and 
 | System | App | Capture | System audio | Status |
 | --- | --- | --- | --- | --- |
 | **macOS 15+** (Apple Silicon and Intel) | native Swift, menu bar | ScreenCaptureKit | Yes | The most complete. Full screen, an app or one window, system audio and microphone. Asks for its permissions on first open and leaves a notice in Settings if one is missing. |
-| **Windows 11** | Tauri 2 (Rust), tray | `ffmpeg` + `gdigrab` | **Not yet** (records without it and warns) | Full screen or one window. Builds and passes tests in CI; not tried on a real PC. |
-| **Linux** | Tauri 2 (Rust), tray | `ffmpeg` + `x11grab` | Yes (PulseAudio / PipeWire) | **X11 only** (full screen or one window); **Wayland not yet**. Not tried on a real machine. |
+| **Windows 11** | Tauri 2 (Rust), tray | `ffmpeg` + `gdigrab` | Yes (WASAPI loopback; if it cannot open, records without it and warns) | Full screen, an app or one window. Builds and passes tests in CI; not tried on a real PC. |
+| **Linux** | Tauri 2 (Rust), tray | `ffmpeg` + `x11grab` | Yes (PulseAudio / PipeWire) | **X11 only** (full screen or one window); **Wayland not yet** (the app says so and does not record). Not tried on a real machine. |
 | **GNOME** | Shell extension | same as Linux | same as Linux | Native indicator with left and right click; not tried on a real GNOME. |
 
-Pending: Wayland capture (portal + PipeWire), a real-machine test of Windows system audio (WASAPI), trying the window list on real Windows and Linux machines, and signing/notarizing the builds.
+Pending: Wayland capture (portal + PipeWire), a real-machine test of Windows system audio (WASAPI loopback, already implemented), trying the window list on real Windows and Linux machines, and signing/notarizing the builds.
 
 ## Install
 

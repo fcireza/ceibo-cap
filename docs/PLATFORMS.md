@@ -6,14 +6,14 @@ Ceibo Cap is a native Swift app on macOS and a Rust (Tauri 2) tray app on Window
 |---|---|---|---|---|
 | App | Swift, menu bar | Tauri 2, tray | Tauri 2, tray | Shell extension |
 | Capture | ScreenCaptureKit | `ffmpeg` + `gdigrab` | `ffmpeg` + `x11grab` | same as Linux |
-| System audio | yes | **no** (records without it and warns) | yes (PulseAudio / PipeWire monitor) | same as Linux |
-| Microphone | yes | yes (`dshow`, device required) | yes | same as Linux |
+| System audio | yes | yes (WASAPI loopback; records without it and warns if it cannot open) | yes (PulseAudio / PipeWire monitor) | same as Linux |
+| Microphone | yes | yes (`dshow`: the first device `ffmpeg` lists, or `CEIBO_MIC_DEVICE`) | yes | same as Linux |
 | Verified | built and tested in CI; the first version was tried by hand, later changes (Settings, notices, icons) were not exercised in a running app | built and tested in CI only | built and tested in CI only | syntax, schema and helper tests only |
 
 ## Known gaps
 
-- **Linux**: X11 only. Wayland capture (xdg-desktop-portal + PipeWire, or GNOME's screencast service) is not implemented, so on Wayland sessions the app and the extension show a notification instead of recording.
-- **Windows**: no system audio (WASAPI loopback is not implemented). The microphone needs the `dshow` device name (set `CEIBO_MIC_DEVICE`).
+- **Linux**: X11 only. Wayland capture (xdg-desktop-portal + PipeWire, or GNOME's screencast service) is not implemented, so on Wayland sessions the tray app (and headless `ceibo-app record`, which exits with code 1) and the extension refuse to record and say so ("La captura en Wayland todavía no está disponible; iniciá sesión con X11."), instead of recording. The tray app also notifies once if the global shortcut cannot be registered.
+- **Windows**: system audio uses WASAPI loopback (see below), never tried with real sound. The microphone uses the first `dshow` audio device that `ffmpeg -list_devices true -f dshow -i dummy` lists; set `CEIBO_MIC_DEVICE` to choose another one. If no device is found it records without the microphone and says so.
 - **Window list** ("Grabar una app"): every app appears once; an app with several windows expands into one entry per window title, capped at 15 windows per app (`ceibo-app windows --json` prints the same list).
   - **Windows**: top-level visible windows come from PowerShell with an inline C# `EnumWindows` call (no extra install); the same call returns each window's bounds (`DWMWA_EXTENDED_FRAME_BOUNDS`, `GetWindowRect` as fallback; minimized and zero-size windows have none) and the virtual desktop (`SM_*VIRTUALSCREEN`, origin possibly negative). The script marks itself DPI aware so everything is in physical pixels. A window is recorded with `gdigrab -i hwnd=0x…`, an option that needs FFmpeg 6.1 or newer; an id that is not an HWND falls back to `title=`.
   - **Linux (X11)**: windows come from `xprop` and their position and size from `xwininfo` (both in package `x11-utils`; `ceibo-app windows --json` adds `x`, `y`, `width`, `height` to each visible window). One window is recorded with `x11grab -window_id`. On Wayland, or without `xprop`, the list is empty.
