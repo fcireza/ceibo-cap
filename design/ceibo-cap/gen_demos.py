@@ -198,14 +198,14 @@ function buildMenu(){menu.innerHTML='';
  if(rec){menu.append(item('Detener grabación  '+fmt(elapsed()),{head:1,k:S.shortcut,fn:stopRec}))}
  else{menu.append(item('Grabar pantalla completa',{head:1,k:S.shortcut,on:target==='screen',fn:()=>{target='screen';persist();startRec()}}));
   /* «Grabar una app» (design 04, same on every system): each app once; an app with several windows expands to
-     one entry per window title (macOS also has «Todas las ventanas»). A window target is `app::title` (WIN_SEP). */
+     one entry per window title (macOS and Linux also have «Todas las ventanas»; Windows does not yet). A window target is `app::title` (WIN_SEP). */
   const WIN_SEP='::',pick=id=>()=>{target=id;persist();startRec()};
   const sub=item('Grabar una app',{});sub.classList.add('sub');const ul=document.createElement('ul');ul.className='submenu';
   [{n:'Google Chrome',w:['Ceibo Cap · GitHub','Gmail — Bandeja de entrada']},{n:'Zoom'},{n:'Terminal'}].forEach(a=>{
    if(!a.w){ul.append(item(a.n,{on:target===a.n,fn:pick(a.n)}));return}
    const mine=target===a.n||target.startsWith(a.n+WIN_SEP);   /* the parent shows the check when any of its windows is the target */
    const li=item(a.n,{on:mine});li.classList.add('sub');const wl=document.createElement('ul');wl.className='submenu';
-   if(OS==='macos')wl.append(item('Todas las ventanas',{on:target===a.n,fn:pick(a.n)}),hr());   /* macOS only: Windows and Linux always pick one window */
+   if(OS!=='windows')wl.append(item('Todas las ventanas',{on:target===a.n,fn:pick(a.n)}),hr());   /* macOS and Linux; Windows has only per-window entries for now */
    a.w.forEach(t=>{const id=a.n+WIN_SEP+t;wl.append(item(t,{on:target===id,fn:pick(id)}))});
    li.append(wl);ul.append(li)});
   sub.append(ul);menu.append(sub);
@@ -274,11 +274,11 @@ if(hash==='selftest'){(async()=>{const out=[],ok=(c,m)=>out.push((c?'ok ':'FAIL 
   tray.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}));ok(vis(menu),'right click opens the menu');
   const labels=[...menu.children].filter(x=>x.tagName==='LI').map(x=>x.firstChild.textContent.trim());
   ok(labels[0]==='Grabar pantalla completa'&&labels.includes('Ajustes…')&&labels.at(-1)==='Salir'&&labels.includes('Abrir carpeta de grabaciones'),'menu items: '+labels.join(' | '));
-  /* «Grabar una app» (idle menu): the app with several windows lists one entry per window; «Todas las ventanas» exists only on macOS (ffmpeg cannot record a whole app elsewhere) */
+  /* «Grabar una app» (idle menu): the app with several windows lists one entry per window; «Todas las ventanas» exists on macOS and Linux, not on Windows (no ffmpeg way yet) */
   const appsLi=[...menu.children].find(x=>x.textContent.startsWith('Grabar una app')),chromeLi=appsLi&&[...appsLi.querySelectorAll('li.sub')].find(x=>x.firstChild.textContent==='Google Chrome');
   const winLabels=chromeLi?[...chromeLi.querySelectorAll(':scope > .submenu > li')].map(x=>x.textContent.trim()):[];
   ok(winLabels.includes('Gmail — Bandeja de entrada')&&winLabels.includes('Ceibo Cap · GitHub'),'Chrome lists each window by title: '+winLabels.join(' | '));
-  ok(winLabels.includes('Todas las ventanas')===(OS==='macos'),'«Todas las ventanas» only on macOS (here: '+OS+')');
+  ok(winLabels.includes('Todas las ventanas')===(OS!=='windows'),'«Todas las ventanas» on macOS and Linux, absent on Windows (here: '+OS+')');
   [...menu.children].find(x=>x.textContent.startsWith('Ajustes')).click();ok(vis(win),'Ajustes… opens the window');
   ok(save.disabled,'Guardar disabled without changes');
   const r=f.querySelector('input[name=q][value=small]');r.checked=true;r.dispatchEvent(new Event('change',{bubbles:true}));
@@ -290,7 +290,10 @@ if(hash==='selftest'){(async()=>{const out=[],ok=(c,m)=>out.push((c?'ok ':'FAIL 
   /* «Faltan permisos» exists only on macOS: three rows, the dependent settings stay hidden until each permission is granted */
   const permRows=$$('#perms [data-perm]');
   if(OS==='macos'){ok(permRows.length===3&&$$('[data-needs]').length>0&&$$('[data-needs]').every(e=>e.hidden),'macOS: 3 missing permissions, dependent settings hidden');
-   permRows.forEach(r=>r.querySelector('button').click());
+   ok(['#h-s','#h-v','#h-q'].every(h=>!$(h).getClientRects().length),'macOS: Sonido, Video and Calidad hidden until the screen permission is granted');
+   permRows.find(r=>r.dataset.perm==='screen').querySelector('button').click();
+   ok(['#h-s','#h-v','#h-q'].every(h=>$(h).getClientRects().length>0)&&$('[data-needs=microphone]').hidden&&!$('[name=mic]').getClientRects().length,'macOS: granting screen shows Sonido, Video and Calidad; Micrófono stays hidden until its own permission');
+   permRows.forEach(r=>{if(r.isConnected)r.querySelector('button').click()});
    ok($$('#perms [data-perm]').length===0&&$('#perms').hidden&&$$('[data-needs]').every(e=>!e.hidden),'macOS: granting the permissions clears the block and shows the dependent settings')}
   else ok(!$('#perms')&&permRows.length===0,'no permissions block on '+OS);
   closeWin();ok(!vis(win),'window closes');
@@ -319,7 +322,7 @@ def build(os_id):
     if os_id != "macos":
         # Windows and Linux ask for no OS permission: nothing depends on a missing one and there is no notice.
         f2, needs = re.subn(r' data-needs="[a-z]+" hidden', '', f2)
-        assert needs == 2, f'expected 2 data-needs attributes (Micrófono row, Notificaciones section) in design 02, found {needs}'
+        assert needs == 5, f'expected 5 data-needs attributes (Calidad, Sonido, Video, Micrófono row, Notificaciones section) in design 02, found {needs}'
         f2 = re.sub(r'<section class="perms".*?</section>\n', '', f2, flags=re.S)
     f2 = f2.replace('Lo que suena en la Mac (reuniones, videos)', 'Lo que suena en la Mac (reuniones, videos)' if os_id == 'macos' else 'Lo que suena en el equipo (reuniones, videos)')
     f2 = re.sub(r'<kbd>[^<]*</kbd>', '<kbd>' + c['kbd'] + '</kbd>', f2)
