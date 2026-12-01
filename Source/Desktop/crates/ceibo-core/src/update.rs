@@ -1,8 +1,8 @@
 //! Aviso de versión nueva: compara la versión instalada con el último release publicado.
 //!
-//! El repositorio es privado, así que la consulta usa la CLI de GitHub (`gh`) con la sesión de quien
-//! la corre. Si `gh` no está o no tiene sesión, no hay chequeo (nunca un error visible al grabar).
-//! Toda la fuente está en `fetch_latest`; con un repo público se cambia solo esa función.
+//! La consulta usa la CLI de GitHub (`gh`) con la sesión de quien la corre. El repositorio es público,
+//! así que bastaría la API de releases sin `gh` (ver odd/tasks/sparkle.md). Si `gh` no está o no tiene
+//! sesión, no hay chequeo (nunca un error visible al grabar). Toda la fuente está en `fetch_latest`.
 
 use std::process::{Command, Stdio};
 
