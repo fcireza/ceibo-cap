@@ -325,9 +325,20 @@ case "$2" in
 esac
 "#;
 
+    /// `xwininfo` falso: dos ventanas visibles y una sin mapear (esa no lleva geometría).
+    const FAKE_XWININFO: &str = r#"#!/bin/sh
+case "$2" in
+  0x1a00003) printf '%s\n' '  Absolute upper-left X:  100' '  Absolute upper-left Y:  50' '  Width: 800' '  Height: 600' '  Map State: IsViewable' ;;
+  0x1a00004) printf '%s\n' '  Absolute upper-left X:  -20' '  Absolute upper-left Y:  200' '  Width: 801' '  Height: 600' '  Map State: IsViewable' ;;
+  *) printf '%s\n' '  Absolute upper-left X:  0' '  Absolute upper-left Y:  0' '  Width: 80' '  Height: 24' '  Map State: IsUnMapped' ;;
+esac
+"#;
+
     #[test]
     fn contract_windows_json_matches_fixture() {
         let (_keep, path) = with_stub("xprop", FAKE_XPROP);
+        let (_keep2, path2) = with_stub("xwininfo", FAKE_XWININFO);
+        let path = format!("{path2}:{path}");
         let o = windows_json(None, &path);
         assert_eq!(o.status.code(), Some(0), "{}", err(&o));
         assert_eq!(out(&o), fixture("windows.json"));

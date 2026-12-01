@@ -4,11 +4,19 @@
     "windows": [
       {
         "id": "0x1a00003",
-        "title": "Inicio — Mozilla Firefox"
+        "title": "Inicio — Mozilla Firefox",
+        "x": 100,
+        "y": 50,
+        "width": 800,
+        "height": 600
       },
       {
         "id": "0x1a00004",
-        "title": "Wikipedia \"la enciclopedia\""
+        "title": "Wikipedia \"la enciclopedia\"",
+        "x": -20,
+        "y": 200,
+        "width": 801,
+        "height": 600
       }
     ]
   },

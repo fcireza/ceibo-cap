@@ -71,6 +71,7 @@ mod tests {
             windows: vec![WindowEntry {
                 id: "0x1".into(),
                 title: "Inicio".into(),
+                geometry: None,
             }],
         }]
     }

@@ -363,6 +363,7 @@ mod tests {
                 .map(|(id, title)| WindowEntry {
                     id: (*id).into(),
                     title: (*title).into(),
+                    geometry: None,
                 })
                 .collect(),
         }
