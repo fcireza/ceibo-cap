@@ -20,9 +20,9 @@ extension RecApp {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         if isRecording {
-            showShortcut(add(menu, "Detener grabación  \(elapsed())", #selector(stop)))
+            showShortcut(add(menu, "Detener grabación  \(elapsed())", #selector(menuToggle)))
         } else {
-            let scr = add(menu, "Grabar pantalla completa", #selector(startScreen))
+            let scr = add(menu, "Grabar pantalla completa", #selector(menuStartScreen))
             showShortcut(scr)
             scr.state = Prefs.lastTarget == "screen" ? .on : .off
             let sub = NSMenu()
@@ -66,10 +66,11 @@ extension RecApp {
     }
 
     /// Shows the saved shortcut on the item. Read from Prefs each time the menu opens (menuNeedsUpdate), so it follows a save.
-    /// The global hotkey is Carbon and does not use this; begin/stop ignore a second call while busy, so no double trigger.
+    /// The global hotkey is Carbon; both entry points go through `requestToggle`, which drops a second request within 0.4 s.
     @discardableResult
     func showShortcut(_ mi: NSMenuItem, _ shortcut: Shortcut = Prefs.shortcut) -> NSMenuItem {
-        mi.keyEquivalent = shortcut.menuKeyEquivalent
+        guard let key = shortcut.menuKeyEquivalent else { return mi }
+        mi.keyEquivalent = key
         mi.keyEquivalentModifierMask = shortcut.menuModifierMask
         return mi
     }
@@ -126,7 +127,8 @@ extension RecApp {
     }
     @objc func showSettings() { settings.show() }
 
-    @objc func startScreen() { begin(target: "screen") }
+    @objc func menuToggle() { requestToggle(target: nil) }
+    @objc func menuStartScreen() { requestToggle(target: "screen") }
 
     /// Sparkle's own UI: looks for a newer version, shows the notes and installs it.
     @objc func checkForUpdates() {

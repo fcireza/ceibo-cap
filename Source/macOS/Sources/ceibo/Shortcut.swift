@@ -111,12 +111,19 @@ struct Shortcut: Equatable {
 /// shortcut at the right of the item (and run it while the menu is open).
 extension Shortcut {
     /// NSMenuItem.keyEquivalent: letters lowercase, digits as is, F1–F12 as the NSF1FunctionKey… characters.
-    var menuKeyEquivalent: String {
-        if keyName.count > 1, keyName.hasPrefix("F"), let n = Int(keyName.dropFirst()), (1...12).contains(n),
+    /// Nil for anything else (never a multi-character string, which NSMenuItem would take as a literal key).
+    var menuKeyEquivalent: String? {
+        let k = keyName.uppercased()
+        if k.count == 1, let c = k.unicodeScalars.first, c.isASCII {
+            if (65...90).contains(c.value) { return k.lowercased() }
+            if (48...57).contains(c.value) { return k }
+            return nil
+        }
+        if k.hasPrefix("F"), let n = Int(k.dropFirst()), (1...12).contains(n), String(n) == String(k.dropFirst()),
            let scalar = Unicode.Scalar(UInt32(NSF1FunctionKey) + UInt32(n - 1)) {
             return String(Character(scalar))
         }
-        return keyName.lowercased()
+        return nil
     }
 
     /// NSMenuItem.keyEquivalentModifierMask for the saved modifiers.

@@ -83,6 +83,11 @@ extension RecApp {
                     micAccess = microphoneAccess(AVCaptureDevice.authorizationStatus(for: .audio))
                 }
                 let captureMic = shouldCaptureMicrophone(optionOn: mic, access: micAccess)
+                if shouldWarnMicrophoneMissing(optionOn: mic, access: micAccess, alreadyWarned: warnedMicrophoneMissing) {
+                    warnedMicrophoneMissing = true
+                    NSLog("Ceibo Cap: recording without microphone, permission missing (%@)", String(describing: micAccess))
+                    post("Ceibo Cap", body: "Se grabó sin micrófono: falta el permiso. Activalo en Ajustes → Faltan permisos.")
+                }
                 let dir = recordingsDirectory()
                 try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
                 let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd_HH-mm-ss"

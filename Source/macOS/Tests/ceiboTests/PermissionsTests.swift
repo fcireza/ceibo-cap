@@ -93,3 +93,22 @@ import Testing
         }
     }
 }
+
+@Suite struct GuardTests {
+    @Test func warnsOnlyWhenOptionOnPermissionMissingAndNotYetWarned() {
+        for a in [MicrophoneAccess.denied, .restricted, .notDetermined] {
+            #expect(shouldWarnMicrophoneMissing(optionOn: true, access: a, alreadyWarned: false))
+            #expect(!shouldWarnMicrophoneMissing(optionOn: true, access: a, alreadyWarned: true))
+            #expect(!shouldWarnMicrophoneMissing(optionOn: false, access: a, alreadyWarned: false))
+        }
+        #expect(!shouldWarnMicrophoneMissing(optionOn: true, access: .authorized, alreadyWarned: false))
+    }
+
+    @Test func toggleWindow() {
+        let t = Date(timeIntervalSince1970: 1000)
+        #expect(shouldAcceptToggle(now: t, last: nil, window: 0.4))
+        #expect(!shouldAcceptToggle(now: t.addingTimeInterval(0.1), last: t, window: 0.4))
+        #expect(shouldAcceptToggle(now: t.addingTimeInterval(0.4), last: t, window: 0.4))
+        #expect(shouldAcceptToggle(now: t.addingTimeInterval(2), last: t, window: 0.4))
+    }
+}
