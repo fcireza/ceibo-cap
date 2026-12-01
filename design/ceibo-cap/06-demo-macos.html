@@ -346,6 +346,11 @@ if(hash==='selftest'){(async()=>{const out=[],ok=(c,m)=>out.push((c?'ok ':'FAIL 
   tray.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}));ok(vis(menu),'right click opens the menu');
   const labels=[...menu.children].filter(x=>x.tagName==='LI').map(x=>x.firstChild.textContent.trim());
   ok(labels[0]==='Grabar pantalla completa'&&labels.includes('Ajustes…')&&labels.at(-1)==='Salir'&&labels.includes('Abrir carpeta de grabaciones'),'menu items: '+labels.join(' | '));
+  /* «Grabar una app» (idle menu): the app with several windows lists one entry per window; «Todas las ventanas» exists only on macOS (ffmpeg cannot record a whole app elsewhere) */
+  const appsLi=[...menu.children].find(x=>x.textContent.startsWith('Grabar una app')),chromeLi=appsLi&&[...appsLi.querySelectorAll('li.sub')].find(x=>x.firstChild.textContent==='Google Chrome');
+  const winLabels=chromeLi?[...chromeLi.querySelectorAll(':scope > .submenu > li')].map(x=>x.textContent.trim()):[];
+  ok(winLabels.includes('Gmail — Bandeja de entrada')&&winLabels.includes('Ceibo Cap · GitHub'),'Chrome lists each window by title: '+winLabels.join(' | '));
+  ok(winLabels.includes('Todas las ventanas')===(OS==='macos'),'«Todas las ventanas» only on macOS (here: '+OS+')');
   [...menu.children].find(x=>x.textContent.startsWith('Ajustes')).click();ok(vis(win),'Ajustes… opens the window');
   ok(save.disabled,'Guardar disabled without changes');
   const r=f.querySelector('input[name=q][value=small]');r.checked=true;r.dispatchEvent(new Event('change',{bubbles:true}));
@@ -354,6 +359,12 @@ if(hash==='selftest'){(async()=>{const out=[],ok=(c,m)=>out.push((c?'ok ':'FAIL 
   cancel.click();ok(S.res==='orig'&&f.elements.res.value==='orig','Cancelar reverts');
   r.checked=true;r.dispatchEvent(new Event('change',{bubbles:true}));save.click();ok(S.res==='720'&&/Guardado/.test(msg.textContent),'Guardar persists');
   ok(JSON.parse(localStorage.getItem(KEY)).res==='720','saved to storage');
+  /* «Faltan permisos» exists only on macOS: three rows, the dependent settings stay hidden until each permission is granted */
+  const permRows=$$('#perms [data-perm]');
+  if(OS==='macos'){ok(permRows.length===3&&$$('[data-needs]').length>0&&$$('[data-needs]').every(e=>e.hidden),'macOS: 3 missing permissions, dependent settings hidden');
+   permRows.forEach(r=>r.querySelector('button').click());
+   ok($$('#perms [data-perm]').length===0&&$('#perms').hidden&&$$('[data-needs]').every(e=>!e.hidden),'macOS: granting the permissions clears the block and shows the dependent settings')}
+  else ok(!$('#perms')&&permRows.length===0,'no permissions block on '+OS);
   closeWin();ok(!vis(win),'window closes');
   if(OS==='windows'){tray.click();ok($$('#toasts .toast').some(t=>/no está disponible en Windows/.test(t.textContent)),'Windows warns about system audio');stopRec()}
   if(OS==='linux'){session='wayland';tray.click();ok(!rec&&$$('#toasts .toast').some(t=>/Wayland/.test(t.textContent)),'Wayland blocks recording with a clear message');session='x11'}
