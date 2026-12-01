@@ -72,7 +72,7 @@ final class SettingsModel: ObservableObject {
     /// Permissions to list in the "Faltan permisos" block; empty hides it.
     @Published private(set) var missing: [Permission] = []
     /// Settings hidden while their permission is missing (S10); empty until the states are read.
-    @Published private(set) var hidden: Set<DependentSetting> = []
+    @Published private(set) var hidden: HiddenSettings = []
 
     /// Re-reads every permission (window appears, app becomes active again after System Settings).
     func refreshPermissions() {
@@ -80,19 +80,19 @@ final class SettingsModel: ObservableObject {
             let n = await NotificationStatus.current()
             notificationAccess = n
             let mic = microphoneAccess(AVCaptureDevice.authorizationStatus(for: .audio))
+            let screen = CGPreflightScreenCaptureAccess()
             missing = missingPermissions(
-                screenRecording: CGPreflightScreenCaptureAccess(),
+                screenRecording: screen,
                 microphone: mic, microphoneWanted: Prefs.mic, notifications: n)
-            hidden = hiddenSettings(microphone: mic, notifications: n)
+            hidden = hiddenSettings(screenRecording: screen, microphone: mic, notifications: n)
         }
     }
 
     /// Snapshot-only (CEIBO_SNAPSHOT_PERMISSIONS=missing): shows the block with every row.
-    /// Also hides the dependent settings and opens Sonido and Notificaciones so their absence is visible (Video stays closed to keep the end of the list on screen).
+    /// Also hides every dependent setting (Calidad, Sonido, Video, Notificaciones); the appearance switch stays.
     func showAllPermissionsMissing() {
         missing = Permission.allCases
-        hidden = hiddenSettings(microphone: .denied, notifications: .denied)
-        openSound = true; openNotices = true
+        hidden = hiddenSettings(screenRecording: false, microphone: .denied, notifications: .denied)
     }
     /// Applies at once (not part of the draft): a look preference needs no Guardar.
     @Published var appearance = Prefs.appearance {
@@ -303,10 +303,11 @@ struct SettingsView: View {
                 Form {
                     Group {
                         permissions
-                        quality
+                        if !model.hidden.contains(.quality) { quality }
+                        appearanceSwitch
                         general
-                        sound
-                        video
+                        if !model.hidden.contains(.sound) { sound }
+                        if !model.hidden.contains(.video) { video }
                         if !model.hidden.contains(.notificationsSection) { notices }
                     }
                     .listRowBackground(Color(nsColor: .controlBackgroundColor).opacity(Self.cardOpacity))
@@ -324,7 +325,6 @@ struct SettingsView: View {
     @ViewBuilder private var permissions: some View {
         if !model.missing.isEmpty {
             Section {
-                Caption(PermissionsNotice.explanation)
                 ForEach(model.missing, id: \.self) { p in
                     LabeledContent {
                         Button(PermissionsNotice.buttonTitle) { openSystemSettings(p.settingsURL) }
@@ -345,6 +345,12 @@ struct SettingsView: View {
             PresetPicker(selection: $model.draft.preset)
             Caption(model.draft.preset?.hint ?? "Personalizada: elegiste valores de video o audio a mano.")
                 .frame(maxWidth: .infinity, alignment: .center)
+        } header: { Text("Calidad") }
+    }
+
+    /// Always visible: not part of Calidad (design 02).
+    private var appearanceSwitch: some View {
+        Section {
             Picker("Apariencia", selection: $model.appearance) {
                 ForEach(Appearance.allCases, id: \.self) { Image(systemName: $0.symbol).help($0.label).tag($0) }
             }
@@ -352,7 +358,7 @@ struct SettingsView: View {
             .labelsHidden()
             .fixedSize()
             .frame(maxWidth: .infinity, alignment: .center)
-        } header: { Text("Calidad") }
+        }
     }
 
     private var video: some View {
