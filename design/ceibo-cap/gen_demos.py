@@ -170,7 +170,7 @@ function stamp(){const d=new Date(),p=n=>String(n).padStart(2,'0');return `ceibo
 function startRec(){
  if(OS==='linux'&&session==='wayland'){toast('Ceibo Cap','La captura en Wayland todavía no está disponible; iniciá sesión con X11 o esperá la próxima versión.',{warn:1});return}
  rec={t0:Date.now(),skip:0,file:stamp(),warnedDisk:false,warnedBig:false};document.body.classList.add('rec');
- if(OS==='windows'&&S.sys)toast('Aviso','El audio del sistema todavía no está disponible en Windows; se graba sin él.',{warn:1});
+ if(OS==='windows'&&S.sys)toast('Aviso','No se pudo capturar el audio del sistema en Windows; se graba sin él.',{warn:1});
  if(S.n_start)toast('Grabando',target==='screen'?'Pantalla completa':'App: '+target.replace('::',' · '));
  draw()}
 function stopRec(){if(!rec)return;const gb=sizeGB(),file=rec.file;rec=null;document.body.classList.remove('rec');draw();
@@ -298,7 +298,7 @@ if(hash==='selftest'){(async()=>{const out=[],ok=(c,m)=>out.push((c?'ok ':'FAIL 
    ok($$('#perms [data-perm]').length===0&&$('#perms').hidden&&$$('[data-needs]').every(e=>!e.hidden),'macOS: granting the permissions clears the block and shows the dependent settings')}
   else ok(!$('#perms')&&permRows.length===0,'no permissions block on '+OS);
   closeWin();ok(!vis(win),'window closes');
-  if(OS==='windows'){tray.click();ok($$('#toasts .toast').some(t=>/no está disponible en Windows/.test(t.textContent)),'Windows warns about system audio');stopRec()}
+  if(OS==='windows'){tray.click();ok($$('#toasts .toast').some(t=>/No se pudo capturar el audio del sistema en Windows/.test(t.textContent)),'Windows warns about system audio');stopRec()}
   if(OS==='linux'){session='wayland';tray.click();ok(!rec&&$$('#toasts .toast').some(t=>/Wayland/.test(t.textContent)),'Wayland blocks recording with a clear message');session='x11'}
  }catch(e){ok(false,'exception '+e)}
  localStorage.removeItem(KEY);localStorage.removeItem(KEY+'-t');document.body.dataset.selftest=out.join('\n');})()}
