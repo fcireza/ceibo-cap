@@ -39,7 +39,7 @@ brew trust fcireza/ceibo-cap     # Homebrew 7+
 brew install --cask ceibo-cap
 ```
 
-Windows and Linux packages are on [GitHub Releases](https://github.com/fcireza/ceibo-cap/releases/latest); details in [Installation](docs/en/install.md). If you download the macOS `.dmg` instead of using Homebrew, the first time you have to allow the app in System Settings → Privacy & Security → **Open Anyway** (explained in [Installation](docs/en/install.md)).
+Homebrew is macOS only. For Windows, Linux and the GNOME extension (download from [GitHub Releases](https://github.com/fcireza/ceibo-cap/releases/latest) or from source) see [Install](#install); details in [Installation](docs/en/install.md). If you download the macOS `.dmg` instead of using Homebrew, the first time you have to allow the app in System Settings → Privacy & Security → **Open Anyway** (explained in [Installation](docs/en/install.md)).
 
 ## Documentation
 
@@ -106,9 +106,32 @@ Pending: Wayland capture (portal + PipeWire), a real-machine test of Windows sys
 
 ## Install
 
-Releases are published on [GitHub Releases](https://github.com/fcireza/ceibo-cap/releases); on macOS you can also install with Homebrew.
+Each system has more than one way to install. Homebrew installs only the macOS app: this repository's cask is a macOS package, Homebrew on Linux does not install casks and there is no Homebrew on Windows.
+
+| System | Homebrew | Download from [Releases](https://github.com/fcireza/ceibo-cap/releases/latest) | From source |
+| --- | --- | --- | --- |
+| **macOS 15+** | Yes (`brew install --cask ceibo-cap`) | `CeiboCap-<version>.dmg` (universal: Apple Silicon and Intel) | `./Builds/macos/install.sh` |
+| **Windows 11** | No | `ceibo-<version>-windows-x86_64.zip` | `.\Builds\windows\build.ps1` or `cargo` |
+| **Linux (X11)** | No | `ceibo-<version>-linux-x86_64.tar.gz` | `./Builds/linux/build.sh` or `cargo` |
+| **GNOME extension** | No | `ceibo-<version>-gnome-extension.zip` | `./Extensions/GNOME/install.sh` |
+
+Each release also carries one `.sha256` per file, `SHA256SUMS` (every checksum), `appcast.xml` (macOS automatic updates) and a `CeiboCap-<version>.dSYM.zip` (macOS debug symbols); you do not need to download those. In the examples, replace `0.9.0` with the version you download.
+
+**Verify a download.** Download `SHA256SUMS` to the same folder and:
+
+```sh
+shasum -a 256 -c --ignore-missing SHA256SUMS      # macOS and Linux (on Linux also sha256sum -c --ignore-missing SHA256SUMS)
+```
+
+```powershell
+# Windows: True when it matches the file's .sha256
+$f = 'ceibo-0.9.0-windows-x86_64.zip'
+(Get-FileHash $f -Algorithm SHA256).Hash -eq (Get-Content "$f.sha256").Split(' ')[0]
+```
 
 ### macOS
+
+With Homebrew (the cask removes the quarantine flag, so it opens without warnings):
 
 ```sh
 brew tap fcireza/ceibo-cap https://github.com/fcireza/ceibo-cap
@@ -116,7 +139,9 @@ brew trust fcireza/ceibo-cap   # Homebrew 7+
 brew install --cask ceibo-cap
 ```
 
-Or from source:
+With the `.dmg` from Releases: open it and drag **Ceibo Cap** to Applications. The app is not notarized: the first time, allow it in System Settings → Privacy & Security → **Open Anyway** ([step by step](docs/en/install.md#the-first-time-you-open-the-app-from-the-dmg)).
+
+From source:
 
 ```sh
 git clone https://github.com/fcireza/ceibo-cap.git && cd ceibo-cap
@@ -125,21 +150,67 @@ git clone https://github.com/fcireza/ceibo-cap.git && cd ceibo-cap
 
 Accept the **Screen & System Audio Recording** permission the first time. Without a stable signing identity macOS asks again after every build: see [`Builds/macos/setup-signing.sh`](Builds/macos/setup-signing.sh) and [Releasing](docs/RELEASING.md).
 
-### Windows and Linux
+### Windows
 
-Requirements: `ffmpeg` on the `PATH` and [Rust](https://rustup.rs). On Linux also `libwebkit2gtk-4.1` and `libayatana-appindicator`.
+Requirement: `ffmpeg` on the `PATH` (for example `winget install ffmpeg`). The Settings window uses WebView2, which ships with Windows 11.
+
+With the `.zip` from Releases: it holds a `ceibo-<version>-windows-x86_64` folder with `ceibo-app.exe` and a `README.txt`.
+
+```powershell
+Expand-Archive ceibo-0.9.0-windows-x86_64.zip -DestinationPath .
+.\ceibo-0.9.0-windows-x86_64\ceibo-app.exe      # tray + Settings
+```
+
+From source (also needs [Rust](https://rustup.rs)):
+
+```powershell
+git clone https://github.com/fcireza/ceibo-cap.git; cd ceibo-cap
+.\Builds\windows\build.ps1     # writes Builds\out\dist\ceibo-0.0.0-dev-windows-x86_64.zip
+# or just build and open:
+cd Source\Desktop; cargo build --release -p ceibo-app; .\target\release\ceibo-app.exe
+```
+
+The microphone is the first `ffmpeg` audio device, picked by itself; to choose another, set `CEIBO_MIC_DEVICE` ([Troubleshooting](docs/en/troubleshooting.md)).
+
+### Linux
+
+Requirements: an **X11** session (on Wayland the app says so and does not record), `ffmpeg`, `libwebkit2gtk-4.1` and `libayatana-appindicator`. On GNOME the tray icon needs the AppIndicator extension, or use the GNOME extension below.
+
+With the `.tar.gz` from Releases: it holds a `ceibo-<version>-linux-x86_64` folder with `ceibo-app` and a `README.txt`.
 
 ```sh
-cd Source/Desktop && cargo build --release -p ceibo-app
-./target/release/ceibo-app          # tray + Settings
+tar -xzf ceibo-0.9.0-linux-x86_64.tar.gz
+./ceibo-0.9.0-linux-x86_64/ceibo-app      # tray + Settings
+```
+
+From source (also needs [Rust](https://rustup.rs)):
+
+```sh
+git clone https://github.com/fcireza/ceibo-cap.git && cd ceibo-cap
+./Builds/linux/build.sh       # writes Builds/out/dist/ceibo-0.0.0-dev-linux-<arch>.tar.gz and the extension zip
+# or just build and open:
+cd Source/Desktop && cargo build --release -p ceibo-app && ./target/release/ceibo-app
 ```
 
 ### GNOME extension
 
+It needs `ffmpeg` and the Linux `ceibo-app` binary (the one above) on the `PATH` or in `~/.local/bin`, for example `install -Dm755 ceibo-0.9.0-linux-x86_64/ceibo-app ~/.local/bin/ceibo-app`. It records on X11 only.
+
+With the `.zip` from Releases:
+
+```sh
+gnome-extensions install --force ceibo-0.9.0-gnome-extension.zip
+gnome-extensions enable ceibo@fcireza.github.io   # on Wayland: log out and back in first
+```
+
+From source:
+
 ```sh
 ./Extensions/GNOME/install.sh
-gnome-extensions enable ceibo@fcireza.github.io   # on Wayland: log out and back in
+gnome-extensions enable ceibo@fcireza.github.io
 ```
+
+More details in [Install](docs/en/install.md) and the [extension README](Extensions/GNOME/README.md).
 
 ## License
 

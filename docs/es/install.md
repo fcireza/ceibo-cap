@@ -58,7 +58,7 @@ Por Terminal: `xattr -dr com.apple.quarantine "/Applications/Ceibo Cap.app"`. Co
 Requisitos: Windows 11, [Rust](https://rustup.rs) y `ffmpeg` en el `PATH` (por ejemplo `winget install ffmpeg`). La ventana de Ajustes usa WebView2, que ya viene con Windows 11.
 
 ```powershell
-cd rust
+cd Source/Desktop
 cargo build --release -p ceibo-app
 .\target\release\ceibo-app.exe        # bandeja + Ajustes
 ```
@@ -70,7 +70,7 @@ El audio del sistema se captura con WASAPI loopback (si no se puede abrir, se gr
 Requisitos: `ffmpeg`, Rust y, para la app de bandeja, `libwebkit2gtk-4.1` y `libayatana-appindicator`. Necesitás una sesión de **X11**: en Wayland la app avisa y no graba (todavía no está soportado).
 
 ```sh
-cd rust
+cd Source/Desktop
 cargo build --release -p ceibo-app
 ./target/release/ceibo-app            # bandeja + Ajustes
 ```
