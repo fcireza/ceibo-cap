@@ -67,7 +67,7 @@ System audio is captured with WASAPI loopback (if it cannot open, it records wit
 
 ## Linux
 
-Requirements: `ffmpeg`, Rust and, for the tray app, `libwebkit2gtk-4.1` and `libayatana-appindicator`. You need an **X11** session: on Wayland the app says so and does not record (not supported yet).
+Requirements: `ffmpeg`, Rust and, for the tray app, `libwebkit2gtk-4.1` and `libayatana-appindicator`, plus `x11-utils` (provides `xprop` and `xwininfo`, which the window list needs). You need an **X11** session: on Wayland the app says so and does not record (not supported yet).
 
 ```sh
 cd Source/Desktop
@@ -88,7 +88,9 @@ On Wayland you have to log out and back in. It needs `ceibo-app` on the `PATH` (
 
 ## Update
 
-Run the installer again (macOS) or rebuild (Windows and Linux). On macOS, with a stable signing identity the permissions are kept.
+- **macOS:** **Buscar actualizaciones…** (Sparkle) in the menu, `brew upgrade --cask ceibo-cap`, or download the new `.dmg` from [Releases](https://github.com/fcireza/ceibo-cap/releases/latest). With a stable signing identity the permissions are kept.
+- **Windows and Linux:** the **Actualizar a X** tray item (see [Usage](usage.md)), or download the new `.zip` (Windows) or `.tar.gz` (Linux) from [Releases](https://github.com/fcireza/ceibo-cap/releases/latest), or rebuild from source.
+- **GNOME:** install the new `ceibo-<version>-gnome-extension.zip` again; the extension does not update itself.
 
 ## Remove
 

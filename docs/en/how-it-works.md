@@ -46,7 +46,7 @@ The stored values are those in the [Settings](settings.md) table, plus the last 
 
 ## Privacy
 
-Everything happens on your machine. Ceibo Cap uploads nothing, asks for no account and has no telemetry. It only asks for the screen recording permission and, if you turn the microphone on, the microphone one.
+Everything happens on your machine. Ceibo Cap uploads nothing, asks for no account and has no telemetry. It only asks for the screen recording permission and, if you turn the microphone on, the microphone one; on macOS it also asks to send notifications.
 
 ## Identifiers worth knowing
 

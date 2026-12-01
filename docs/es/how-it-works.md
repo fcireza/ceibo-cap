@@ -46,7 +46,7 @@ Los valores guardados son los de la tabla de [Ajustes](settings.md), más el úl
 
 ## Privacidad
 
-Todo ocurre en tu equipo. Ceibo Cap no sube nada, no pide cuentas y no tiene telemetría. Solo pide el permiso de grabación de pantalla y, si activás el micrófono, el de micrófono.
+Todo ocurre en tu equipo. Ceibo Cap no sube nada, no pide cuentas y no tiene telemetría. Solo pide el permiso de grabación de pantalla y, si activás el micrófono, el de micrófono; en macOS también pide enviar notificaciones.
 
 ## Identificadores que conviene conocer
 
