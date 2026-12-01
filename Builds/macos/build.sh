@@ -50,6 +50,9 @@ if [ ! -d "$SPARKLE_SRC" ]; then
 fi
 mkdir -p "$APP/Contents/Frameworks"
 ditto "$SPARKLE_SRC" "$APP/Contents/Frameworks/Sparkle.framework"
+# Sparkle's dialog follows the app's CFBundleLocalizations (es, en in Info.plist); English is its Base, Spanish needs es.lproj.
+[ -d "$APP/Contents/Frameworks/Sparkle.framework/Resources/es.lproj" ] \
+  || { echo "error: Sparkle.framework has no es.lproj; its update dialog would stay in English" >&2; exit 1; }
 mkdir -p "$APP/Contents/Resources"
 cp "$PKG/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 cp "$PKG"/Resources/MenuBar*.png "$PKG/Resources/Watermark.png" "$APP/Contents/Resources/"
