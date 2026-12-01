@@ -86,4 +86,25 @@ out="$(SPARKLE_ED_PRIVATE_KEY=fake-seed "$here/make-appcast.sh" "$a/in" v1.2.3 "
 [ ! -e "$(cat "$a/bin/keyfile")" ] || { echo "temp key file was not deleted" >&2; exit 1; }
 case "$out" in *fake-seed*) echo "make-appcast.sh leaked the key" >&2; exit 1 ;; esac
 if SPARKLE_ED_PRIVATE_KEY= "$here/make-appcast.sh" "$a/in" v1.2.3 "$a/o2.xml" "$a/bin" >/dev/null 2>&1; then echo "make-appcast.sh should fail without a key" >&2; exit 1; fi
+# --- automatic rerun decision (should-rerun-failed.sh; fixture JSON shaped like the jobs API) ---
+# A job GitHub cancelled after ~15 min without a runner looks like this (run 46749393557): empty name, id 0.
+starved='{"name":"build-macos","conclusion":"cancelled","runner_name":"","runner_id":0}'
+failed='{"name":"macos","conclusion":"failure","runner_name":"GitHub Actions 12","runner_id":12}'
+ok='{"name":"rust (ubuntu-latest)","conclusion":"success","runner_name":"GitHub Actions 3","runner_id":3}'
+# expect_decision <name> <wanted prefix> <attempt> <stdin>
+expect_decision() {
+  local got
+  got="$(printf '%s' "$4" | RUN_ATTEMPT="$3" "$here/should-rerun-failed.sh")" || { echo "rerun decision exited non-zero: $1" >&2; exit 1; }
+  case "$got" in "$2"*) echo "  rerun decision: $1 -> $got" ;; *) echo "rerun decision '$1': wanted '$2', got '$got'" >&2; exit 1 ;; esac
+}
+expect_decision "runner-starved cancelled" rerun 1 "{\"jobs\":[$ok,$starved]}"
+expect_decision "starved, null runner fields" rerun 1 '{"jobs":[{"name":"appcast","conclusion":"cancelled","runner_name":null,"runner_id":null}]}'
+expect_decision "starved over two pages" rerun 2 "{\"jobs\":[$ok]}{\"jobs\":[$starved]}"
+expect_decision "real failure" "skip: real failure in macos" 1 "{\"jobs\":[$ok,$failed]}"
+expect_decision "mixed starved + real" "skip: real failure" 1 "{\"jobs\":[$starved,$failed]}"
+expect_decision "cancelled with a runner" "skip: real failure" 1 '{"jobs":[{"name":"x","conclusion":"cancelled","runner_name":"r","runner_id":7}]}'
+expect_decision "attempt 3 (cap)" "skip: attempt 3" 3 "{\"jobs\":[$starved]}"
+expect_decision "all success" "skip: no failed" 1 "{\"jobs\":[$ok]}"
+expect_decision "empty input" "skip: no jobs" 1 ""
+expect_decision "bad attempt" "skip: RUN_ATTEMPT" x "{\"jobs\":[$starved]}"
 echo "release scripts: ok"
