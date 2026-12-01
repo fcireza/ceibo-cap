@@ -57,6 +57,14 @@ extension RecApp {
             .sorted { $0.applicationName.localizedCaseInsensitiveCompare($1.applicationName) == .orderedAscending }
     }
 
+    /// Windows of an app a user can pick: normal layer, on screen, titled. At most `maxWindowMenuItems`.
+    func eligibleWindows(bundleId: String) -> [SCWindow] {
+        Array(windows.filter {
+            $0.windowLayer == 0 && $0.isOnScreen && $0.owningApplication?.bundleIdentifier == bundleId
+                && windowMenuTitle($0.title ?? "") != nil
+        }.prefix(maxWindowMenuItems))
+    }
+
     /// Display filter that leaves the settings window out of the recording.
     func makeFilter(display: SCDisplay, app: SCRunningApplication?) -> SCContentFilter {
         let mine = windows.filter { Int($0.windowID) == settings.windowNumber }
@@ -64,7 +72,14 @@ extension RecApp {
         return SCContentFilter(display: display, excludingWindows: mine)
     }
 
-    /// Starts recording "screen" or the app with this bundle id (falls back to the screen if it is gone).
+    /// Filter for one window. A desktop-independent window filter has no display, so the settings window is not in it.
+    /// Audio stays app-level: ScreenCaptureKit captures the audio of the owning app, not of the single window.
+    func makeWindowFilter(window: SCWindow) -> SCContentFilter {
+        SCContentFilter(desktopIndependentWindow: window)
+    }
+
+    /// Starts recording a target string (see RecordingTarget): "screen", a bundle id, or "<bundleId>::<windowID>".
+    /// A window that no longer exists falls back to its app; a missing app (or a malformed target) to the screen.
     func begin(target: String) {
         guard !isRecording, !busy else { return }
         busy = true
@@ -73,8 +88,13 @@ extension RecApp {
             do {
                 await refreshSources()
                 guard let display else { return notifyMissingPermission() }
-                let app = target == "screen" ? nil : apps.first { $0.bundleIdentifier == target }
-                let filter = makeFilter(display: display, app: app)
+                let parsed = RecordingTarget(target) ?? .screen
+                let app = parsed.bundleId.flatMap { id in apps.first { $0.bundleIdentifier == id } }
+                var window: SCWindow?
+                if case .window(let id, let wid) = parsed, app != nil {
+                    window = windows.first { $0.windowID == wid && $0.owningApplication?.bundleIdentifier == id && $0.isOnScreen }
+                }
+                let filter = window.map(makeWindowFilter) ?? makeFilter(display: display, app: app)
                 // Never request the microphone from here when the permission is missing (it stays hidden in Ajustes);
                 // the stored option is left as is and simply has no effect until the permission is granted.
                 var micAccess = microphoneAccess(AVCaptureDevice.authorizationStatus(for: .audio))
@@ -117,11 +137,12 @@ extension RecApp {
                 let s = SCStream(filter: filter, configuration: cfg, delegate: self)
                 try s.addRecordingOutput(out)
                 try await s.startCapture()
-                Prefs.lastTarget = app?.bundleIdentifier ?? "screen"
+                let effective: RecordingTarget = app.map { a in window.map { .window(bundleId: a.bundleIdentifier, windowID: $0.windowID) } ?? .app(a.bundleIdentifier) } ?? .screen
+                Prefs.lastTarget = effective.string
                 stream = s; output = out; lastFile = url; recordingFinished = false; startedAt = Date()
                 warnedDisk = false; warnedBig = false
                 setIcon(recording: true)
-                if Prefs.notifyStart { post("Grabando", body: app.map { "App: \($0.applicationName)" } ?? "Pantalla completa") }
+                if Prefs.notifyStart { post("Grabando", body: window.flatMap { w in app.map { "Ventana: \(windowMenuTitle(w.title ?? "") ?? $0.applicationName)" } } ?? app.map { "App: \($0.applicationName)" } ?? "Pantalla completa") }
                 monitor = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
                     MainActor.assumeIsolated { self?.checkLimits() }
                 }
