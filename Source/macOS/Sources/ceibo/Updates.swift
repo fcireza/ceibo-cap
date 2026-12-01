@@ -1,10 +1,13 @@
-import Foundation
+import AppKit
 import Sparkle
 
 /// Automatic updates on macOS are handled by Sparkle (appcast signed with EdDSA, see the release workflow).
 enum Updates {
     /// Created at launch by the app delegate; nil in headless modes such as `--snapshot`.
     static var controller: SPUStandardUpdaterController?
+
+    /// Orange of the «●» next to «Actualizar a X» (design 04, `#f08a1c`).
+    static let dotColor = NSColor(srgbRed: 0xf0 / 255, green: 0x8a / 255, blue: 0x1c / 255, alpha: 1)
 
     /// Version of this build, from the app bundle (stamped by the release workflow).
     static var currentVersion: String {
