@@ -27,6 +27,8 @@ pub enum Entry {
         text: String,
         checked: Option<bool>,
         enabled: bool,
+        /// Atajo guardado (forma canónica, «Ctrl+Alt+R») que se muestra a la derecha.
+        shortcut: Option<String>,
     },
     Submenu {
         id: String,
@@ -47,6 +49,7 @@ fn item(id: &str, text: &str) -> Entry {
         text: text.into(),
         checked: None,
         enabled: true,
+        shortcut: None,
     }
 }
 
@@ -56,7 +59,34 @@ fn check(id: &str, text: &str, checked: bool) -> Entry {
         text: text.into(),
         checked: Some(checked),
         enabled: true,
+        shortcut: None,
     }
+}
+
+fn with_shortcut(entry: Entry, saved: &str) -> Entry {
+    match entry {
+        Entry::Item {
+            id,
+            text,
+            checked,
+            enabled,
+            ..
+        } => Entry::Item {
+            id,
+            text,
+            checked,
+            enabled,
+            shortcut: Some(saved.to_string()),
+        },
+        other => other,
+    }
+}
+
+/// Atajo para mostrar en el menú: solo si el guardado es válido (forma canónica).
+pub fn menu_shortcut(saved: &str) -> Option<String> {
+    ceibo_core::shortcut::parse_shortcut(saved)
+        .ok()
+        .map(|s| s.to_string())
 }
 
 pub fn stop_label(elapsed_secs: u64) -> String {
@@ -108,6 +138,7 @@ pub fn idle_entries(
             text: "No hay ventanas disponibles".into(),
             checked: None,
             enabled: false,
+            shortcut: None,
         }]
     } else {
         windows
@@ -121,12 +152,17 @@ pub fn idle_entries(
             })
             .collect()
     };
+    let record = check(
+        ID_RECORD_SCREEN,
+        "Grabar pantalla completa",
+        settings.last_target == "screen",
+    );
+    let record = match menu_shortcut(&settings.shortcut) {
+        Some(sc) => with_shortcut(record, &sc),
+        None => record,
+    };
     let mut entries = vec![
-        check(
-            ID_RECORD_SCREEN,
-            "Grabar pantalla completa",
-            settings.last_target == "screen",
-        ),
+        record,
         Entry::Submenu {
             id: ID_WINDOWS.into(),
             text: "Grabar una app".into(),
@@ -161,8 +197,13 @@ pub fn idle_entries(
 
 /// Menú mientras se graba: «Detener grabación» reemplaza los ítems de grabar.
 pub fn recording_entries(elapsed_secs: u64, settings: &Settings) -> Vec<Entry> {
+    let stop = item(ID_STOP, &stop_label(elapsed_secs));
+    let stop = match menu_shortcut(&settings.shortcut) {
+        Some(sc) => with_shortcut(stop, &sc),
+        None => stop,
+    };
     vec![
-        item(ID_STOP, &stop_label(elapsed_secs)),
+        stop,
         Entry::Separator,
         item(ID_OPEN_FOLDER, "Abrir carpeta de grabaciones"),
         appearance_menu(settings.appearance),
@@ -180,6 +221,7 @@ pub fn stopping_entries() -> Vec<Entry> {
             text: SAVING_TEXT.into(),
             checked: None,
             enabled: false,
+            shortcut: None,
         },
         Entry::Separator,
         item(ID_QUIT, "Salir"),
@@ -318,7 +360,8 @@ mod tests {
                         id: "window:0x2".into(),
                         text: "Dos".into(),
                         checked: Some(true),
-                        enabled: true
+                        enabled: true,
+                        shortcut: None
                     }
                 );
                 assert!(matches!(
@@ -395,5 +438,54 @@ mod tests {
         assert!(!texts(&recording_entries(5, &Settings::default()))
             .iter()
             .any(|t| t.starts_with("Actualizar")));
+    }
+
+    fn shortcut_of(e: &Entry) -> Option<String> {
+        match e {
+            Entry::Item { shortcut, .. } => shortcut.clone(),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn shortcut_is_on_exactly_record_and_stop() {
+        let s = Settings {
+            shortcut: "Ctrl+Alt+R".into(),
+            ..Settings::default()
+        };
+        for entries in [idle_entries(&s, &[], Some("1.0")), recording_entries(3, &s)] {
+            let with: Vec<_> = entries
+                .iter()
+                .filter(|e| shortcut_of(e).is_some())
+                .map(|e| match e {
+                    Entry::Item { id, shortcut, .. } => {
+                        (id.clone(), shortcut.clone().expect("atajo"))
+                    }
+                    _ => unreachable!(),
+                })
+                .collect();
+            let id = if entries.len() > 8 {
+                ID_RECORD_SCREEN
+            } else {
+                ID_STOP
+            };
+            assert_eq!(with, [(id.to_string(), "Ctrl+Alt+R".to_string())]);
+        }
+    }
+
+    #[test]
+    fn saved_shortcut_is_shown_canonical_and_invalid_is_hidden() {
+        assert_eq!(
+            menu_shortcut("shift+ctrl+k").as_deref(),
+            Some("Ctrl+Shift+K")
+        );
+        assert_eq!(menu_shortcut("nonsense"), None);
+        let s = Settings {
+            shortcut: "R".into(),
+            ..Settings::default()
+        };
+        assert!(idle_entries(&s, &[], None)
+            .iter()
+            .all(|e| shortcut_of(e).is_none()));
     }
 }

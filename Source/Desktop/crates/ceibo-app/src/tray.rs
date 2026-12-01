@@ -18,6 +18,16 @@ use tauri::{AppHandle, Manager, Wry};
 
 const TRAY_ID: &str = "main";
 
+/// Atajo que dibuja la bandeja a la derecha del ítem (Windows y Linux). En el menú emergente de
+/// la bandeja muda no registra el acelerador como tecla (solo lo hace en menús de ventana), así que
+/// es solo informativo y no duplica al atajo global. En macOS lo dibuja la app Swift.
+fn accelerator(shortcut: &Option<String>) -> Option<&str> {
+    if cfg!(target_os = "macos") {
+        return None;
+    }
+    shortcut.as_deref()
+}
+
 fn append_all(
     app: &AppHandle,
     entries: &[Entry],
@@ -31,19 +41,27 @@ fn append_all(
                 text,
                 checked: None,
                 enabled,
-            } => add(&MenuItem::with_id(app, id, text, *enabled, None::<&str>)?)?,
+                shortcut,
+            } => add(&MenuItem::with_id(
+                app,
+                id,
+                text,
+                *enabled,
+                accelerator(shortcut),
+            )?)?,
             Entry::Item {
                 id,
                 text,
                 checked: Some(c),
                 enabled,
+                shortcut,
             } => add(&CheckMenuItem::with_id(
                 app,
                 id,
                 text,
                 *enabled,
                 *c,
-                None::<&str>,
+                accelerator(shortcut),
             )?)?,
             Entry::Update { id, text } => add(&IconMenuItem::with_id(
                 app,
