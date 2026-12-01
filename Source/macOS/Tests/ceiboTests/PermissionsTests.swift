@@ -108,7 +108,9 @@ import Testing
         let t = Date(timeIntervalSince1970: 1000)
         #expect(shouldAcceptToggle(now: t, last: nil, window: 0.4))
         #expect(!shouldAcceptToggle(now: t.addingTimeInterval(0.1), last: t, window: 0.4))
-        #expect(shouldAcceptToggle(now: t.addingTimeInterval(0.4), last: t, window: 0.4))
+        // 0.5 is exact in binary floating point; 0.4 is not, so `1000.4 - 1000` would land just under the window.
+        #expect(shouldAcceptToggle(now: t.addingTimeInterval(0.5), last: t, window: 0.5))
+        #expect(!shouldAcceptToggle(now: t.addingTimeInterval(0.25), last: t, window: 0.5))
         #expect(shouldAcceptToggle(now: t.addingTimeInterval(2), last: t, window: 0.4))
     }
 }
