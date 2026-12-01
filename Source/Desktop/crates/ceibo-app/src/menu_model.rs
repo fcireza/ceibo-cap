@@ -453,23 +453,28 @@ mod tests {
             shortcut: "Ctrl+Alt+R".into(),
             ..Settings::default()
         };
-        for entries in [idle_entries(&s, &[], Some("1.0")), recording_entries(3, &s)] {
+        let idle = idle_entries(&s, &[], Some("1.0"));
+        let recording = recording_entries(3, &s);
+        for (name, entries, expected_id) in [
+            ("idle", idle, ID_RECORD_SCREEN),
+            ("recording", recording, ID_STOP),
+        ] {
             let with: Vec<_> = entries
                 .iter()
-                .filter(|e| shortcut_of(e).is_some())
-                .map(|e| match e {
-                    Entry::Item { id, shortcut, .. } => {
-                        (id.clone(), shortcut.clone().expect("atajo"))
-                    }
-                    _ => unreachable!(),
+                .filter_map(|e| match e {
+                    Entry::Item {
+                        id,
+                        shortcut: Some(sc),
+                        ..
+                    } => Some((id.clone(), sc.clone())),
+                    _ => None,
                 })
                 .collect();
-            let id = if entries.len() > 8 {
-                ID_RECORD_SCREEN
-            } else {
-                ID_STOP
-            };
-            assert_eq!(with, [(id.to_string(), "Ctrl+Alt+R".to_string())]);
+            assert_eq!(
+                with,
+                [(expected_id.to_string(), "Ctrl+Alt+R".to_string())],
+                "{name}"
+            );
         }
     }
 

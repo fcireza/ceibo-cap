@@ -18,14 +18,30 @@ use tauri::{AppHandle, Manager, Wry};
 
 const TRAY_ID: &str = "main";
 
+/// Acelerador que se le entrega a la biblioteca del menú, o `None` si su propio parser lo
+/// rechaza (la biblioteca lo descartaría en silencio; así queda explícito y se registra).
+/// Decisión pura: no toca ningún menú.
+fn accelerator_for(shortcut: &str) -> Option<String> {
+    use std::str::FromStr;
+    tauri_plugin_global_shortcut::Shortcut::from_str(shortcut)
+        .ok()
+        .map(|_| shortcut.to_string())
+}
+
 /// Atajo que dibuja la bandeja a la derecha del ítem (Windows y Linux). En el menú emergente de
 /// la bandeja muda no registra el acelerador como tecla (solo lo hace en menús de ventana), así que
 /// es solo informativo y no duplica al atajo global. En macOS lo dibuja la app Swift.
-fn accelerator(shortcut: &Option<String>) -> Option<&str> {
+/// Si la biblioteca rechaza la combinación, el ítem se crea sin atajo y el menú sigue entero.
+fn accelerator(shortcut: &Option<String>) -> Option<String> {
     if cfg!(target_os = "macos") {
         return None;
     }
-    shortcut.as_deref()
+    let saved = shortcut.as_deref()?;
+    let accel = accelerator_for(saved);
+    if accel.is_none() {
+        eprintln!("ceibo: la bandeja no acepta el atajo «{saved}»; se muestra sin atajo.");
+    }
+    accel
 }
 
 fn append_all(
@@ -283,4 +299,54 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         })
         .build(app)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accelerator_is_kept_when_the_library_parses_it() {
+        for ok in [
+            "Ctrl+Alt+R",
+            "Ctrl+Shift+K",
+            "Super+5",
+            "Alt+F12",
+            "Ctrl+Alt+Super+Q",
+        ] {
+            assert_eq!(accelerator_for(ok).as_deref(), Some(ok), "{ok}");
+        }
+    }
+
+    #[test]
+    fn accelerator_is_dropped_when_the_library_rejects_it() {
+        for bad in ["", "Ctrl+", "Ctrl+Alt+Ñ", "Ctrl+Alt+Nada", "nonsense+++"] {
+            assert_eq!(accelerator_for(bad), None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn every_shortcut_our_parser_accepts_is_accepted_by_the_library() {
+        // Las formas canónicas que puede producir `parse_shortcut`.
+        for mods in [
+            "Ctrl",
+            "Alt",
+            "Ctrl+Alt",
+            "Ctrl+Shift",
+            "Alt+Super",
+            "Ctrl+Alt+Shift+Super",
+        ] {
+            for key in ["A", "Z", "0", "9", "F1", "F12"] {
+                let s = format!("{mods}+{key}");
+                let canon = ceibo_core::shortcut::parse_shortcut(&s)
+                    .expect(&s)
+                    .to_string();
+                assert_eq!(
+                    accelerator_for(&canon).as_deref(),
+                    Some(canon.as_str()),
+                    "{canon}"
+                );
+            }
+        }
+    }
 }
