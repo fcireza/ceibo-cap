@@ -581,6 +581,7 @@ export default class CeiboExtension extends Extension {
         const flags = notifyFlags(settings);
         this._notifyStart = flags.notifyStart;
         this._notifySaved = flags.notifySaved;
+        this._revealOnStop = flags.revealOnStop;
 
         let proc;
         try {
@@ -735,6 +736,9 @@ export default class CeiboExtension extends Extension {
     }
 
     async _finishSaved(gen, parsedPath, startedWall) {
+        // «Mostrar la carpeta al detener» (revealOnStop): abre la carpeta de grabaciones (Linux: carpeta, no archivo).
+        if (this._revealOnStop)
+            this._openFolder();
         if (!this._notifySaved)
             return;
         // Respaldo (async, solo con avisos activos) si no se pudo leer la ruta de stdout.
