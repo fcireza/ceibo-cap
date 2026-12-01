@@ -81,9 +81,9 @@ pub enum RecordWarning {
 impl fmt::Display for RecordWarning {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::SystemAudioUnavailable => f.write_str(
-                "El audio del sistema todavía no está disponible en Windows; se graba sin él.",
-            ),
+            Self::SystemAudioUnavailable => {
+                f.write_str("No se pudo capturar el audio del sistema en Windows; se graba sin él.")
+            }
         }
     }
 }
@@ -754,7 +754,7 @@ mod tests {
             .contains("micrófono"));
         assert_eq!(
             RecordWarning::SystemAudioUnavailable.to_string(),
-            "El audio del sistema todavía no está disponible en Windows; se graba sin él."
+            "No se pudo capturar el audio del sistema en Windows; se graba sin él."
         );
     }
 
