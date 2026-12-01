@@ -87,7 +87,7 @@ One window with the same sections on every system and an explicit **Save** (and 
 
 <p align="center"><img src="docs/images/design-macos.png" alt="Ceibo Cap on macOS: menu bar, menu with the shortcut and «Grabar una app» expanded, and Settings with «Faltan permisos»" width="860"><br><sub>macOS: menu with the shortcut and «Grabar una app» expanded (Chrome with two windows, with «Todas las ventanas»), and Settings with the «Faltan permisos» notice.</sub></p>
 
-<p align="center"><img src="docs/images/design-windows.png" alt="Ceibo Cap on Windows: tray, menu with the shortcut and «Grabar una app» expanded, and Settings" width="860"><br><sub>Windows: menu with the shortcut and «Grabar una app» expanded (one entry per window, no «Todas las ventanas»), and Settings.</sub></p>
+<p align="center"><img src="docs/images/design-windows.png" alt="Ceibo Cap on Windows: tray, menu with the shortcut and «Grabar una app» expanded, and Settings" width="860"><br><sub>Windows: menu with the shortcut and «Grabar una app» expanded (one entry per window, plus «Todas las ventanas»: the area covering all the app's windows), and Settings.</sub></p>
 
 <p align="center"><img src="docs/images/design-linux.png" alt="Ceibo Cap on Linux: GNOME panel, menu with the shortcut and «Grabar una app» expanded, and Settings" width="860"><br><sub>Linux (GNOME): extension with an indicator in the top panel; the menu lists one entry per window, plus «Todas las ventanas» (the area covering all the app's windows, on X11).</sub></p>
 
