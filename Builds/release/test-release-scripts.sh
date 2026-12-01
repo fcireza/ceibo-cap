@@ -107,4 +107,11 @@ expect_decision "attempt 3 (cap)" "skip: attempt 3" 3 "{\"jobs\":[$starved]}"
 expect_decision "all success" "skip: no failed" 1 "{\"jobs\":[$ok]}"
 expect_decision "empty input" "skip: no jobs" 1 ""
 expect_decision "bad attempt" "skip: RUN_ATTEMPT" x "{\"jobs\":[$starved]}"
+# Large job lists (> pipe buffer): the decision must not depend on a pipe that can die of SIGPIPE.
+big_jobs() { jq -n --argjson last "$1" '{jobs: ([range(0;3000) | {name: "job \(.)", conclusion: "success", runner_name: "GitHub Actions \(.)", runner_id: (. + 1)}] + [$last])}'; }
+big_jobs "$starved" > "$tmp/big-starved.json"; big_jobs "$failed" > "$tmp/big-failed.json"
+[ "$(wc -c < "$tmp/big-starved.json")" -ge 300000 ] || { echo "big fixture is too small" >&2; exit 1; }
+expect_decision "big input, starved" rerun 1 "$(cat "$tmp/big-starved.json")"
+expect_decision "big input, real failure" "skip: real failure in macos" 1 "$(cat "$tmp/big-failed.json")"
+
 echo "release scripts: ok"

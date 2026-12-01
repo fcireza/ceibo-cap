@@ -12,7 +12,8 @@ case "$attempt" in
 esac
 if [ "$attempt" -ge 3 ]; then echo "skip: attempt $attempt reached the retry cap (2 automatic reruns)"; exit 0; fi
 input="$(cat)"
-if ! printf '%s' "$input" | grep -q '[^[:space:]]'; then echo "skip: no jobs in the input"; exit 0; fi
+# No pipe here: "printf | grep -q" under pipefail fails with SIGPIPE on inputs larger than the pipe buffer.
+case "$input" in *[![:space:]]*) ;; *) echo "skip: no jobs in the input"; exit 0 ;; esac
 # One line per job that failed or was cancelled: "<starved|real> <name>".
 bad="$(printf '%s' "$input" | jq -rs '
   [.[] | .jobs // [] | .[]]
