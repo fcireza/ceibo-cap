@@ -75,7 +75,14 @@ extension RecApp {
                 guard let display else { return notifyMissingPermission() }
                 let app = target == "screen" ? nil : apps.first { $0.bundleIdentifier == target }
                 let filter = makeFilter(display: display, app: app)
-                if mic { _ = await AVCaptureDevice.requestAccess(for: .audio) }
+                // Never request the microphone from here when the permission is missing (it stays hidden in Ajustes);
+                // the stored option is left as is and simply has no effect until the permission is granted.
+                var micAccess = microphoneAccess(AVCaptureDevice.authorizationStatus(for: .audio))
+                if mic, shouldRequestMicrophone(micAccess) {
+                    _ = await AVCaptureDevice.requestAccess(for: .audio)
+                    micAccess = microphoneAccess(AVCaptureDevice.authorizationStatus(for: .audio))
+                }
+                let captureMic = shouldCaptureMicrophone(optionOn: mic, access: micAccess)
                 let dir = recordingsDirectory()
                 try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
                 let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd_HH-mm-ss"
@@ -94,7 +101,7 @@ extension RecApp {
                 cfg.showsCursor = true
                 cfg.capturesAudio = systemAudio
                 cfg.excludesCurrentProcessAudio = true
-                cfg.captureMicrophone = mic
+                cfg.captureMicrophone = captureMic
 
                 let rc = SCRecordingOutputConfiguration()
                 rc.outputURL = url
