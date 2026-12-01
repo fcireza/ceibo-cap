@@ -106,3 +106,26 @@ struct Shortcut: Equatable {
         self.init(flags: event.modifierFlags, keyCode: Int(event.keyCode), charactersIgnoringModifiers: event.charactersIgnoringModifiers)
     }
 }
+
+/// Menu display of the saved shortcut. The global hotkey stays Carbon; these values only let NSMenu draw the
+/// shortcut at the right of the item (and run it while the menu is open).
+extension Shortcut {
+    /// NSMenuItem.keyEquivalent: letters lowercase, digits as is, F1–F12 as the NSF1FunctionKey… characters.
+    var menuKeyEquivalent: String {
+        if keyName.count > 1, keyName.hasPrefix("F"), let n = Int(keyName.dropFirst()), (1...12).contains(n),
+           let scalar = Unicode.Scalar(UInt32(NSF1FunctionKey) + UInt32(n - 1)) {
+            return String(Character(scalar))
+        }
+        return keyName.lowercased()
+    }
+
+    /// NSMenuItem.keyEquivalentModifierMask for the saved modifiers.
+    var menuModifierMask: NSEvent.ModifierFlags {
+        var m: NSEvent.ModifierFlags = []
+        if modifiers.contains(.control) { m.insert(.control) }
+        if modifiers.contains(.option) { m.insert(.option) }
+        if modifiers.contains(.shift) { m.insert(.shift) }
+        if modifiers.contains(.command) { m.insert(.command) }
+        return m
+    }
+}

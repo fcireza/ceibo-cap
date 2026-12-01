@@ -20,9 +20,10 @@ extension RecApp {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         if isRecording {
-            add(menu, "Detener grabación  \(elapsed())", #selector(stop))
+            showShortcut(add(menu, "Detener grabación  \(elapsed())", #selector(stop)))
         } else {
             let scr = add(menu, "Grabar pantalla completa", #selector(startScreen))
+            showShortcut(scr)
             scr.state = Prefs.lastTarget == "screen" ? .on : .off
             let sub = NSMenu()
             for app in apps {
@@ -62,6 +63,15 @@ extension RecApp {
         menu.addItem(.separator())
         add(menu, "Salir", #selector(quit), key: "q")
         Task { await refreshSources() }
+    }
+
+    /// Shows the saved shortcut on the item. Read from Prefs each time the menu opens (menuNeedsUpdate), so it follows a save.
+    /// The global hotkey is Carbon and does not use this; begin/stop ignore a second call while busy, so no double trigger.
+    @discardableResult
+    func showShortcut(_ mi: NSMenuItem, _ shortcut: Shortcut = Prefs.shortcut) -> NSMenuItem {
+        mi.keyEquivalent = shortcut.menuKeyEquivalent
+        mi.keyEquivalentModifierMask = shortcut.menuModifierMask
+        return mi
     }
 
     @discardableResult
