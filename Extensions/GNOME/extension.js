@@ -22,6 +22,8 @@ const STOP_TIMEOUT_SECONDS = 10;
 const DETACH_TIMEOUT_SECONDS = 5;
 const SETTINGS_TIMEOUT_SECONDS = 5;
 const WINDOWS_TIMEOUT_SECONDS = 10;
+// Sondeo de avisos de poco espacio / archivo grande durante la grabación.
+const ALERT_POLL_SECONDS = 30;
 
 // TODO(Wayland): la captura en Wayland debería usar la API D-Bus
 // `org.gnome.Shell.Screencast` (solo para el propio shell) o, de forma general, el
@@ -126,6 +128,10 @@ export default class CeiboExtension extends Extension {
         this._shortcutLabels = [];
         this._source = null;
         this._tickId = 0;
+        this._alertId = 0;
+        this._polling = false;
+        this._warned = {disk: false, big: false};
+        this._flags = notifyFlags(null);
         this._killId = 0;
         this._cancellable = null;
         this._proc = null;
@@ -179,6 +185,7 @@ export default class CeiboExtension extends Extension {
             this._lastTargetId = 0;
         }
         this._removeTick();
+        this._removeAlertPoll();
         if (this._proc)
             this._detachStop();
         if (this._killId) {
@@ -582,6 +589,7 @@ export default class CeiboExtension extends Extension {
         this._notifyStart = flags.notifyStart;
         this._notifySaved = flags.notifySaved;
         this._revealOnStop = flags.revealOnStop;
+        this._flags = flags;
 
         let proc;
         try {
@@ -615,6 +623,13 @@ export default class CeiboExtension extends Extension {
             this._updateTime();
             return GLib.SOURCE_CONTINUE;
         });
+        this._warned = {disk: false, big: false};
+        if (this._flags.notifyDisk || this._flags.notifyBig) {
+            this._alertId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, ALERT_POLL_SECONDS, () => {
+                this._pollAlerts(gen);
+                return GLib.SOURCE_CONTINUE;
+            });
+        }
         this._refreshState();
         if (this._notifyStart)
             this._notify('Grabación iniciada', 'Ceibo Cap está grabando la pantalla.');
@@ -712,6 +727,7 @@ export default class CeiboExtension extends Extension {
         const wasStopping = this._stopping;
         const ok = proc.get_if_exited() && proc.get_exit_status() === 0;
         this._removeTick();
+        this._removeAlertPoll();
         if (this._killId) {
             GLib.Source.remove(this._killId);
             this._killId = 0;
@@ -851,6 +867,60 @@ export default class CeiboExtension extends Extension {
         if (recording)
             this._updateTime();
         this._refreshMenu();
+    }
+
+    _removeAlertPoll() {
+        if (this._alertId) {
+            GLib.Source.remove(this._alertId);
+            this._alertId = 0;
+        }
+    }
+
+    // Una consulta async de Gio: devuelve el GFileInfo o null si falla.
+    _queryInfo(file, attributes, filesystem) {
+        return new Promise(resolve => {
+            const done = (f, r) => {
+                try {
+                    resolve(filesystem ? f.query_filesystem_info_finish(r) : f.query_info_finish(r));
+                } catch {
+                    resolve(null);
+                }
+            };
+            if (filesystem)
+                file.query_filesystem_info_async(attributes, GLib.PRIORITY_DEFAULT, this._cancellable, done);
+            else
+                file.query_info_async(attributes, Gio.FileQueryInfoFlags.NONE, GLib.PRIORITY_DEFAULT, this._cancellable, done);
+        });
+    }
+
+    // Cada ~30 s grabando: espacio libre de la carpeta de destino y tamaño del archivo; la decisión
+    // (umbrales, una vez por grabación, flags) es `alertsToRaise` en lib.js.
+    async _pollAlerts(gen) {
+        if (this._polling || !this._proc)
+            return;
+        this._polling = true;
+        try {
+            const dir = this._outputPath ? GLib.path_get_dirname(this._outputPath) : recordingsDir();
+            const fsInfo = await this._queryInfo(Gio.File.new_for_path(dir), 'filesystem::free', true);
+            const fileInfo = this._outputPath
+                ? await this._queryInfo(Gio.File.new_for_path(this._outputPath), 'standard::size', false)
+                : null;
+            if (gen !== this._gen || !this._proc)
+                return;
+            const free = fsInfo ? Number(fsInfo.get_attribute_uint64('filesystem::free')) : null;
+            const size = fileInfo ? fileInfo.get_size() : null;
+            const raise = alertsToRaise(this._flags, free, size, this._warned);
+            if (raise.disk) {
+                this._warned.disk = true;
+                this._notify('Poco espacio en disco', `Quedan ${formatSize(free)} libres en la carpeta de grabaciones.`);
+            }
+            if (raise.big) {
+                this._warned.big = true;
+                this._notify('Grabación grande', `El archivo ya pesa ${formatSize(size)}.`);
+            }
+        } finally {
+            this._polling = false;
+        }
     }
 
     _removeTick() {
