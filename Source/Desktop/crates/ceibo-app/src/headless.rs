@@ -109,10 +109,17 @@ fn record(opts: &RecordOpts) -> Result<(), Failure> {
         _ => Target::Screen,
     };
     let mut req = RecordRequest::new(target, settings, output.clone());
-    // Windows pide el nombre del micrófono (dshow); la app de bandeja lo toma de la misma variable.
-    req.mic_device = std::env::var("CEIBO_MIC_DEVICE")
-        .ok()
-        .filter(|d| !d.is_empty());
+    // Windows pide el nombre del micrófono (dshow): `CEIBO_MIC_DEVICE` manda; sin ella, el primero
+    // que liste ffmpeg. La app de bandeja hace lo mismo.
+    if os == TargetOs::Windows && req.settings.mic {
+        let env = std::env::var("CEIBO_MIC_DEVICE").ok();
+        req.mic_device =
+            ceibo_core::dshow::pick_mic_device(env.as_deref(), ceibo_core::dshow::list_output);
+        if req.mic_device.is_none() {
+            req.settings.mic = false;
+            eprintln!("Aviso: No se encontró ningún micrófono (define CEIBO_MIC_DEVICE para elegir uno); se graba sin micrófono.");
+        }
+    }
     let plan = build_record_plan(&req, os).map_err(|e| Failure::Invalid(e.to_string()))?;
     for w in &plan.warnings {
         eprintln!("Aviso: {w}");
