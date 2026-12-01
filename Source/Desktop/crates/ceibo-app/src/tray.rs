@@ -2,13 +2,14 @@
 
 use crate::menu_model::{
     idle_entries, recording_entries, stopping_entries, stopping_tooltip, tooltip, Entry,
-    ID_APPEARANCE, ID_APPEARANCE_PREFIX, ID_MIC, ID_OPEN_FOLDER, ID_QUIT, ID_RECORD_SCREEN,
-    ID_SETTINGS, ID_STOP, ID_SYSTEM_AUDIO, ID_UPDATE, ID_WINDOW_PREFIX,
+    ID_ALL_PREFIX, ID_APPEARANCE, ID_APPEARANCE_PREFIX, ID_MIC, ID_OPEN_FOLDER, ID_QUIT,
+    ID_RECORD_SCREEN, ID_SETTINGS, ID_STOP, ID_SYSTEM_AUDIO, ID_UPDATE, ID_WINDOW_PREFIX,
 };
-use crate::{icon, recorder, settings_window, AppState};
+use crate::{icon, recorder, settings_window, window_list, AppState};
 use ceibo_core::paths::recordings_dir;
 use ceibo_core::record::Target;
 use ceibo_core::settings::{Appearance, Settings};
+use std::time::Instant;
 use tauri::menu::{
     CheckMenuItem, IconMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, MenuItemKind,
     PredefinedMenuItem, Submenu,
@@ -107,10 +108,12 @@ fn idle_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let state = app.state::<AppState>();
     let settings = Settings::load(&state.settings_path);
     let update = crate::update_check::known(app).map(|r| r.version);
-    build_menu(
-        app,
-        &idle_entries(&settings, &state.lister.list(), update.as_deref()),
-    )
+    let windows = state
+        .windows
+        .lock()
+        .map(|c| c.groups.clone())
+        .unwrap_or_default();
+    build_menu(app, &idle_entries(&settings, &windows, update.as_deref()))
 }
 
 fn set_menu(app: &AppHandle, menu: Menu<Wry>, tip: &str, recording: bool) {
@@ -125,25 +128,69 @@ fn set_menu(app: &AppHandle, menu: Menu<Wry>, tip: &str, recording: bool) {
     }
 }
 
-/// Reconstruye el menú en reposo (tras cambiar ajustes); no toca el de grabación.
-pub fn refresh_idle_menu(app: &AppHandle) {
-    if !recorder::is_idle(app) {
-        return;
-    }
+/// Pone el menú de reposo con la lista de ventanas que ya se conoce, sin volver a listar.
+fn rebuild_idle_menu(app: &AppHandle) {
     match idle_menu(app) {
         Ok(m) => set_menu(app, m, &tooltip(None), false),
         Err(e) => eprintln!("ceibo: no se pudo construir el menú: {e}"),
     }
 }
 
+/// Lista las apps y ventanas en un hilo aparte (nunca bloquea la interfaz) y, si la lista cambió y
+/// la app sigue en reposo, reconstruye el menú. Se ignora si ya hay un listado en curso o el último
+/// fue hace menos de `window_list::MIN_INTERVAL`.
+pub fn refresh_windows_async(app: &AppHandle) {
+    {
+        let state = app.state::<AppState>();
+        let Ok(mut cache) = state.windows.lock() else {
+            return;
+        };
+        if !window_list::should_list(&cache, Instant::now(), window_list::MIN_INTERVAL) {
+            return;
+        }
+        cache.in_flight = true;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let groups =
+            std::panic::catch_unwind(ceibo_core::windows::list_grouped).unwrap_or_default();
+        let changed = {
+            let state = app.state::<AppState>();
+            let result = match state.windows.lock() {
+                Ok(mut cache) => {
+                    cache.in_flight = false;
+                    cache.last_listed = Some(Instant::now());
+                    let changed = cache.groups != groups;
+                    cache.groups = groups;
+                    changed
+                }
+                Err(_) => false,
+            };
+            result
+        };
+        if changed && recorder::is_idle(&app) {
+            rebuild_idle_menu(&app);
+        }
+    });
+}
+
+/// Reconstruye el menú en reposo (tras cambiar ajustes); no toca el de grabación. También pide
+/// una lista de ventanas nueva (en segundo plano).
+pub fn refresh_idle_menu(app: &AppHandle) {
+    if !recorder::is_idle(app) {
+        return;
+    }
+    rebuild_idle_menu(app);
+    refresh_windows_async(app);
+}
+
 /// Pone el menú de reposo SIN consultar el estado del grabador: quien llama ya tiene bloqueado
 /// `AppState::recorder` (`std::sync::Mutex` no es reentrante), así que volver a bloquearlo aquí
 /// dejaría la aplicación colgada. Para el resto de los casos usa `refresh_idle_menu`.
+/// (`refresh_windows_async` no toca el grabador: lo hace en su hilo.)
 pub fn show_idle(app: &AppHandle) {
-    match idle_menu(app) {
-        Ok(m) => set_menu(app, m, &tooltip(None), false),
-        Err(e) => eprintln!("ceibo: no se pudo construir el menú: {e}"),
-    }
+    rebuild_idle_menu(app);
+    refresh_windows_async(app);
 }
 
 pub fn show_stopping(app: &AppHandle) {
@@ -259,7 +306,10 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
                 {
                     set_appearance(app, *a);
                 }
-            } else if let Some(window) = other.strip_prefix(ID_WINDOW_PREFIX) {
+            } else if let Some(window) = other
+                .strip_prefix(ID_WINDOW_PREFIX)
+                .or_else(|| other.strip_prefix(ID_ALL_PREFIX))
+            {
                 recorder::start(app, Target::Window(window.to_string()));
             }
         }

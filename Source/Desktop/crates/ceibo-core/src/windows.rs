@@ -343,11 +343,7 @@ pub fn parse_xprop_window(id: &str, text: &str) -> Option<WindowInfo> {
             "WM_CLASS" => class = quoted_values(rest).pop().filter(|c| !c.is_empty()),
             "_NET_WM_NAME" => net_name = quoted_values(rest).pop(),
             "WM_NAME" => name = quoted_values(rest).pop(),
-            "_NET_WM_WINDOW_TYPE" => {
-                if SKIPPED_TYPES.iter().any(|t| rest.contains(t)) {
-                    return None;
-                }
-            }
+            "_NET_WM_WINDOW_TYPE" if SKIPPED_TYPES.iter().any(|t| rest.contains(t)) => return None,
             _ => {}
         }
     }
