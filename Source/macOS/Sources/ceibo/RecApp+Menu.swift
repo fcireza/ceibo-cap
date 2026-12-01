@@ -26,11 +26,35 @@ extension RecApp {
             showShortcut(scr)
             scr.state = Prefs.lastTarget == "screen" ? .on : .off
             let sub = NSMenu()
+            let current = RecordingTarget(Prefs.lastTarget) ?? .screen
             for app in apps {
                 let mi = NSMenuItem(title: app.applicationName, action: #selector(startApp(_:)), keyEquivalent: "")
                 mi.target = self
-                mi.representedObject = app
-                mi.state = Prefs.lastTarget == app.bundleIdentifier ? .on : .off
+                mi.representedObject = RecordingTarget.app(app.bundleIdentifier).string
+                // Checked when the app or any of its windows is the target.
+                mi.state = current.bundleId == app.bundleIdentifier ? .on : .off
+                let wins = eligibleWindows(bundleId: app.bundleIdentifier)
+                if wins.count > 1 {
+                    // Several windows: the app item becomes a submenu ("Todas las ventanas" + one item per window title).
+                    mi.action = nil
+                    let windowMenu = NSMenu()
+                    let all = NSMenuItem(title: "Todas las ventanas", action: #selector(startApp(_:)), keyEquivalent: "")
+                    all.target = self
+                    all.representedObject = RecordingTarget.app(app.bundleIdentifier).string
+                    all.state = current == .app(app.bundleIdentifier) ? .on : .off
+                    windowMenu.addItem(all)
+                    windowMenu.addItem(.separator())
+                    for w in wins {
+                        guard let title = windowMenuTitle(w.title ?? "") else { continue }
+                        let wi = NSMenuItem(title: title, action: #selector(startApp(_:)), keyEquivalent: "")
+                        wi.target = self
+                        let t = RecordingTarget.window(bundleId: app.bundleIdentifier, windowID: w.windowID)
+                        wi.representedObject = t.string
+                        wi.state = current == t ? .on : .off
+                        windowMenu.addItem(wi)
+                    }
+                    mi.submenu = windowMenu
+                }
                 sub.addItem(mi)
             }
             let parent = NSMenuItem(title: "Grabar una app", action: nil, keyEquivalent: "")
@@ -142,7 +166,7 @@ extension RecApp {
     }
 
     @objc func startApp(_ sender: NSMenuItem) {
-        guard let app = sender.representedObject as? SCRunningApplication else { return }
-        begin(target: app.bundleIdentifier)
+        guard let target = sender.representedObject as? String else { return }
+        begin(target: target)
     }
 }
