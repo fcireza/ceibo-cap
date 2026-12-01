@@ -36,6 +36,31 @@ The tag is created with the workflow token, so it does not trigger a second run.
 A new platform only needs a job that uploads an artifact named `dist-<platform>`; the publish job
 collects every `dist-*` automatically.
 
+## Runner shortages and flakes
+
+When no hosted runner (usually macOS) becomes free, GitHub cancels the waiting job after about
+15 minutes, whatever its `timeout-minutes`: the job shows `cancelled` and no runner name. The
+**Rerun runner-starved jobs** workflow (`.github/workflows/rerun-failed-runner-jobs.yml`) watches
+failed **CI** and **Release** runs from this repository (`push` or `pull_request`, never forks) and
+reruns their failed jobs only when every failed or cancelled job never got a runner. It retries at
+most twice (attempts 1 and 2; attempt 3 is left alone). Real failures (tests, build, lint) and runs
+that mix a real failure with a starved job are never rerun. The rules live in
+`Builds/release/should-rerun-failed.sh` and are tested by `Builds/release/test-release-scripts.sh`.
+
+The macOS `swift build` (CI `Build` step and `Builds/macos/build.sh`) retries once after 20 s, because
+SwiftPM sometimes fails to download the Sparkle binary artifact; a second failure still fails the job.
+The CI step mirrors the `retry` helper in `build.sh` (pause `CEIBO_RETRY_PAUSE`, default 20 s), which
+`test-release-scripts.sh` tests. Accepted cost: a real compile error also gets one extra attempt (a pause of
+up to 20 s plus a second build) before the job fails.
+
+To rerun by hand: `gh run rerun <run-id> --failed`. To check what the automation would decide for a
+run without changing anything:
+
+```sh
+gh api "repos/fcireza/ceibo-cap/actions/runs/<run-id>/attempts/<attempt>/jobs?per_page=100" \
+  | RUN_ATTEMPT=<attempt> ./Builds/release/should-rerun-failed.sh
+```
+
 ## Keeping macOS permissions across updates
 
 macOS identifies an app by its code signature. An ad-hoc signature changes with every build, so the

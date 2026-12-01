@@ -2,6 +2,16 @@
 # Builds CeiboCap.app (menu-bar app). A real .app bundle is needed so macOS asks for
 # screen/mic permissions for "Ceibo Cap" instead of attributing them to Terminal.
 set -euo pipefail
+# retry <command...>: runs it again once after CEIBO_RETRY_PAUSE seconds (default 20) if it fails (SwiftPM
+# sometimes fails to download the Sparkle binary artifact from GitHub). A second failure keeps its exit code.
+# The CI `Build` step mirrors this inline. Tests source this file with CEIBO_RETRY_ONLY=1 to get only the helper.
+retry() {
+  "$@" && return 0
+  echo "warning: '$1 $2' failed; retrying once in ${CEIBO_RETRY_PAUSE:-20} s (transient package download errors)" >&2
+  sleep "${CEIBO_RETRY_PAUSE:-20}"
+  "$@"
+}
+if [ "${CEIBO_RETRY_ONLY:-}" = "1" ]; then return 0; fi
 cd "$(dirname "$0")/../.."   # repo root
 PKG=Source/macOS
 OUT=Builds/out/macos
@@ -11,7 +21,7 @@ OUT=Builds/out/macos
 if [ "${CEIBO_UNIVERSAL:-}" = "1" ]; then
   mkdir -p "$PKG/.build/universal"
   for arch in arm64 x86_64; do
-    swift build --package-path "$PKG" -c release --triple "$arch-apple-macosx15.0" --scratch-path "$PKG/.build/$arch"
+    retry swift build --package-path "$PKG" -c release --triple "$arch-apple-macosx15.0" --scratch-path "$PKG/.build/$arch"
     cp "$(swift build --package-path "$PKG" -c release --triple "$arch-apple-macosx15.0" --scratch-path "$PKG/.build/$arch" --show-bin-path)/ceibo" "$PKG/.build/universal/ceibo-$arch"
   done
   lipo -create "$PKG/.build/universal/ceibo-arm64" "$PKG/.build/universal/ceibo-x86_64" -output "$PKG/.build/universal/ceibo"
@@ -20,7 +30,7 @@ if [ "${CEIBO_UNIVERSAL:-}" = "1" ]; then
   BIN="$PKG/.build/universal/ceibo"
   ARTIFACTS="$PKG/.build/arm64/artifacts"
 else
-  swift build --package-path "$PKG" -c release
+  retry swift build --package-path "$PKG" -c release
   BIN="$PKG/.build/release/ceibo"
   ARTIFACTS="$PKG/.build/artifacts"
 fi
