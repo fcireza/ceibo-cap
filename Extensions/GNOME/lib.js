@@ -140,3 +140,15 @@ export function parseWindowList(text) {
     }
     return apps;
 }
+
+// Argumentos de `ceibo-app record`: con `windowId` (id X11 `0x…`, el de `parseWindowList`) graba esa
+// ventana; sin id, o si no tiene la forma de un id X11, la pantalla completa.
+export function recordArgv(ceibo, windowId) {
+    const argv = [ceibo, 'record'];
+    if (typeof windowId === 'string' && /^0x[0-9a-fA-F]+$/.test(windowId))
+        argv.push('--window', windowId);
+    return argv;
+}
+
+export const ALL_WINDOWS_LABEL = 'Todas las ventanas';
+export const NO_WINDOWS_LABEL = 'No hay ventanas disponibles';

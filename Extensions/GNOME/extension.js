@@ -15,12 +15,13 @@ import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, acceleratorNeedsUpdate, shortcutLabel} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, acceleratorNeedsUpdate, shortcutLabel, parseWindowList, recordArgv, ALL_WINDOWS_LABEL, NO_WINDOWS_LABEL} from './lib.js';
 
 const STOP_TIMEOUT_SECONDS = 10;
 // Tras disable(): ventana máxima antes de forzar la salida de la CLI.
 const DETACH_TIMEOUT_SECONDS = 5;
 const SETTINGS_TIMEOUT_SECONDS = 5;
+const WINDOWS_TIMEOUT_SECONDS = 10;
 
 // TODO(Wayland): la captura en Wayland debería usar la API D-Bus
 // `org.gnome.Shell.Screencast` (solo para el propio shell) o, de forma general, el
@@ -119,6 +120,8 @@ export default class CeiboExtension extends Extension {
         this._icon = null;
         this._label = null;
         this._items = {};
+        this._windowItems = [];
+        this._listingWindows = false;
         this._shortcutLabels = [];
         this._source = null;
         this._tickId = 0;
@@ -190,6 +193,8 @@ export default class CeiboExtension extends Extension {
         this._icon = null;
         this._label = null;
         this._items = {};
+        this._windowItems = [];
+        this._listingWindows = false;
         this._shortcutLabels = [];
         this._gsettings = null;
         this._iconIdle = null;
@@ -217,9 +222,7 @@ export default class CeiboExtension extends Extension {
             this._start();
         });
         it.windows = new PopupMenu.PopupSubMenuMenuItem('Grabar una app');
-        const none = new PopupMenu.PopupMenuItem('No hay ventanas disponibles');
-        none.setSensitive(false);
-        it.windows.menu.addMenuItem(none);
+        this._fillWindows([]);
         menu.addMenuItem(it.stop);
         menu.addMenuItem(it.unsupported);
         menu.addMenuItem(it.screen);
@@ -271,6 +274,7 @@ export default class CeiboExtension extends Extension {
 
         menu.connect('open-state-changed', (_m, open) => {
             if (open) {
+                this._loadWindows();
                 this._loadCeiboSettings();
                 this._checkForUpdate();
             }
@@ -299,6 +303,71 @@ export default class CeiboExtension extends Extension {
         it.update.visible = vis.update;
         const isScreen = this._gsettings.get_string('last-target') === 'screen';
         it.screen.setOrnament(isScreen ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
+        const last = this._gsettings.get_string('last-target');
+        for (const {id, item} of this._windowItems ?? [])
+            item.setOrnament(id === last ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
+    }
+
+    // «Grabar una app»: cada app una vez; con una sola ventana graba directo; con varias es un
+    // submenú anidado «Todas las ventanas» + una entrada por ventana. ceibo-app no puede grabar una
+    // app entera con x11grab: «Todas las ventanas» graba su primera ventana. removeAll() destruye
+    // los ítems anteriores; `_windowItems` solo guarda referencias a los vigentes.
+    _fillWindows(apps) {
+        const sub = this._items.windows.menu;
+        sub.removeAll();
+        this._windowItems = [];
+        if (apps.length === 0) {
+            const none = new PopupMenu.PopupMenuItem(NO_WINDOWS_LABEL);
+            none.setSensitive(false);
+            sub.addMenuItem(none);
+            return;
+        }
+        const pick = id => {
+            this._gsettings?.set_string('last-target', id);
+            this._start(id);
+        };
+        const add = (menu, label, id, activateId = id) => {
+            const item = new PopupMenu.PopupMenuItem(label);
+            item.connect('activate', () => pick(activateId));
+            menu.addMenuItem(item);
+            if (id !== null)
+                this._windowItems.push({id, item});
+            return item;
+        };
+        for (const app of apps) {
+            if (app.windows.length === 1) {
+                add(sub, app.app, app.windows[0].id);
+                continue;
+            }
+            const nested = new PopupMenu.PopupSubMenuMenuItem(app.app);
+            sub.addMenuItem(nested);
+            add(nested.menu, ALL_WINDOWS_LABEL, null, app.windows[0].id);
+            for (const w of app.windows)
+                add(nested.menu, w.title, w.id);
+        }
+        this._refreshMenu();
+    }
+
+    // Al abrir el menú: pide la lista a `ceibo-app windows --json` sin bloquear (async, con tiempo
+    // límite). En Wayland no se pide nada y la entrada queda deshabilitada (ver _refreshMenu).
+    async _loadWindows() {
+        if (this._listingWindows || !this._support().allowed)
+            return;
+        const ceibo = this._findProgram('ceibo-app');
+        if (!ceibo)
+            return;
+        const gen = this._gen;
+        this._listingWindows = true;
+        let text = null;
+        try {
+            text = await runCapture([ceibo, 'windows', '--json'], this._cancellable, WINDOWS_TIMEOUT_SECONDS);
+        } finally {
+            if (gen === this._gen)
+                this._listingWindows = false;
+        }
+        if (gen !== this._gen || text === null || !this._items.windows)
+            return;
+        this._fillWindows(parseWindowList(text));
     }
 
     // Etiqueta alineada a la derecha con el atajo guardado; vive y muere con el ítem del menú.
@@ -467,7 +536,7 @@ export default class CeiboExtension extends Extension {
             this._start();
     }
 
-    async _start() {
+    async _start(windowId = null) {
         if (this._proc || this._starting)
             return;
         const support = this._support();
@@ -507,7 +576,7 @@ export default class CeiboExtension extends Extension {
         let proc;
         try {
             proc = new Gio.Subprocess({
-                argv: [ceibo, 'record'],
+                argv: recordArgv(ceibo, windowId),
                 flags: Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE |
                     Gio.SubprocessFlags.STDERR_PIPE,
             });
