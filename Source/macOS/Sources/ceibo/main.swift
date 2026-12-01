@@ -29,6 +29,9 @@ final class RecApp: NSObject, NSApplicationDelegate, SPUUpdaterDelegate, NSMenuD
     var mic: Bool { get { Prefs.mic } set { Prefs.mic = newValue } }
     let statusMenu = NSMenu()
     var busy = false
+    var lastToggle: Date?
+    let toggleWindow: TimeInterval = 0.4
+    var warnedMicrophoneMissing = false
     var warnedFolderFallback = false
 
     var isRecording: Bool { stream != nil }
@@ -47,10 +50,9 @@ final class RecApp: NSObject, NSApplicationDelegate, SPUUpdaterDelegate, NSMenuD
         center.delegate = self
         let openSettings = UNNotificationAction(identifier: NoticeCategory.openSettingsAction, title: "Abrir Ajustes del Sistema", options: [.foreground])
         center.setNotificationCategories([UNNotificationCategory(identifier: NoticeCategory.missingPermission, actions: [openSettings], intentIdentifiers: [])])
-        Task {
-            await requestPermissionsAtLaunch()
-            await refreshSources()
-        }
+        // The source list never waits behind the permission prompts; each answered prompt refreshes it again.
+        Task { await refreshSources() }
+        Task { await requestPermissionsAtLaunch() }
         settings.applyShortcut = { [weak self] in
             let ok = self?.registerHotKey($0) ?? false
             if ok { self?.updateStatusTooltip($0) }
@@ -70,8 +72,16 @@ final class RecApp: NSObject, NSApplicationDelegate, SPUUpdaterDelegate, NSMenuD
 
 
     /// Starts with the last target, or stops when recording.
-    func toggleRecording() {
-        if isRecording { stop() } else { begin(target: Prefs.lastTarget) }
+    func toggleRecording() { requestToggle(target: nil) }
+
+    /// The single entry for the hotkey, the status item and the menu key equivalents: a second request within
+    /// `toggleWindow` (the same keystroke reaching both the Carbon hotkey and an open menu) is ignored, on top of the
+    /// busy/isRecording guards in begin/stop.
+    func requestToggle(target: String?) {
+        let now = Date()
+        guard shouldAcceptToggle(now: now, last: lastToggle, window: toggleWindow) else { return }
+        lastToggle = now
+        if isRecording { stop() } else { begin(target: target ?? Prefs.lastTarget) }
     }
 
     /// While recording, stop the stream first so the file is finalized and the saved notification fires.

@@ -89,6 +89,12 @@ import Testing
         #expect(try #require(Shortcut("⌥F1")).menuKeyEquivalent == String(Character(Unicode.Scalar(UInt32(NSF1FunctionKey))!)))
     }
 
+    @Test func anythingElseHasNoMenuKey() {
+        for name in ["", "ESC", "F0", "F13", "F01", "FF", "AB", "12", "-", "é", "RETURN", "F1F"] {
+            #expect(Shortcut(modifiers: [.command], keyName: name).menuKeyEquivalent == nil, "\(name)")
+        }
+    }
+
     @Test func existingFormattingIsUnchanged() throws {
         #expect(try #require(Shortcut("⌘⌥R")).formatted == "⌥⌘R")
     }

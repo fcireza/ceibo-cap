@@ -93,3 +93,24 @@ import Testing
         }
     }
 }
+
+@Suite struct GuardTests {
+    @Test func warnsOnlyWhenOptionOnPermissionMissingAndNotYetWarned() {
+        for a in [MicrophoneAccess.denied, .restricted, .notDetermined] {
+            #expect(shouldWarnMicrophoneMissing(optionOn: true, access: a, alreadyWarned: false))
+            #expect(!shouldWarnMicrophoneMissing(optionOn: true, access: a, alreadyWarned: true))
+            #expect(!shouldWarnMicrophoneMissing(optionOn: false, access: a, alreadyWarned: false))
+        }
+        #expect(!shouldWarnMicrophoneMissing(optionOn: true, access: .authorized, alreadyWarned: false))
+    }
+
+    @Test func toggleWindow() {
+        let t = Date(timeIntervalSince1970: 1000)
+        #expect(shouldAcceptToggle(now: t, last: nil, window: 0.4))
+        #expect(!shouldAcceptToggle(now: t.addingTimeInterval(0.1), last: t, window: 0.4))
+        // 0.5 is exact in binary floating point; 0.4 is not, so `1000.4 - 1000` would land just under the window.
+        #expect(shouldAcceptToggle(now: t.addingTimeInterval(0.5), last: t, window: 0.5))
+        #expect(!shouldAcceptToggle(now: t.addingTimeInterval(0.25), last: t, window: 0.5))
+        #expect(shouldAcceptToggle(now: t.addingTimeInterval(2), last: t, window: 0.4))
+    }
+}

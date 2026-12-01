@@ -2,7 +2,7 @@
 
 Español | [English](README.en.md)
 
-**Un clic y graba.** **Ceibo Cap** (Ceibo Capture) vive en la barra de menú (o en la bandeja) y graba tu pantalla completa o una sola app, con el audio del sistema, tu micrófono o ninguno. Sin cuentas, sin nube, sin ventanas de más: los videos quedan en tu carpeta de Videos.
+**Un clic y graba.** **Ceibo Cap** (Ceibo Capture) vive en la barra de menú (o en la bandeja) y graba tu pantalla completa, una app o una sola ventana, con el audio del sistema, tu micrófono o ninguno. Sin cuentas, sin nube, sin ventanas de más: los videos quedan en tu carpeta de Videos.
 
 <p align="center">
   <a href="https://github.com/fcireza/ceibo-cap/releases/latest"><img src="https://img.shields.io/github/v/release/fcireza/ceibo-cap?style=flat-square&color=EC3A22&label=release" alt="Latest release"></a>
@@ -55,7 +55,7 @@ Los paquetes de Windows y Linux están en [GitHub Releases](https://github.com/f
 ## Cómo se usa
 
 1. **Clic en el ícono** de la barra: empieza a grabar. Otro clic: se detiene y te avisa dónde quedó el archivo.
-2. **Clic derecho** (o el menú en Linux): elegís pantalla completa o una app, activás el audio del sistema o el micrófono, y abrís **Ajustes…**.
+2. **Clic derecho** (o el menú en Linux): elegís pantalla completa, una app o una ventana, activás el audio del sistema o el micrófono, y abrís **Ajustes…**.
 3. El ícono te dice el estado de un vistazo: **gris** cuando no graba; **a color con un punto rojo** y el cronómetro cuando graba.
 
 <p align="center">
@@ -71,7 +71,7 @@ Los paquetes de Windows y Linux están en [GitHub Releases](https://github.com/f
 | Atajo global | ⌥⌘R | Ctrl+Alt+R | Ctrl+Alt+R |
 | Ajustes | menú → Ajustes… (⌘,) | menú → Ajustes… | menú → Ajustes… |
 
-El menú es el mismo en todos los sistemas: **Grabar pantalla completa**, **Grabar una app**, **Audio del sistema**, **Micrófono**, **Abrir carpeta de grabaciones**, **Apariencia**, **Ajustes…** y **Salir**. Si salís mientras grabás, Ceibo Cap detiene y guarda antes de cerrar.
+El menú es el mismo en todos los sistemas: **Grabar pantalla completa**, **Grabar una app** (cada app una vez; si tiene varias ventanas se despliega y elegís una), **Audio del sistema**, **Micrófono**, **Abrir carpeta de grabaciones**, **Apariencia**, **Ajustes…** y **Salir**. Si salís mientras grabás, Ceibo Cap detiene y guarda antes de cerrar.
 
 ## Ajustes
 
@@ -97,12 +97,12 @@ Una sola ventana, con las mismas secciones en todos los sistemas y un **Guardar*
 
 | Sistema | App | Captura | Audio del sistema | Estado |
 | --- | --- | --- | --- | --- |
-| **macOS 15+** (Apple Silicon e Intel) | Swift nativo, barra de menú | ScreenCaptureKit | Sí | La más completa. Pantalla completa o una app, sistema y micrófono. |
-| **Windows 11** | Tauri 2 (Rust), bandeja | `ffmpeg` + `gdigrab` | **Todavía no** (graba sin él y avisa) | Compila y pasa los tests en CI; sin probar en una PC real. |
-| **Linux** | Tauri 2 (Rust), bandeja | `ffmpeg` + `x11grab` | Sí (PulseAudio / PipeWire) | **Solo X11**; **Wayland todavía no**. Sin probar en una máquina real. |
+| **macOS 15+** (Apple Silicon e Intel) | Swift nativo, barra de menú | ScreenCaptureKit | Sí | La más completa. Pantalla completa, una app o una ventana, sistema y micrófono. Pide los permisos al abrir y deja un aviso en Ajustes si falta alguno. |
+| **Windows 11** | Tauri 2 (Rust), bandeja | `ffmpeg` + `gdigrab` | **Todavía no** (graba sin él y avisa) | Pantalla completa o una ventana. Compila y pasa los tests en CI; sin probar en una PC real. |
+| **Linux** | Tauri 2 (Rust), bandeja | `ffmpeg` + `x11grab` | Sí (PulseAudio / PipeWire) | **Solo X11** (pantalla completa o una ventana); **Wayland todavía no**. Sin probar en una máquina real. |
 | **GNOME** | Extensión de Shell | igual que Linux | igual que Linux | Indicador nativo con clic izquierdo y derecho; sin probar en un GNOME real. |
 
-Pendiente: captura por Wayland (portal + PipeWire), prueba real del audio del sistema en Windows (WASAPI), lista de ventanas y firma/notarización de las builds.
+Pendiente: captura por Wayland (portal + PipeWire), prueba real del audio del sistema en Windows (WASAPI), probar la lista de ventanas en Windows y Linux reales y la firma/notarización de las builds.
 
 ## Instalar
 

@@ -14,8 +14,11 @@ Ceibo Cap is a native Swift app on macOS and a Rust (Tauri 2) tray app on Window
 
 - **Linux**: X11 only. Wayland capture (xdg-desktop-portal + PipeWire, or GNOME's screencast service) is not implemented, so on Wayland sessions the app and the extension show a notification instead of recording.
 - **Windows**: no system audio (WASAPI loopback is not implemented). The microphone needs the `dshow` device name (set `CEIBO_MIC_DEVICE`).
-- **Window list**: "Grabar una app / ventana" lists apps on macOS; on Windows and Linux it shows no windows yet (the X11 and Windows listers are stubs).
-- **Not tried on real machines**: nothing on Windows, Linux or GNOME has been run beyond CI (build, lint, unit and fake-`ffmpeg` tests). The tray, the Settings window, the plugins, the shortcut and a real `ffmpeg` capture are unverified there.
+- **Window list** ("Grabar una app"): every app appears once; an app with several windows expands into "Todas las ventanas" plus one entry per window title, capped at 15 windows per app (`ceibo-app windows --json` prints the same list).
+  - **Windows**: top-level visible windows come from PowerShell with an inline C# `EnumWindows` call (no extra install). A window is recorded with `gdigrab -i hwnd=0x…`, an option that needs FFmpeg 6.1 or newer; an id that is not an HWND falls back to `title=`.
+  - **Linux (X11)**: windows come from `xprop` (package `x11-utils`) and are recorded with `x11grab -window_id`. On Wayland, or without `xprop`, the list is empty.
+  - ffmpeg cannot capture a whole app, so "Todas las ventanas" records the app's first window (macOS records the app). The tray refreshes the list whenever the menu is rebuilt and every 10 s while idle, never while recording; the GNOME extension refreshes it when the menu opens. A window that is covered or minimised is captured as the screen shows it.
+- **Not tried on real machines**: nothing on Windows, Linux or GNOME has been run beyond CI (build, lint, unit and fake-`ffmpeg`/`xprop` tests). The window lists, `gdigrab hwnd=`, `x11grab -window_id`, the tray, the Settings window, the plugins, the shortcut and a real `ffmpeg` capture are unverified there.
 - **Signing**: macOS builds are ad-hoc signed (see [Installation](en/install.md)); nothing is notarized.
 
 ## Where each piece lives

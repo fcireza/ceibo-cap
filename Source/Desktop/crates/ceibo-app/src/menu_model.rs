@@ -2,12 +2,16 @@
 //! `tray.rs` lo convierte en un menú real de Tauri).
 
 use crate::format::format_elapsed;
-use crate::window_list::WindowEntry;
 use ceibo_core::settings::{Appearance, Settings};
+use ceibo_core::windows::AppGroup;
 
 pub const ID_RECORD_SCREEN: &str = "record_screen";
 pub const ID_WINDOWS: &str = "windows";
 pub const ID_WINDOW_PREFIX: &str = "window:";
+/// «Todas las ventanas» de una app con varias: `all:<id de su primera ventana>`.
+pub const ID_ALL_PREFIX: &str = "all:";
+pub const ID_APP_PREFIX: &str = "app:";
+pub const ALL_WINDOWS_TEXT: &str = "Todas las ventanas";
 pub const ID_NO_WINDOWS: &str = "no_windows";
 pub const ID_SYSTEM_AUDIO: &str = "system_audio";
 pub const ID_MIC: &str = "mic";
@@ -127,31 +131,49 @@ fn appearance_menu(current: Appearance) -> Entry {
 
 /// Menú en reposo, en el orden exacto del diseño.
 /// `update` es la versión nueva disponible, si se conoce: solo entonces aparece el ítem de actualizar.
-pub fn idle_entries(
-    settings: &Settings,
-    windows: &[WindowEntry],
-    update: Option<&str>,
-) -> Vec<Entry> {
-    let window_items = if windows.is_empty() {
-        vec![Entry::Item {
+/// Contenido de «Grabar una app»: cada app una vez; con una sola ventana es un ítem simple (se
+/// graba directo) y con varias es un submenú «Todas las ventanas» + una entrada por ventana.
+/// En Windows y Linux no se puede grabar una app entera con ffmpeg: «Todas las ventanas» graba su
+/// primera ventana.
+fn app_entries(settings: &Settings, apps: &[AppGroup]) -> Vec<Entry> {
+    if apps.is_empty() {
+        return vec![Entry::Item {
             id: ID_NO_WINDOWS.into(),
             text: "No hay ventanas disponibles".into(),
             checked: None,
             enabled: false,
             shortcut: None,
-        }]
-    } else {
-        windows
-            .iter()
-            .map(|w| {
-                check(
-                    &format!("{ID_WINDOW_PREFIX}{}", w.id),
-                    &w.title,
-                    settings.last_target == w.id,
-                )
-            })
-            .collect()
+        }];
+    }
+    let window = |id: &str, text: &str| {
+        check(
+            &format!("{ID_WINDOW_PREFIX}{id}"),
+            text,
+            settings.last_target == id,
+        )
     };
+    apps.iter()
+        .filter_map(|app| match app.windows.as_slice() {
+            [] => None,
+            [only] => Some(window(&only.id, &app.app)),
+            [first, ..] => {
+                let mut items = vec![item(
+                    &format!("{ID_ALL_PREFIX}{}", first.id),
+                    ALL_WINDOWS_TEXT,
+                )];
+                items.extend(app.windows.iter().map(|w| window(&w.id, &w.title)));
+                Some(Entry::Submenu {
+                    id: format!("{ID_APP_PREFIX}{}", app.app),
+                    text: app.app.clone(),
+                    items,
+                })
+            }
+        })
+        .collect()
+}
+
+pub fn idle_entries(settings: &Settings, apps: &[AppGroup], update: Option<&str>) -> Vec<Entry> {
+    let window_items = app_entries(settings, apps);
     let record = check(
         ID_RECORD_SCREEN,
         "Grabar pantalla completa",
@@ -237,6 +259,7 @@ pub fn stopping_tooltip() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ceibo_core::windows::WindowEntry;
 
     #[test]
     fn stopping_menu_disables_saving_entry() {
@@ -336,44 +359,66 @@ mod tests {
         }
     }
 
+    fn app(name: &str, windows: &[(&str, &str)]) -> AppGroup {
+        AppGroup {
+            app: name.into(),
+            windows: windows
+                .iter()
+                .map(|(id, title)| WindowEntry {
+                    id: (*id).into(),
+                    title: (*title).into(),
+                })
+                .collect(),
+        }
+    }
+
+    fn windows_submenu(e: &[Entry]) -> Vec<Entry> {
+        match &e[1] {
+            Entry::Submenu { id, items, .. } if id == ID_WINDOWS => items.clone(),
+            other => panic!("inesperado: {other:?}"),
+        }
+    }
+
     #[test]
-    fn windows_become_items_with_prefixed_ids_and_mark_last_target() {
+    fn an_app_with_one_window_is_a_plain_entry_named_after_the_app() {
         let s = Settings {
             last_target: "0x2".into(),
             ..Settings::default()
         };
-        let w = [
-            WindowEntry {
-                id: "0x1".into(),
-                title: "Uno".into(),
-            },
-            WindowEntry {
-                id: "0x2".into(),
-                title: "Dos".into(),
-            },
+        let apps = [
+            app("Firefox", &[("0x1", "Uno")]),
+            app("XTerm", &[("0x2", "xterm")]),
         ];
-        match &idle_entries(&s, &w, None)[1] {
-            Entry::Submenu { items, .. } => {
-                assert_eq!(
-                    items[1],
-                    Entry::Item {
-                        id: "window:0x2".into(),
-                        text: "Dos".into(),
-                        checked: Some(true),
-                        enabled: true,
-                        shortcut: None
-                    }
-                );
-                assert!(matches!(
-                    &items[0],
-                    Entry::Item {
-                        checked: Some(false),
-                        ..
-                    }
-                ));
-            }
-            other => panic!("inesperado: {other:?}"),
-        }
+        let items = windows_submenu(&idle_entries(&s, &apps, None));
+        assert_eq!(
+            items,
+            [
+                check("window:0x1", "Firefox", false),
+                check("window:0x2", "XTerm", true),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_app_with_several_windows_expands_with_all_windows_first() {
+        let s = Settings {
+            last_target: "0x3".into(),
+            ..Settings::default()
+        };
+        let apps = [app("Chrome", &[("0x1", "Correo"), ("0x3", "Mapa")])];
+        let items = windows_submenu(&idle_entries(&s, &apps, None));
+        assert_eq!(
+            items,
+            [Entry::Submenu {
+                id: "app:Chrome".into(),
+                text: "Chrome".into(),
+                items: vec![
+                    item("all:0x1", "Todas las ventanas"),
+                    check("window:0x1", "Correo", false),
+                    check("window:0x3", "Mapa", true),
+                ],
+            }]
+        );
     }
 
     #[test]
@@ -453,23 +498,28 @@ mod tests {
             shortcut: "Ctrl+Alt+R".into(),
             ..Settings::default()
         };
-        for entries in [idle_entries(&s, &[], Some("1.0")), recording_entries(3, &s)] {
+        let idle = idle_entries(&s, &[], Some("1.0"));
+        let recording = recording_entries(3, &s);
+        for (name, entries, expected_id) in [
+            ("idle", idle, ID_RECORD_SCREEN),
+            ("recording", recording, ID_STOP),
+        ] {
             let with: Vec<_> = entries
                 .iter()
-                .filter(|e| shortcut_of(e).is_some())
-                .map(|e| match e {
-                    Entry::Item { id, shortcut, .. } => {
-                        (id.clone(), shortcut.clone().expect("atajo"))
-                    }
-                    _ => unreachable!(),
+                .filter_map(|e| match e {
+                    Entry::Item {
+                        id,
+                        shortcut: Some(sc),
+                        ..
+                    } => Some((id.clone(), sc.clone())),
+                    _ => None,
                 })
                 .collect();
-            let id = if entries.len() > 8 {
-                ID_RECORD_SCREEN
-            } else {
-                ID_STOP
-            };
-            assert_eq!(with, [(id.to_string(), "Ctrl+Alt+R".to_string())]);
+            assert_eq!(
+                with,
+                [(expected_id.to_string(), "Ctrl+Alt+R".to_string())],
+                "{name}"
+            );
         }
     }
 

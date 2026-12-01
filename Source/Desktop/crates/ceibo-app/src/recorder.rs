@@ -94,15 +94,6 @@ fn host_os() -> Option<TargetOs> {
     }
 }
 
-/// `screen` o el id/título de una ventana (lo último elegido en el menú).
-pub fn target_from_last(last: &str) -> Target {
-    if last == "screen" {
-        Target::Screen
-    } else {
-        Target::Window(last.to_string())
-    }
-}
-
 /// `true` solo en reposo (ni grabando ni guardando).
 pub fn is_idle(app: &AppHandle) -> bool {
     app.state::<AppState>()
@@ -122,7 +113,15 @@ pub fn toggle(app: &AppHandle) {
         stop_async(app);
     } else if idle {
         let last = Settings::load(&app.state::<AppState>().settings_path).last_target;
-        start(app, target_from_last(&last));
+        let target = {
+            let state = app.state::<AppState>();
+            let cache = state.windows.lock().ok();
+            crate::window_list::resolve_target(
+                &last,
+                cache.as_ref().map_or(&[][..], |c| c.groups.as_slice()),
+            )
+        };
+        start(app, target);
     }
 }
 
@@ -425,15 +424,6 @@ mod tests {
     #[test]
     fn reveal_command_is_none_where_not_applicable() {
         assert_eq!(reveal_command(None, Path::new("/x/r.mp4")), None);
-    }
-
-    #[test]
-    fn last_target_maps_to_screen_or_window() {
-        assert_eq!(target_from_last("screen"), Target::Screen);
-        assert_eq!(
-            target_from_last("0x1a00003"),
-            Target::Window("0x1a00003".into())
-        );
     }
 
     #[test]

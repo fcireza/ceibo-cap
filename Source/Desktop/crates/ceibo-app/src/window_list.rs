@@ -1,64 +1,81 @@
-//! Lista de ventanas grabables. Por ahora es un esqueleto: todas las
-//! implementaciones devuelven una lista vacía hasta poder probarlas en máquinas reales.
+//! Caché de la lista de apps y ventanas del menú «Grabar una app» (Windows y Linux).
+//! El listado real vive en `ceibo_core::windows`; aquí solo están el estado compartido y las
+//! decisiones puras sobre cuándo volver a listar y qué destino sigue vigente.
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WindowEntry {
-    /// Linux: id X11 (por ejemplo `0x1a00003`). Windows: título de la ventana.
-    pub id: String,
-    /// Texto que se muestra en el menú.
-    pub title: String,
+use ceibo_core::record::Target;
+use ceibo_core::windows::AppGroup;
+use std::time::{Duration, Instant};
+
+/// Separación mínima entre dos listados (el menú se reconstruye con cada clic).
+pub const MIN_INTERVAL: Duration = Duration::from_secs(3);
+/// Cada cuánto se vuelve a listar mientras la app está en reposo.
+pub const IDLE_REFRESH_SECS: u64 = 10;
+
+#[derive(Debug, Default)]
+pub struct WindowCache {
+    pub groups: Vec<AppGroup>,
+    pub last_listed: Option<Instant>,
+    pub in_flight: bool,
 }
 
-pub trait WindowLister: Send + Sync {
-    fn list(&self) -> Vec<WindowEntry>;
+/// ¿Hay que lanzar un listado ahora? No si hay uno en curso o el último fue hace muy poco.
+pub fn should_list(cache: &WindowCache, now: Instant, min_interval: Duration) -> bool {
+    !cache.in_flight
+        && cache
+            .last_listed
+            .is_none_or(|t| now.saturating_duration_since(t) >= min_interval)
 }
 
-/// TODO(T12): listar ventanas X11 (por ejemplo con `_NET_CLIENT_LIST`) y probar en Linux real.
-pub struct X11WindowLister;
-
-impl WindowLister for X11WindowLister {
-    fn list(&self) -> Vec<WindowEntry> {
-        Vec::new()
-    }
+/// ¿La ventana `id` está en la lista?
+pub fn contains(groups: &[AppGroup], id: &str) -> bool {
+    groups.iter().any(|g| g.windows.iter().any(|w| w.id == id))
 }
 
-/// TODO(T12): enumerar ventanas visibles de Windows (`EnumWindows`) y probar en Windows real.
-pub struct WindowsWindowLister;
-
-impl WindowLister for WindowsWindowLister {
-    fn list(&self) -> Vec<WindowEntry> {
-        Vec::new()
-    }
-}
-
-/// Sin implementación (otros sistemas, por ejemplo macOS al desarrollar).
-pub struct EmptyWindowLister;
-
-impl WindowLister for EmptyWindowLister {
-    fn list(&self) -> Vec<WindowEntry> {
-        Vec::new()
-    }
-}
-
-pub fn default_lister() -> Box<dyn WindowLister> {
-    if cfg!(target_os = "linux") {
-        Box::new(X11WindowLister)
-    } else if cfg!(target_os = "windows") {
-        Box::new(WindowsWindowLister)
+/// Destino para el último elegido (`lastTarget`): la ventana solo si sigue en la lista; si no
+/// (cerrada, o todavía sin listar) vuelve a la pantalla.
+pub fn resolve_target(last: &str, groups: &[AppGroup]) -> Target {
+    if last != "screen" && contains(groups, last) {
+        Target::Window(last.to_string())
     } else {
-        Box::new(EmptyWindowLister)
+        Target::Screen
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ceibo_core::windows::WindowEntry;
+
+    fn groups() -> Vec<AppGroup> {
+        vec![AppGroup {
+            app: "Firefox".into(),
+            windows: vec![WindowEntry {
+                id: "0x1".into(),
+                title: "Inicio".into(),
+            }],
+        }]
+    }
 
     #[test]
-    fn stub_listers_return_empty_lists() {
-        assert!(X11WindowLister.list().is_empty());
-        assert!(WindowsWindowLister.list().is_empty());
-        assert!(EmptyWindowLister.list().is_empty());
-        assert!(default_lister().list().is_empty());
+    fn listing_waits_for_the_interval_and_for_the_one_in_flight() {
+        let now = Instant::now();
+        let mut c = WindowCache::default();
+        assert!(should_list(&c, now, MIN_INTERVAL), "nunca listó");
+        c.last_listed = Some(now);
+        assert!(!should_list(&c, now, MIN_INTERVAL));
+        assert!(should_list(&c, now + MIN_INTERVAL, MIN_INTERVAL));
+        c.in_flight = true;
+        assert!(!should_list(&c, now + MIN_INTERVAL * 10, MIN_INTERVAL));
+    }
+
+    #[test]
+    fn last_target_falls_back_to_the_screen_when_the_window_is_gone() {
+        assert_eq!(resolve_target("screen", &groups()), Target::Screen);
+        assert_eq!(
+            resolve_target("0x1", &groups()),
+            Target::Window("0x1".into())
+        );
+        assert_eq!(resolve_target("0x9", &groups()), Target::Screen);
+        assert_eq!(resolve_target("0x1", &[]), Target::Screen);
     }
 }

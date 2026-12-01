@@ -2,7 +2,7 @@
 
 [Español](README.md) | English
 
-**One click and it records.** **Ceibo Cap** (Ceibo Capture) lives in the menu bar (or the system tray) and records your whole screen or a single app, with system audio, your microphone or neither. No accounts, no cloud, no extra windows: videos land in your Videos folder.
+**One click and it records.** **Ceibo Cap** (Ceibo Capture) lives in the menu bar (or the system tray) and records your whole screen, an app or a single window, with system audio, your microphone or neither. No accounts, no cloud, no extra windows: videos land in your Videos folder.
 
 <p align="center">
   <a href="https://github.com/fcireza/ceibo-cap/releases/latest"><img src="https://img.shields.io/github/v/release/fcireza/ceibo-cap?style=flat-square&color=EC3A22&label=release" alt="Latest release"></a>
@@ -55,7 +55,7 @@ Windows and Linux packages are on [GitHub Releases](https://github.com/fcireza/c
 ## How to use it
 
 1. **Click the icon** in the bar: it starts recording. Click again: it stops and tells you where the file went.
-2. **Right click** (or the menu on Linux): pick the whole screen or one app, turn system audio or the microphone on, and open **Ajustes… (Settings)**.
+2. **Right click** (or the menu on Linux): pick the whole screen, an app or a window, turn system audio or the microphone on, and open **Ajustes… (Settings)**.
 3. The icon shows the state at a glance: **gray** when idle; **full color with a red dot** and the timer while recording.
 
 <p align="center">
@@ -71,7 +71,7 @@ Windows and Linux packages are on [GitHub Releases](https://github.com/fcireza/c
 | Global shortcut | ⌥⌘R | Ctrl+Alt+R | Ctrl+Alt+R |
 | Settings | menu → Ajustes… (⌘,) | menu → Ajustes… | menu → Ajustes… |
 
-The menu is the same everywhere: **Record full screen**, **Record an app**, **System audio**, **Microphone**, **Open recordings folder**, **Appearance**, **Settings…** and **Quit**. (The app's own text is in Spanish.) If you quit while recording, Ceibo Cap stops and saves before closing.
+The menu is the same everywhere: **Record full screen**, **Record an app** (each app once; one with several windows expands so you can pick a window), **System audio**, **Microphone**, **Open recordings folder**, **Appearance**, **Settings…** and **Quit**. (The app's own text is in Spanish.) If you quit while recording, Ceibo Cap stops and saves before closing.
 
 ## Settings
 
@@ -97,12 +97,12 @@ One window with the same sections on every system and an explicit **Save** (and 
 
 | System | App | Capture | System audio | Status |
 | --- | --- | --- | --- | --- |
-| **macOS 15+** (Apple Silicon and Intel) | native Swift, menu bar | ScreenCaptureKit | Yes | The most complete. Full screen or one app, system audio and microphone. |
-| **Windows 11** | Tauri 2 (Rust), tray | `ffmpeg` + `gdigrab` | **Not yet** (records without it and warns) | Builds and passes tests in CI; not tried on a real PC. |
-| **Linux** | Tauri 2 (Rust), tray | `ffmpeg` + `x11grab` | Yes (PulseAudio / PipeWire) | **X11 only**; **Wayland not yet**. Not tried on a real machine. |
+| **macOS 15+** (Apple Silicon and Intel) | native Swift, menu bar | ScreenCaptureKit | Yes | The most complete. Full screen, an app or one window, system audio and microphone. Asks for its permissions on first open and leaves a notice in Settings if one is missing. |
+| **Windows 11** | Tauri 2 (Rust), tray | `ffmpeg` + `gdigrab` | **Not yet** (records without it and warns) | Full screen or one window. Builds and passes tests in CI; not tried on a real PC. |
+| **Linux** | Tauri 2 (Rust), tray | `ffmpeg` + `x11grab` | Yes (PulseAudio / PipeWire) | **X11 only** (full screen or one window); **Wayland not yet**. Not tried on a real machine. |
 | **GNOME** | Shell extension | same as Linux | same as Linux | Native indicator with left and right click; not tried on a real GNOME. |
 
-Pending: Wayland capture (portal + PipeWire), a real-machine test of Windows system audio (WASAPI), the window list, and signing/notarizing the builds.
+Pending: Wayland capture (portal + PipeWire), a real-machine test of Windows system audio (WASAPI), trying the window list on real Windows and Linux machines, and signing/notarizing the builds.
 
 ## Install
 

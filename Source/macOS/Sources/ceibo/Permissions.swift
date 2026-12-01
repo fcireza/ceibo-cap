@@ -94,3 +94,15 @@ func hiddenSettings(microphone: MicrophoneAccess, notifications: NotificationAcc
 /// Whether a recording may capture the microphone: the option is on AND the permission is granted. The stored option is
 /// left untouched when the permission is missing; it simply has no effect until the permission is granted.
 func shouldCaptureMicrophone(optionOn: Bool, access: MicrophoneAccess) -> Bool { optionOn && access == .authorized }
+
+/// Whether to tell the user that a recording started without the microphone: the option is on, the permission is not
+/// granted, and it was not already said during this launch.
+func shouldWarnMicrophoneMissing(optionOn: Bool, access: MicrophoneAccess, alreadyWarned: Bool) -> Bool {
+    optionOn && access != .authorized && !alreadyWarned
+}
+
+/// Ignores a toggle request that arrives within `window` seconds of the previous accepted one.
+func shouldAcceptToggle(now: Date, last: Date?, window: TimeInterval) -> Bool {
+    guard let last else { return true }
+    return now.timeIntervalSince(last) >= window
+}
