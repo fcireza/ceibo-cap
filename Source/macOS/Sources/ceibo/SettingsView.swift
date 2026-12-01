@@ -71,21 +71,29 @@ final class SettingsModel: ObservableObject {
 
     /// Permissions to list in the "Faltan permisos" block; empty hides it.
     @Published private(set) var missing: [Permission] = []
+    /// Settings hidden while their permission is missing (S10); empty until the states are read.
+    @Published private(set) var hidden: Set<DependentSetting> = []
 
     /// Re-reads every permission (window appears, app becomes active again after System Settings).
     func refreshPermissions() {
         Task {
             let n = await NotificationStatus.current()
             notificationAccess = n
+            let mic = microphoneAccess(AVCaptureDevice.authorizationStatus(for: .audio))
             missing = missingPermissions(
                 screenRecording: CGPreflightScreenCaptureAccess(),
-                microphone: microphoneAccess(AVCaptureDevice.authorizationStatus(for: .audio)),
-                microphoneWanted: Prefs.mic, notifications: n)
+                microphone: mic, microphoneWanted: Prefs.mic, notifications: n)
+            hidden = hiddenSettings(microphone: mic, notifications: n)
         }
     }
 
     /// Snapshot-only (CEIBO_SNAPSHOT_PERMISSIONS=missing): shows the block with every row.
-    func showAllPermissionsMissing() { missing = Permission.allCases }
+    /// Also hides the dependent settings and opens Sonido and Notificaciones so their absence is visible (Video stays closed to keep the end of the list on screen).
+    func showAllPermissionsMissing() {
+        missing = Permission.allCases
+        hidden = hiddenSettings(microphone: .denied, notifications: .denied)
+        openSound = true; openNotices = true
+    }
     /// Applies at once (not part of the draft): a look preference needs no Guardar.
     @Published var appearance = Prefs.appearance {
         didSet { Prefs.appearance = appearance; NSApp.appearance = appearance.nsAppearance }
@@ -299,7 +307,7 @@ struct SettingsView: View {
                         general
                         sound
                         video
-                        notices
+                        if !model.hidden.contains(.notificationsSection) { notices }
                     }
                     .listRowBackground(Color(nsColor: .controlBackgroundColor).opacity(Self.cardOpacity))
                 }
@@ -377,9 +385,11 @@ struct SettingsView: View {
                 Toggle("Audio del sistema", isOn: $model.draft.systemAudio)
                 Caption("Lo que suena en la Mac (reuniones, videos)")
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Toggle("Micrófono", isOn: $model.draft.mic)
-                Caption("Tu voz")
+            if !model.hidden.contains(.microphoneRow) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Toggle("Micrófono", isOn: $model.draft.mic)
+                    Caption("Tu voz")
+                }
             }
             Picker("Calidad de audio", selection: $model.draft.audio) {
                 ForEach(AudioQuality.allCases, id: \.self) { Text($0.label).tag($0) }
