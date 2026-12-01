@@ -115,3 +115,28 @@ export const DEFAULT_SHORTCUT_LABEL = 'Ctrl+Alt+R';
 export function shortcutLabel(shortcut) {
     return shortcutToAccelerator(shortcut) ? shortcut : DEFAULT_SHORTCUT_LABEL;
 }
+
+// Salida de `ceibo-app windows --json`: [{app, windows: [{id, title}]}] (ver fixtures/windows.json).
+// Devuelve la lista limpia; lo que no es JSON o no tiene esa forma da []. Se descartan las apps sin
+// nombre, las ventanas sin título y las que no tienen un id X11 (`0x…`), que luego se pasa a `--window`.
+export function parseWindowList(text) {
+    let v;
+    try {
+        v = JSON.parse(String(text));
+    } catch {
+        return [];
+    }
+    if (!Array.isArray(v))
+        return [];
+    const apps = [];
+    for (const a of v) {
+        if (!a || typeof a.app !== 'string' || !a.app.trim() || !Array.isArray(a.windows))
+            continue;
+        const windows = a.windows
+            .filter(w => w && typeof w.id === 'string' && /^0x[0-9a-fA-F]+$/.test(w.id) && typeof w.title === 'string' && w.title.trim())
+            .map(w => ({id: w.id, title: w.title}));
+        if (windows.length)
+            apps.push({app: a.app, windows});
+    }
+    return apps;
+}

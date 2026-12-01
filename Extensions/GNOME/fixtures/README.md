@@ -11,6 +11,11 @@ values before comparing; the JS test substitutes sample values).
 | record-ffmpeg-failed.stdout / .stderr | `record`, ffmpeg exits non-zero | 1 |
 | record-exists.stderr | `record --output` on an existing file (stdout empty) | 2 |
 | settings.json | `ceibo-app settings` with no settings file (defaults) | 0 |
+| windows.json | `ceibo-app windows --json`, X11 session with a fake `xprop` (Firefox with two windows, XTerm; a dock and a window without a title are left out) | 0 |
 | update-available.json | `update --json`, `gh` reports a newer release | 0 |
 | update-none.json | `update --json`, no `gh` / no newer release | 0 |
 | update-invalid.txt | NOT printed by the app: sample of non-JSON that `parseUpdateInfo` must reject (JS only) | – |
+
+`windows.json` shape: an array of apps sorted case-insensitively, each `{"app", "windows": [{"id", "title"}]}`
+(`id`: X11 window id such as `0x1a00003`; an app with one window is an array of one). Pretty-printed with
+2 spaces and a final newline. On Wayland, without `xprop` or when listing fails it is `[]` + newline.

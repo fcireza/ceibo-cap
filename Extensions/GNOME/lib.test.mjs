@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, shortcutLabel, acceleratorNeedsUpdate} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, shortcutLabel, acceleratorNeedsUpdate, parseWindowList} from './lib.js';
 
 test('formatElapsed', () => {
     assert.equal(formatElapsed(0), '00:00');
@@ -170,4 +170,27 @@ test('extension.js wires the shortcut label (source-level contract)', () => {
     // no label outside the menu build, and cleared in disable()
     assert.equal(src.split('new St.Label(').length - 1, 2, 'panel label + shortcut label only');
     assert.match(src.slice(src.indexOf('    disable() {')), /this\._shortcutLabels = \[\]/);
+});
+
+test('parseWindowList: contrato JSON de `ceibo-app windows --json` (fixture)', () => {
+    assert.deepEqual(parseWindowList(fixture('windows.json')), [
+        {app: 'Firefox', windows: [
+            {id: '0x1a00003', title: 'Inicio — Mozilla Firefox'},
+            {id: '0x1a00004', title: 'Wikipedia "la enciclopedia"'},
+        ]},
+        {app: 'XTerm', windows: [{id: '0x2200007', title: 'xterm'}]},
+    ]);
+});
+
+test('parseWindowList: lo que no tiene la forma esperada se descarta', () => {
+    assert.deepEqual(parseWindowList('[]\n'), []);
+    for (const bad of ['', 'no es json', '{}', 'null', '[1, null, "x"]', undefined])
+        assert.deepEqual(parseWindowList(bad), []);
+    const messy = JSON.stringify([
+        {app: '', windows: [{id: '0x1', title: 'a'}]},
+        {app: 'A', windows: 'no'},
+        {app: 'B', windows: [{id: '--rm', title: 'x'}, {id: '0x2', title: '  '}, {id: 5, title: 'n'}, {id: '0x3', title: 'ok'}]},
+        {app: 'C', windows: [{id: 'zz', title: 'x'}]},
+    ]);
+    assert.deepEqual(parseWindowList(messy), [{app: 'B', windows: [{id: '0x3', title: 'ok'}]}]);
 });

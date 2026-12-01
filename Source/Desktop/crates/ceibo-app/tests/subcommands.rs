@@ -294,6 +294,55 @@ mod stubs {
         );
     }
 
+    /// `windows --json` en una sesión X11 falsa: un `xprop` falso con cinco ventanas.
+    fn windows_json(session: Option<&str>, path: &str) -> Output {
+        let dir = tempfile::tempdir().expect("tmp");
+        let mut cmd = app();
+        cmd.env("CEIBO_SETTINGS_PATH", dir.path().join("s.json"))
+            .env("CEIBO_TEST_OS", "linux")
+            .env("DISPLAY", ":0")
+            .env_remove("XDG_SESSION_TYPE")
+            .env_remove("WAYLAND_DISPLAY")
+            .env("PATH", path)
+            .args(["windows", "--json"]);
+        if let Some(s) = session {
+            cmd.env("XDG_SESSION_TYPE", s);
+        }
+        cmd.output().expect("run ceibo-app")
+    }
+
+    const FAKE_XPROP: &str = r#"#!/bin/sh
+if [ "$1" = "-root" ]; then
+  echo '_NET_CLIENT_LIST(WINDOW): window id # 0x2200007, 0x1a00003, 0x4400001, 0x1a00004, 0x5500001'
+  exit 0
+fi
+case "$2" in
+  0x1a00003) printf '%s\n' 'WM_CLASS(STRING) = "navigator", "Firefox"' '_NET_WM_NAME(UTF8_STRING) = "Inicio — Mozilla Firefox"' ;;
+  0x1a00004) printf '%s\n' 'WM_CLASS(STRING) = "navigator", "firefox"' '_NET_WM_NAME(UTF8_STRING) = "Wikipedia \"la enciclopedia\""' ;;
+  0x2200007) printf '%s\n' 'WM_CLASS(STRING) = "xterm", "XTerm"' '_NET_WM_NAME:  not found.' 'WM_NAME(STRING) = "xterm"' ;;
+  0x4400001) printf '%s\n' 'WM_CLASS(STRING) = "panel", "Panel"' 'WM_NAME(STRING) = "Panel"' '_NET_WM_WINDOW_TYPE(ATOM) = _NET_WM_WINDOW_TYPE_DOCK' ;;
+  0x5500001) printf '%s\n' 'WM_CLASS(STRING) = "ghost", "Ghost"' 'WM_NAME(STRING) = ""' ;;
+esac
+"#;
+
+    #[test]
+    fn contract_windows_json_matches_fixture() {
+        let (_keep, path) = with_stub("xprop", FAKE_XPROP);
+        let o = windows_json(None, &path);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        assert_eq!(out(&o), fixture("windows.json"));
+    }
+
+    #[test]
+    fn windows_json_is_an_empty_list_on_wayland_or_without_xprop() {
+        let (_keep, path) = with_stub("xprop", FAKE_XPROP);
+        let o = windows_json(Some("wayland"), &path);
+        assert_eq!((o.status.code(), out(&o).as_str()), (Some(0), "[]\n"));
+        let empty = tempfile::tempdir().expect("tmp");
+        let o = windows_json(None, &empty.path().display().to_string());
+        assert_eq!((o.status.code(), out(&o).as_str()), (Some(0), "[]\n"));
+    }
+
     #[test]
     fn contract_update_json_matches_fixtures() {
         let gh = "#!/bin/sh\necho '{\"tagName\":\"v99.0.0\",\"url\":\"https://x/y\",\"isPrerelease\":false}'\n";
