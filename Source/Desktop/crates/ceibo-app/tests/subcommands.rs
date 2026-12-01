@@ -273,9 +273,9 @@ mod stubs {
         assert_eq!(o.status.code(), Some(1));
     }
 
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "macos")]
     #[test]
-    fn record_app_area_is_rejected_outside_linux() {
+    fn record_app_area_is_rejected_on_macos() {
         let dir = tempfile::tempdir().expect("tmp");
         for flags in [
             &["--app-area", "0,0,100,100"][..],
@@ -286,7 +286,7 @@ mod stubs {
             let o = run(&dir.path().join("s.json"), &a);
             assert_eq!(o.status.code(), Some(2));
             assert!(
-                err(&o).contains("solo está disponible en Linux"),
+                err(&o).contains("solo está disponible en Windows y Linux (X11)"),
                 "{}",
                 err(&o)
             );

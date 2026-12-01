@@ -49,9 +49,11 @@ fn host_os() -> Result<TargetOs, Failure> {
     }
     if cfg!(target_os = "linux") {
         Ok(TargetOs::Linux)
+    } else if cfg!(target_os = "windows") {
+        Ok(TargetOs::Windows)
     } else {
         Err(Failure::Runtime(
-            "`record` solo está disponible en Linux: en otros sistemas usa la bandeja.".into(),
+            "`record` solo está disponible en Linux y Windows: en macOS usa la bandeja.".into(),
         ))
     }
 }
@@ -101,7 +103,11 @@ fn record(opts: &RecordOpts) -> Result<(), Failure> {
         (None, None, Some(name)) => Target::AppArea(resolve_app_area(name)?),
         _ => Target::Screen,
     };
-    let req = RecordRequest::new(target, settings, output.clone());
+    let mut req = RecordRequest::new(target, settings, output.clone());
+    // Windows pide el nombre del micrófono (dshow); la app de bandeja lo toma de la misma variable.
+    req.mic_device = std::env::var("CEIBO_MIC_DEVICE")
+        .ok()
+        .filter(|d| !d.is_empty());
     let plan = build_record_plan(&req, os).map_err(|e| Failure::Invalid(e.to_string()))?;
     for w in &plan.warnings {
         eprintln!("Aviso: {w}");
