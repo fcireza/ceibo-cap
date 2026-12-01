@@ -1,0 +1,24 @@
+[
+  {
+    "app": "Firefox",
+    "windows": [
+      {
+        "id": "0x1a00003",
+        "title": "Inicio — Mozilla Firefox"
+      },
+      {
+        "id": "0x1a00004",
+        "title": "Wikipedia \"la enciclopedia\""
+      }
+    ]
+  },
+  {
+    "app": "XTerm",
+    "windows": [
+      {
+        "id": "0x2200007",
+        "title": "xterm"
+      }
+    ]
+  }
+]

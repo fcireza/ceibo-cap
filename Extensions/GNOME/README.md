@@ -16,6 +16,15 @@ The saved shortcut (e.g. `Ctrl+Alt+R`) is also shown right-aligned on **Grabar p
 
 Recording goes through `ceibo-app record`; "Ajustes…" runs `ceibo-app --settings`.
 
+**Grabar una app** is filled every time the menu opens: the extension runs `ceibo-app windows --json` asynchronously
+(10 s limit, never blocks the shell) and parses it with `parseWindowList` in `lib.js` (golden file `fixtures/windows.json`).
+Each app appears once; an app with one window records it directly, an app with several expands into a nested submenu
+**Todas las ventanas** + one entry per window title (a browser window's title is its active tab). A click saves the id in
+the `last-target` key and records with `ceibo-app record --window <id>` (x11grab `-window_id`). `ceibo-app` lists windows with
+`xprop` (package `x11-utils`); without it, or on Wayland, the submenu says "No hay ventanas disponibles" (on Wayland the entry
+stays disabled with the usual explanation). ffmpeg cannot capture a whole app, so **Todas las ventanas** records the app's first
+window.
+
 ## Requirements
 
 - GNOME Shell 46–50
@@ -115,5 +124,5 @@ Copyright © 2026 Federico Cireza. The extension in this folder is GPL-2.0-or-la
 - Capture uses the CLI (X11 `x11grab`). On Wayland sessions (default on current Ubuntu and Fedora)
   it cannot capture yet: the extension (via `Meta.is_wayland_compositor()`, decision in `recordingSupport` in `lib.js`) disables the items and does not record. Next step (not
   implemented): `org.gnome.Shell.Screencast` D-Bus API or the xdg-desktop-portal ScreenCast route.
-- "Grabar una app" lists no windows yet.
+- "Grabar una app" needs X11 and `xprop`; the list is read when the menu opens, so a window opened afterwards appears the next time. A window that is covered by another one or minimised is captured as the screen shows it (x11grab).
 - Not yet tested on a real GNOME session.

@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, shortcutLabel, acceleratorNeedsUpdate} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, shortcutLabel, acceleratorNeedsUpdate, parseWindowList, recordArgv, ALL_WINDOWS_LABEL, NO_WINDOWS_LABEL} from './lib.js';
 
 test('formatElapsed', () => {
     assert.equal(formatElapsed(0), '00:00');
@@ -146,7 +146,7 @@ test('extension.js wires the Wayland guard (source-level contract)', () => {
     const src = readFileSync(new URL('./extension.js', import.meta.url), 'utf8');
     assert.match(src, /^import Meta from 'gi:\/\/Meta';$/m);
     assert.match(src, /recordingSupport\(Meta\.is_wayland_compositor\(\)\)/);
-    const start = src.slice(src.indexOf('async _start()'));
+    const start = src.slice(src.indexOf('async _start('));
     const guard = start.slice(0, start.indexOf('const ceibo = this._findProgram'));
     assert.match(guard, /this\._support\(\)/);
     assert.match(guard, /!support\.allowed/);
@@ -170,4 +170,63 @@ test('extension.js wires the shortcut label (source-level contract)', () => {
     // no label outside the menu build, and cleared in disable()
     assert.equal(src.split('new St.Label(').length - 1, 2, 'panel label + shortcut label only');
     assert.match(src.slice(src.indexOf('    disable() {')), /this\._shortcutLabels = \[\]/);
+});
+
+test('parseWindowList: contrato JSON de `ceibo-app windows --json` (fixture)', () => {
+    assert.deepEqual(parseWindowList(fixture('windows.json')), [
+        {
+            app: 'Firefox',
+            windows: [
+                {id: '0x1a00003', title: 'Inicio — Mozilla Firefox'},
+                {id: '0x1a00004', title: 'Wikipedia "la enciclopedia"'},
+            ],
+        },
+        {app: 'XTerm', windows: [{id: '0x2200007', title: 'xterm'}]},
+    ]);
+});
+
+test('parseWindowList: lo que no tiene la forma esperada se descarta', () => {
+    assert.deepEqual(parseWindowList('[]\n'), []);
+    for (const bad of ['', 'no es json', '{}', 'null', '[1, null, "x"]', undefined])
+        assert.deepEqual(parseWindowList(bad), []);
+    const messy = JSON.stringify([
+        {app: '', windows: [{id: '0x1', title: 'a'}]},
+        {app: 'A', windows: 'no'},
+        {app: 'B', windows: [{id: '--rm', title: 'x'}, {id: '0x2', title: '  '}, {id: 5, title: 'n'}, {id: '0x3', title: 'ok'}]},
+        {app: 'C', windows: [{id: 'zz', title: 'x'}]},
+    ]);
+    assert.deepEqual(parseWindowList(messy), [{app: 'B', windows: [{id: '0x3', title: 'ok'}]}]);
+});
+
+test('recordArgv: pantalla completa o una ventana', () => {
+    assert.deepEqual(recordArgv('/bin/ceibo-app'), ['/bin/ceibo-app', 'record']);
+    assert.deepEqual(recordArgv('/bin/ceibo-app', null), ['/bin/ceibo-app', 'record']);
+    assert.deepEqual(recordArgv('/bin/ceibo-app', '0x1a00003'), ['/bin/ceibo-app', 'record', '--window', '0x1a00003']);
+    // un id que no es X11 nunca llega a la línea de comandos
+    assert.deepEqual(recordArgv('c', '--output'), ['c', 'record']);
+    assert.deepEqual(recordArgv('c', 'screen'), ['c', 'record']);
+});
+
+test('textos del submenú «Grabar una app»', () => {
+    assert.equal(ALL_WINDOWS_LABEL, 'Todas las ventanas');
+    assert.equal(NO_WINDOWS_LABEL, 'No hay ventanas disponibles');
+});
+
+test('extension.js wires the app/window list (source-level contract)', () => {
+    const src = readFileSync(new URL('./extension.js', import.meta.url), 'utf8');
+    // the list is requested when the menu opens, asynchronously, and never on Wayland
+    assert.match(src, /if \(open\) \{\s*this\._loadWindows\(\);/);
+    const load = src.slice(src.indexOf('async _loadWindows()'));
+    assert.match(load.slice(0, load.indexOf('const ceibo')), /!this\._support\(\)\.allowed/);
+    assert.match(load, /runCapture\(\[ceibo, 'windows', '--json'\]/);
+    assert.match(load, /gen !== this\._gen/);
+    // clicking records through the existing start path with the window id
+    assert.match(src, /argv: recordArgv\(ceibo, windowId\)/);
+    assert.match(src, /this\._start\(id\)/);
+    // items are destroyed and the references cleared in disable()
+    assert.match(src, /sub\.removeAll\(\)/);
+    assert.match(src.slice(src.indexOf('    disable() {')), /this\._windowItems = \[\]/);
+    // no menu objects before enable(): the constructor does not touch them
+    const ctor = src.slice(src.indexOf('constructor(metadata)'), src.indexOf('    enable() {'));
+    assert.doesNotMatch(ctor, /PopupMenu|_fillWindows/);
 });

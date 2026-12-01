@@ -30,7 +30,8 @@ pub struct AppState {
     pub settings_path: PathBuf,
     pub recorder: Mutex<recorder::RecorderState<recorder::Active>>,
     pub recording_menu: Mutex<Option<Menu<Wry>>>,
-    pub lister: Box<dyn window_list::WindowLister>,
+    /// Apps y ventanas del menú «Grabar una app» (se lista fuera del hilo de la interfaz).
+    pub windows: Mutex<window_list::WindowCache>,
     /// Versión nueva encontrada al abrir o en el chequeo diario.
     pub update: Mutex<Option<ceibo_core::update::Release>>,
     /// Paquete ya descargado y verificado que se instala al cerrar la app (actualización automática).
@@ -88,7 +89,7 @@ fn main() {
             settings_path,
             recorder: Mutex::new(recorder::RecorderState::Idle),
             recording_menu: Mutex::new(None),
-            lister: window_list::default_lister(),
+            windows: Mutex::new(window_list::WindowCache::default()),
             update: Mutex::new(None),
             staged: Mutex::new(None),
             owns_shortcut: !settings_only,
@@ -124,9 +125,20 @@ fn main() {
                 Err(e) => eprintln!("ceibo: {wanted}: {e}"),
             }
             update_check::spawn(&handle);
-            std::thread::spawn(move || loop {
-                std::thread::sleep(Duration::from_secs(1));
-                recorder::tick(&handle);
+            tray::refresh_windows_async(&handle);
+            std::thread::spawn(move || {
+                let mut seconds = 0u64;
+                loop {
+                    std::thread::sleep(Duration::from_secs(1));
+                    recorder::tick(&handle);
+                    seconds += 1;
+                    // La lista de ventanas se renueva en reposo, nunca mientras se graba.
+                    if seconds.is_multiple_of(window_list::IDLE_REFRESH_SECS)
+                        && recorder::is_idle(&handle)
+                    {
+                        tray::refresh_windows_async(&handle);
+                    }
+                }
             });
             Ok(())
         })
