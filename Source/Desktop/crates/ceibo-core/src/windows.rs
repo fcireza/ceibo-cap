@@ -25,12 +25,72 @@ pub const MAX_WINDOWS_PER_APP: usize = 15;
 /// Tiempo máximo que se espera a la herramienta del sistema.
 const TOOL_TIMEOUT: Duration = Duration::from_secs(8);
 
+/// Rectángulo en píxeles de pantalla (`x`, `y` pueden ser negativos en ventanas fuera de pantalla).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Rect {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl Rect {
+    /// `x,y,w,h` (lo que recibe `record --app-area`); ancho y alto deben ser positivos.
+    pub fn parse(text: &str) -> Option<Rect> {
+        let mut it = text.split(',').map(str::trim);
+        let x = it.next()?.parse().ok()?;
+        let y = it.next()?.parse().ok()?;
+        let width: u32 = it.next()?.parse().ok()?;
+        let height: u32 = it.next()?.parse().ok()?;
+        (it.next().is_none() && width > 0 && height > 0).then_some(Rect {
+            x,
+            y,
+            width,
+            height,
+        })
+    }
+}
+
+/// Área de pantalla que cubre todos los rectángulos, recortada a la pantalla `screen` (ancho, alto)
+/// y con ancho y alto pares (libx264 con yuv420p los exige). `None` si no hay rectángulos, si la
+/// pantalla no tiene tamaño o si nada cae dentro de ella.
+pub fn bounding_area(rects: &[Rect], screen: (u32, u32)) -> Option<Rect> {
+    let (sw, sh) = (i64::from(screen.0), i64::from(screen.1));
+    let first = rects.first()?;
+    let mut b = (
+        i64::from(first.x),
+        i64::from(first.y),
+        i64::from(first.x) + i64::from(first.width),
+        i64::from(first.y) + i64::from(first.height),
+    );
+    for r in &rects[1..] {
+        b.0 = b.0.min(i64::from(r.x));
+        b.1 = b.1.min(i64::from(r.y));
+        b.2 = b.2.max(i64::from(r.x) + i64::from(r.width));
+        b.3 = b.3.max(i64::from(r.y) + i64::from(r.height));
+    }
+    let (x0, y0, x1, y1) = (b.0.max(0), b.1.max(0), b.2.min(sw), b.3.min(sh));
+    // Par hacia abajo; mínimo 2 píxeles.
+    let (w, h) = ((x1 - x0) & !1, (y1 - y0) & !1);
+    if w < 2 || h < 2 {
+        return None;
+    }
+    Some(Rect {
+        x: x0 as i32,
+        y: y0 as i32,
+        width: w as u32,
+        height: h as u32,
+    })
+}
+
 /// Una ventana del sistema. `id`: Linux, id X11 (`0x1a00003`); Windows, HWND (`0x000A0B2C`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WindowInfo {
     pub id: String,
     pub app: String,
     pub title: String,
+    /// Posición y tamaño si se conocen y la ventana está visible (Linux, `xwininfo`).
+    pub geometry: Option<Rect>,
 }
 
 /// Una ventana dentro de su app (lo que se serializa).
@@ -38,6 +98,9 @@ pub struct WindowInfo {
 pub struct WindowEntry {
     pub id: String,
     pub title: String,
+    /// Campos nuevos `x`, `y`, `width`, `height` (solo si se conocen; el contrato anterior no cambia).
+    #[serde(flatten)]
+    pub geometry: Option<Rect>,
 }
 
 /// Una app con sus ventanas, en el orden en que el sistema las entregó.
@@ -75,6 +138,7 @@ pub fn group_windows(list: Vec<WindowInfo>) -> Vec<AppGroup> {
             g.windows.push(WindowEntry {
                 id: w.id,
                 title: title.to_string(),
+                geometry: w.geometry,
             });
         }
     }
@@ -235,6 +299,7 @@ pub fn parse_windows_json(text: &str) -> Vec<WindowInfo> {
                 id,
                 app: v.get("app")?.as_str()?.to_string(),
                 title: v.get("title")?.as_str()?.to_string(),
+                geometry: None,
             })
         })
         .collect()
@@ -254,6 +319,19 @@ fn xprop(args: &[&str]) -> Option<String> {
     cmd.args(args);
     cmd.envs([("LC_ALL", "C.UTF-8"), ("LANG", "C.UTF-8")]);
     run_capture(cmd, TOOL_TIMEOUT)
+}
+
+fn xwininfo(args: &[&str]) -> Option<String> {
+    let mut cmd = Command::new("xwininfo");
+    cmd.args(args);
+    cmd.envs([("LC_ALL", "C.UTF-8"), ("LANG", "C.UTF-8")]);
+    run_capture(cmd, TOOL_TIMEOUT)
+}
+
+/// Tamaño de la pantalla X11 (ventana raíz) o `None` si no se puede leer.
+pub fn x11_screen_size() -> Option<(u32, u32)> {
+    let r = parse_xwininfo_raw(&xwininfo(&["-root"])?)?;
+    Some((r.width, r.height))
 }
 
 fn list_x11() -> Vec<WindowInfo> {
@@ -279,9 +357,63 @@ fn list_x11() -> Vec<WindowInfo> {
                 "WM_NAME",
                 "_NET_WM_WINDOW_TYPE",
             ])?;
-            parse_xprop_window(id, &props)
+            let mut info = parse_xprop_window(id, &props)?;
+            info.geometry = xwininfo(&["-id", id]).and_then(|t| parse_xwininfo(&t));
+            Some(info)
         })
         .collect()
+}
+
+fn xwininfo_number(text: &str, label: &str) -> Option<i64> {
+    text.lines()
+        .find_map(|l| l.trim().strip_prefix(label))
+        .and_then(|v| v.trim().parse().ok())
+}
+
+/// Geometría absoluta de `xwininfo -id ID` sin mirar si está visible.
+fn parse_xwininfo_raw(text: &str) -> Option<Rect> {
+    let x = xwininfo_number(text, "Absolute upper-left X:")?;
+    let y = xwininfo_number(text, "Absolute upper-left Y:")?;
+    let w = xwininfo_number(text, "Width:")?;
+    let h = xwininfo_number(text, "Height:")?;
+    if w <= 0 || h <= 0 {
+        return None;
+    }
+    Some(Rect {
+        x: i32::try_from(x).ok()?,
+        y: i32::try_from(y).ok()?,
+        width: u32::try_from(w).ok()?,
+        height: u32::try_from(h).ok()?,
+    })
+}
+
+/// Geometría de una ventana a partir de `xwininfo -id ID`; `None` si no está visible
+/// (`Map State` distinto de `IsViewable`, p. ej. minimizada) o falta algún dato.
+pub fn parse_xwininfo(text: &str) -> Option<Rect> {
+    let viewable = text.lines().any(|l| {
+        l.trim()
+            .strip_prefix("Map State:")
+            .is_some_and(|s| s.trim() == "IsViewable")
+    });
+    if viewable {
+        parse_xwininfo_raw(text)
+    } else {
+        None
+    }
+}
+
+/// Rectángulos de las ventanas visibles de la app `app` (sin distinguir mayúsculas).
+pub fn app_rects(groups: &[AppGroup], app: &str) -> Vec<Rect> {
+    groups
+        .iter()
+        .filter(|g| g.app.eq_ignore_ascii_case(app))
+        .flat_map(|g| g.windows.iter().filter_map(|w| w.geometry))
+        .collect()
+}
+
+/// Área que cubre las ventanas visibles de `app`, recortada a la pantalla (ver `bounding_area`).
+pub fn app_area(groups: &[AppGroup], app: &str, screen: (u32, u32)) -> Option<Rect> {
+    bounding_area(&app_rects(groups, app), screen)
 }
 
 /// Ids de `xprop -root _NET_CLIENT_LIST`: `… window id # 0x1a00003, 0x2200007`.
@@ -352,6 +484,7 @@ pub fn parse_xprop_window(id: &str, text: &str) -> Option<WindowInfo> {
         id: id.to_string(),
         app: class?,
         title,
+        geometry: None,
     })
 }
 
@@ -364,6 +497,7 @@ mod tests {
             id: id.into(),
             app: app.into(),
             title: title.into(),
+            geometry: None,
         }
     }
 
@@ -482,6 +616,117 @@ mod tests {
         );
         let dock = "WM_CLASS(STRING) = \"gnome-panel\", \"Gnome-panel\"\nWM_NAME(STRING) = \"Panel\"\n_NET_WM_WINDOW_TYPE(ATOM) = _NET_WM_WINDOW_TYPE_DOCK\n";
         assert_eq!(parse_xprop_window("0x6", dock), None);
+    }
+
+    fn r(x: i32, y: i32, width: u32, height: u32) -> Rect {
+        Rect {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
+    #[test]
+    fn bounding_area_empty_and_single() {
+        assert_eq!(bounding_area(&[], (1920, 1080)), None);
+        assert_eq!(
+            bounding_area(&[r(100, 50, 800, 600)], (1920, 1080)),
+            Some(r(100, 50, 800, 600))
+        );
+    }
+
+    #[test]
+    fn bounding_area_overlapping_and_apart() {
+        assert_eq!(
+            bounding_area(&[r(0, 0, 400, 300), r(200, 100, 400, 400)], (1920, 1080)),
+            Some(r(0, 0, 600, 500))
+        );
+        assert_eq!(
+            bounding_area(
+                &[r(100, 100, 200, 200), r(1000, 700, 200, 200)],
+                (1920, 1080)
+            ),
+            Some(r(100, 100, 1100, 800))
+        );
+    }
+
+    #[test]
+    fn bounding_area_clamps_offscreen_parts() {
+        assert_eq!(
+            bounding_area(
+                &[r(-100, -50, 500, 400), r(1800, 1000, 400, 400)],
+                (1920, 1080)
+            ),
+            Some(r(0, 0, 1920, 1080))
+        );
+        // Totalmente fuera: nada que grabar.
+        assert_eq!(bounding_area(&[r(2000, 0, 300, 300)], (1920, 1080)), None);
+        assert_eq!(bounding_area(&[r(-500, 0, 300, 300)], (1920, 1080)), None);
+        assert_eq!(bounding_area(&[r(0, 0, 10, 10)], (0, 0)), None);
+    }
+
+    #[test]
+    fn bounding_area_sizes_are_even() {
+        assert_eq!(
+            bounding_area(&[r(11, 21, 801, 601)], (1920, 1080)),
+            Some(r(11, 21, 800, 600))
+        );
+        assert_eq!(
+            bounding_area(&[r(0, 0, 1919, 1079)], (1921, 1081)),
+            Some(r(0, 0, 1918, 1078))
+        );
+        assert_eq!(bounding_area(&[r(0, 0, 1, 500)], (1920, 1080)), None);
+    }
+
+    #[test]
+    fn rect_parse() {
+        assert_eq!(Rect::parse("10,20,300,400"), Some(r(10, 20, 300, 400)));
+        assert_eq!(Rect::parse("-5, 0, 2, 2"), Some(r(-5, 0, 2, 2)));
+        for bad in ["", "1,2,3", "1,2,3,4,5", "1,2,0,4", "1,2,3,-4", "a,b,c,d"] {
+            assert_eq!(Rect::parse(bad), None, "{bad:?}");
+        }
+    }
+
+    const XWININFO: &str = "\nxwininfo: Window id: 0x1a00003 \"Inicio\"\n\n  Absolute upper-left X:  -10\n  Absolute upper-left Y:  50\n  Relative upper-left X:  0\n  Relative upper-left Y:  0\n  Width: 800\n  Height: 600\n  Depth: 24\n  Map State: IsViewable\n";
+
+    #[test]
+    fn xwininfo_geometry_only_when_viewable() {
+        assert_eq!(parse_xwininfo(XWININFO), Some(r(-10, 50, 800, 600)));
+        let hidden = XWININFO.replace("IsViewable", "IsUnMapped");
+        assert_eq!(parse_xwininfo(&hidden), None);
+        assert_eq!(parse_xwininfo(""), None);
+        assert_eq!(parse_xwininfo("Map State: IsViewable\nWidth: 5\n"), None);
+        assert_eq!(parse_xwininfo_raw(&hidden), Some(r(-10, 50, 800, 600)));
+    }
+
+    #[test]
+    fn app_area_uses_only_the_apps_windows_with_geometry() {
+        let mut a = w("1", "Chrome", "A");
+        a.geometry = Some(r(0, 0, 400, 300));
+        let mut b = w("2", "chrome", "B");
+        b.geometry = Some(r(300, 200, 400, 300));
+        let c = w("3", "Chrome", "sin geometría");
+        let mut other = w("4", "XTerm", "t");
+        other.geometry = Some(r(1000, 800, 100, 100));
+        let g = group_windows(vec![a, b, c, other]);
+        assert_eq!(
+            app_area(&g, "chrome", (1920, 1080)),
+            Some(r(0, 0, 700, 500))
+        );
+        assert_eq!(app_area(&g, "Nada", (1920, 1080)), None);
+    }
+
+    #[test]
+    fn json_adds_geometry_fields_only_when_known() {
+        let mut a = w("0x1", "A", "uno");
+        a.geometry = Some(r(1, 2, 3, 4));
+        let g = group_windows(vec![a, w("0x2", "A", "dos")]);
+        let v: Value = serde_json::from_str(&grouped_json(&g)).expect("json");
+        let ws = &v[0]["windows"];
+        assert_eq!(ws[0]["x"], 1);
+        assert_eq!(ws[0]["height"], 4);
+        assert!(ws[1].get("x").is_none());
     }
 
     #[test]

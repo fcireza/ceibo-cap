@@ -52,7 +52,6 @@ enum Permission: CaseIterable, Equatable {
 /// Block texts (design 02).
 enum PermissionsNotice {
     static let title = "Faltan permisos"
-    static let explanation = "Ceibo Cap los pide al abrirse. Si no los diste, activalos en Ajustes del Sistema (esta sección desaparece cuando están todos)."
     static let buttonTitle = "Abrir Ajustes"
     static let buttonLabel = "Abrir Ajustes del Sistema"
 }
@@ -75,17 +74,28 @@ func shouldRequestMicrophone(_ access: MicrophoneAccess) -> Bool { access == .no
 /// Screen recording has no "not determined" state: ask only if not granted and never asked before.
 func shouldRequestScreenRecording(granted: Bool, alreadyAsked: Bool) -> Bool { !granted && !alreadyAsked }
 
-/// Settings that only make sense while their permission is granted (S10).
-enum DependentSetting: Equatable, Hashable {
-    case microphoneRow, notificationsSection
+/// Settings that only make sense while their permission is granted (S10, S8 design 02). Hiding never resets a stored value.
+struct HiddenSettings: OptionSet, Equatable {
+    let rawValue: Int
+    /// The whole «Calidad» presets section (heading, presets, hint). The appearance switch is not part of it.
+    static let quality = HiddenSettings(rawValue: 1 << 0)
+    /// The whole «Sonido» section.
+    static let sound = HiddenSettings(rawValue: 1 << 1)
+    /// The whole «Video» section.
+    static let video = HiddenSettings(rawValue: 1 << 2)
+    /// The Micrófono row inside Sonido.
+    static let microphoneRow = HiddenSettings(rawValue: 1 << 3)
+    /// The whole «Notificaciones» section.
+    static let notificationsSection = HiddenSettings(rawValue: 1 << 4)
 }
 
-/// Dependent settings to hide. Depends on the permission state only, never on the stored option: a denied user must not
-/// be able to switch the microphone on. The microphone row hides unless authorized; the Notificaciones section hides
-/// when notifications are denied or not determined (quiet states count as granted, as in `missingPermissions`).
-/// Screen recording has no dependent setting.
-func hiddenSettings(microphone: MicrophoneAccess, notifications: NotificationAccess) -> Set<DependentSetting> {
-    var out: Set<DependentSetting> = []
+/// Settings to hide. Depends on the permission state only, never on the stored option: a denied user must not be able to
+/// switch the microphone on. Without screen recording, Calidad, Sonido and Video are hidden. The microphone row hides
+/// unless authorized; Notificaciones hides when notifications are denied or not determined (quiet states count as granted,
+/// as in `missingPermissions`).
+func hiddenSettings(screenRecording: Bool, microphone: MicrophoneAccess, notifications: NotificationAccess) -> HiddenSettings {
+    var out: HiddenSettings = []
+    if !screenRecording { out.formUnion([.quality, .sound, .video]) }
     if microphone != .authorized { out.insert(.microphoneRow) }
     if notifications == .denied || notifications == .notDetermined { out.insert(.notificationsSection) }
     return out

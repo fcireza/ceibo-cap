@@ -2,6 +2,7 @@
 
 use crate::quality::{output_size, VideoCodec};
 use crate::settings::Settings;
+use crate::windows::Rect;
 use std::fmt;
 use std::path::PathBuf;
 
@@ -17,6 +18,10 @@ pub enum Target {
     /// Linux: id de ventana X11 (`0x1a00003`). Windows: el HWND en hexadecimal (`0x000A0B2C`, lo
     /// que lista `windows.rs`) o, como alternativa, el título de la ventana.
     Window(String),
+    /// Solo Linux (X11): el área de pantalla que cubre todas las ventanas de una app
+    /// («Todas las ventanas»); se graba con `-video_size WxH -i :0.0+X,Y`. Ya recortada a la
+    /// pantalla y con tamaño par (`windows::bounding_area`).
+    AppArea(Rect),
 }
 
 /// Audio del sistema ya capturado por la app y servido por un socket local (Windows).
@@ -60,6 +65,8 @@ impl RecordRequest {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RecordError {
     MicDeviceRequired,
+    /// «Todas las ventanas» (grabar el área de una app) solo existe en Linux (X11).
+    AppAreaUnsupported,
 }
 
 /// Aviso no fatal: la grabación sigue, pero con una limitación.
@@ -90,6 +97,9 @@ impl fmt::Display for RecordError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::MicDeviceRequired => f.write_str("En Windows hace falta indicar el micrófono."),
+            Self::AppAreaUnsupported => f.write_str(
+                "«Todas las ventanas» solo está disponible en Linux (X11); en este sistema graba una ventana.",
+            ),
         }
     }
 }
@@ -127,6 +137,9 @@ pub fn build_record_plan(req: &RecordRequest, os: TargetOs) -> Result<RecordPlan
     let mut args = Vec::new();
     let mut warnings = Vec::new();
     let mut audio_inputs = 0;
+    if os != TargetOs::Linux && matches!(req.target, Target::AppArea(_)) {
+        return Err(RecordError::AppAreaUnsupported);
+    }
 
     match os {
         TargetOs::Linux => {
@@ -137,7 +150,19 @@ pub fn build_record_plan(req: &RecordRequest, os: TargetOs) -> Result<RecordPlan
             if let Target::Window(id) = &req.target {
                 push(&mut args, &["-window_id", id]);
             }
-            push(&mut args, &["-i", &req.display]);
+            if let Target::AppArea(r) = &req.target {
+                push(
+                    &mut args,
+                    &[
+                        "-video_size",
+                        &format!("{}x{}", r.width, r.height),
+                        "-i",
+                        &format!("{}+{},{}", req.display, r.x, r.y),
+                    ],
+                );
+            } else {
+                push(&mut args, &["-i", &req.display]);
+            }
             if s.mic {
                 push(&mut args, &["-f", "pulse", "-i", "default"]);
                 audio_inputs += 1;
@@ -163,6 +188,7 @@ pub fn build_record_plan(req: &RecordRequest, os: TargetOs) -> Result<RecordPlan
             match &req.target {
                 Target::Screen => push(&mut args, &["-i", "desktop"]),
                 Target::Window(id) => push(&mut args, &["-i", &gdigrab_window_input(id)]),
+                Target::AppArea(_) => unreachable!("rechazado arriba"),
             }
             if let Some(device) = mic {
                 push(
@@ -221,7 +247,11 @@ pub fn build_record_plan(req: &RecordRequest, os: TargetOs) -> Result<RecordPlan
         ),
     }
     if let Some(max) = s.resolution.max_height() {
-        let filter = match req.screen_size {
+        let source_size = match &req.target {
+            Target::AppArea(r) => Some((r.width, r.height)),
+            _ => req.screen_size,
+        };
+        let filter = match source_size {
             Some((w, h)) => {
                 let (w, h) = output_size(w, h, Some(max));
                 format!("scale={w}:{h}")
@@ -325,6 +355,70 @@ mod tests {
                 ":1"
             ])[..]
         );
+    }
+
+    fn area() -> Target {
+        Target::AppArea(Rect {
+            x: 100,
+            y: 50,
+            width: 800,
+            height: 600,
+        })
+    }
+
+    #[test]
+    fn linux_app_area_records_the_rectangle_with_x11grab() {
+        let r = req(|r| {
+            r.target = area();
+            r.display = ":1".into();
+        });
+        let args = build_ffmpeg_args(&r, TargetOs::Linux).expect("args");
+        assert_eq!(
+            &args[..8],
+            &v(&[
+                "-f",
+                "x11grab",
+                "-framerate",
+                "30",
+                "-video_size",
+                "800x600",
+                "-i",
+                ":1+100,50"
+            ])[..]
+        );
+        assert!(!args.contains(&"-window_id".to_string()));
+    }
+
+    #[test]
+    fn linux_app_area_scales_from_the_area_not_the_screen() {
+        let r = req(|r| {
+            r.target = Target::AppArea(Rect {
+                x: 0,
+                y: 0,
+                width: 1600,
+                height: 1200,
+            });
+            r.screen_size = Some((3840, 2160));
+            r.settings.resolution = VideoResolution::P720;
+        });
+        let args = build_ffmpeg_args(&r, TargetOs::Linux).expect("args");
+        let at = args.iter().position(|a| a == "-vf").expect("-vf");
+        assert_eq!(args[at + 1], "scale=960:720");
+    }
+
+    #[test]
+    fn windows_rejects_an_app_area() {
+        let r = req(|r| {
+            r.target = area();
+            r.settings.mic = false;
+        });
+        assert_eq!(
+            build_record_plan(&r, TargetOs::Windows),
+            Err(RecordError::AppAreaUnsupported)
+        );
+        assert!(RecordError::AppAreaUnsupported
+            .to_string()
+            .contains("solo está disponible en Linux"));
     }
 
     #[test]

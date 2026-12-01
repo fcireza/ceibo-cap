@@ -19,10 +19,10 @@ Recording goes through `ceibo-app record`; "Ajustes…" runs `ceibo-app --settin
 **Grabar una app** is filled every time the menu opens: the extension runs `ceibo-app windows --json` asynchronously
 (10 s limit, never blocks the shell) and parses it with `parseWindowList` in `lib.js` (golden file `fixtures/windows.json`).
 Each app appears once; an app with one window records it directly, an app with several expands into a nested submenu
-with one entry per window title (a browser window's title is its active tab). A click saves the id in
+with «Todas las ventanas» first and then one entry per window title (a browser window's title is its active tab). A click saves the id in
 the `last-target` key and records with `ceibo-app record --window <id>` (x11grab `-window_id`). `ceibo-app` lists windows with
-`xprop` (package `x11-utils`); without it, or on Wayland, the submenu says "No hay ventanas disponibles" (on Wayland the entry
-stays disabled with the usual explanation). ffmpeg cannot capture a whole app, so you always pick one window.
+`xprop` and `xwininfo` (package `x11-utils`); without it, or on Wayland, the submenu says "No hay ventanas disponibles" (on Wayland the entry
+stays disabled with the usual explanation). «Todas las ventanas» records the screen area that covers all the app's visible windows (their bounding rectangle clamped to the screen), so any other window inside that area is captured too: it runs `ceibo-app record --app <name>` and the rectangle is computed in Rust when the recording starts (the extension has no geometry logic) and saves `app:<name>` in `last-target`. ffmpeg cannot capture a whole app, so otherwise you pick one window. Windows has no «Todas las ventanas» yet (TODO).
 
 ## Requirements
 

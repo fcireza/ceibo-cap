@@ -142,12 +142,21 @@ export function parseWindowList(text) {
 }
 
 // Argumentos de `ceibo-app record`: con `windowId` (id X11 `0x…`, el de `parseWindowList`) graba esa
-// ventana; sin id, o si no tiene la forma de un id X11, la pantalla completa.
-export function recordArgv(ceibo, windowId) {
+// ventana; con `appName` («Todas las ventanas»: el nombre de la app tal como lo lista
+// `ceibo-app windows --json`) graba el área que cubre sus ventanas visibles: `ceibo-app` calcula el
+// rectángulo al arrancar (una sola fuente), aquí no hay geometría. Sin id ni nombre, o si no
+// tienen una forma válida, la pantalla completa.
+export function recordArgv(ceibo, windowId, appName) {
     const argv = [ceibo, 'record'];
     if (typeof windowId === 'string' && /^0x[0-9a-fA-F]+$/.test(windowId))
         argv.push('--window', windowId);
+    else if (typeof appName === 'string' && appName.trim() !== '' && !appName.startsWith('-') && !appName.includes('\0'))
+        argv.push('--app', appName);
     return argv;
 }
 
+// Valor de `last-target` de «Todas las ventanas» (el mismo `app:<nombre>` que guarda la bandeja).
+export const lastTargetForApp = appName => `app:${appName}`;
+
 export const NO_WINDOWS_LABEL = 'No hay ventanas disponibles';
+export const ALL_WINDOWS_LABEL = 'Todas las ventanas';

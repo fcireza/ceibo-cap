@@ -15,7 +15,7 @@ import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, acceleratorNeedsUpdate, shortcutLabel, parseWindowList, recordArgv, NO_WINDOWS_LABEL} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, acceleratorNeedsUpdate, shortcutLabel, parseWindowList, recordArgv, lastTargetForApp, NO_WINDOWS_LABEL, ALL_WINDOWS_LABEL} from './lib.js';
 
 const STOP_TIMEOUT_SECONDS = 10;
 // Tras disable(): ventana máxima antes de forzar la salida de la CLI.
@@ -309,8 +309,9 @@ export default class CeiboExtension extends Extension {
     }
 
     // «Grabar una app»: cada app una vez; con una sola ventana graba directo; con varias es un
-    // submenú anidado con una entrada por ventana. ceibo-app no puede grabar una app entera con
-    // x11grab: se graba solo la ventana que se elige. removeAll() destruye
+    // submenú anidado que empieza con «Todas las ventanas» (el área que cubre las ventanas de la
+    // app, que resuelve `ceibo-app record --app`; las demás ventanas dentro de esa área también
+    // salen) y sigue con una entrada por ventana. La extensión solo corre en Linux/X11. removeAll() destruye
     // los ítems anteriores; `_windowItems` solo guarda referencias a los vigentes.
     _fillWindows(apps) {
         const sub = this._items.windows.menu;
@@ -322,13 +323,13 @@ export default class CeiboExtension extends Extension {
             sub.addMenuItem(none);
             return;
         }
-        const pick = id => {
+        const pick = (id, appName = null) => {
             this._gsettings?.set_string('last-target', id);
-            this._start(id);
+            this._start(appName === null ? id : null, appName);
         };
-        const add = (menu, label, id) => {
+        const add = (menu, label, id, appName = null) => {
             const item = new PopupMenu.PopupMenuItem(label);
-            item.connect('activate', () => pick(id));
+            item.connect('activate', () => pick(id, appName));
             menu.addMenuItem(item);
             this._windowItems.push({id, item});
             return item;
@@ -340,6 +341,7 @@ export default class CeiboExtension extends Extension {
             }
             const nested = new PopupMenu.PopupSubMenuMenuItem(app.app);
             sub.addMenuItem(nested);
+            add(nested.menu, ALL_WINDOWS_LABEL, lastTargetForApp(app.app), app.app);
             for (const w of app.windows)
                 add(nested.menu, w.title, w.id);
         }
@@ -534,7 +536,7 @@ export default class CeiboExtension extends Extension {
             this._start();
     }
 
-    async _start(windowId = null) {
+    async _start(windowId = null, appName = null) {
         if (this._proc || this._starting)
             return;
         const support = this._support();
@@ -574,7 +576,7 @@ export default class CeiboExtension extends Extension {
         let proc;
         try {
             proc = new Gio.Subprocess({
-                argv: recordArgv(ceibo, windowId),
+                argv: recordArgv(ceibo, windowId, appName),
                 flags: Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE |
                     Gio.SubprocessFlags.STDERR_PIPE,
             });
