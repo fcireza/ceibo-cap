@@ -133,7 +133,7 @@ pub fn toggle(app: &AppHandle) {
             listed = true;
         }
         let screen = if is_app {
-            ceibo_core::windows::x11_screen_size()
+            ceibo_core::windows::screen_area()
         } else {
             None
         };
@@ -166,7 +166,7 @@ pub fn start_app_area(app: &AppHandle, name: String) {
                 .lock()
                 .map(|c| c.groups.clone())
                 .unwrap_or_default();
-            ceibo_core::windows::x11_screen_size()
+            ceibo_core::windows::screen_area()
                 .and_then(|screen| ceibo_core::windows::app_area(&groups, &name, screen))
         };
         match area {

@@ -59,10 +59,14 @@ fn host_os() -> Result<TargetOs, Failure> {
 /// El área de la app `name` a partir de las ventanas que hay ahora (una sola fuente del
 /// rectángulo para la bandeja y para la extensión de GNOME).
 fn resolve_app_area(name: &str) -> Result<Rect, Failure> {
-    let screen = windows::x11_screen_size().ok_or_else(|| {
-        Failure::Runtime("No se pudo leer el tamaño de la pantalla (¿falta xwininfo?).".into())
+    // Primero se lista: en Windows el listado mide también el escritorio virtual.
+    let groups = windows::list_grouped();
+    let screen = windows::screen_area().ok_or_else(|| {
+        Failure::Runtime(
+            "No se pudo leer el tamaño de la pantalla (en Linux, ¿falta xwininfo?).".into(),
+        )
     })?;
-    windows::app_area(&windows::list_grouped(), name, screen).ok_or_else(|| {
+    windows::app_area(&groups, name, screen).ok_or_else(|| {
         Failure::Runtime(format!(
             "«{name}» no tiene ventanas visibles dentro de la pantalla."
         ))
