@@ -64,6 +64,12 @@ assert.strictEqual(contract.settings.revealOnStop.default, true);
 assert.ok(L.EDITABLE_KEYS.includes('revealOnStop'));
 assert.strictEqual(base.revealOnStop, contract.settings.revealOnStop.default);
 assert.strictEqual(L.isDirty({ ...base, revealOnStop: false }, base), true);
+// Las opciones de «Calidad de audio» del HTML usan los textos del contrato (sin deriva entre sistemas).
+const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+Object.entries(contract.audioQualities).forEach(([id, q]) => {
+  assert.ok(html.includes(`<option value="${id}">${q.label}</option>`), `index.html: etiqueta de audio ${id} distinta del contrato`);
+});
+
 console.log('logic.js contract: ok');
 
 // Atajo editable: formato «Ctrl+Alt+R» desde un KeyboardEvent y valor por defecto del contrato.

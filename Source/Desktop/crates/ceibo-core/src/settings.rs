@@ -72,8 +72,8 @@ pub struct Settings {
     pub launch_at_login: bool,
     #[serde(deserialize_with = "lenient")]
     pub appearance: Appearance,
-    /// Actualizar solo. Apagado, la app busca versiones nuevas al abrirse y avisa.
-    /// La instalación automática todavía no existe: hoy, activado o no, solo avisa.
+    /// Actualizar solo. Activado, la app descarga y verifica la versión nueva y la instala al
+    /// cerrarse; apagado, solo busca al abrirse y avisa (se instala desde «Actualizar a X»).
     #[serde(deserialize_with = "lenient")]
     pub auto_update: bool,
     /// Al guardar una grabación, abre la carpeta (Explorer/gestor de archivos) con el archivo.
