@@ -27,10 +27,11 @@ Si cambiás a mano un valor de Video o Sonido, la calidad pasa a **Personalizada
 | Avisos | Poco espacio en disco | sí / no (avisa con menos de 10 GB libres) | sí |
 | Avisos | Archivo muy grande | sí / no, y el tamaño: 2, 5 o 10 GB | sí, 5 GB |
 | Avisos | Falta un permiso (o `ffmpeg`) | siempre | siempre |
-| General | Atajo | ⌥⌘R (macOS), Ctrl+Alt+R (Windows y Linux) | fijo |
+| General | Atajo | editable; ⌥⌘R en macOS, Ctrl+Alt+R en Windows y Linux. **macOS:** clic en la tecla, presioná la combinación nueva (hace falta ⌘, ⌥ o ⌃; Esc cancela) y **Guardar**; ⌘Q, ⌘W, ⌘H y ⌘M están reservados por el sistema. **Windows y Linux:** clic en la tecla y pulsá la combinación (al menos Ctrl, Alt o Super; Esc cancela), o `ceibo-app settings set shortcut "Ctrl+Shift+K"` (modificadores Ctrl, Alt, Shift, Super y una letra, un dígito o F1–F12; si no es válido sale con código 2). En GNOME la extensión lo sigue. **Restablecer** vuelve al predeterminado | ⌥⌘R (macOS), Ctrl+Alt+R (Windows y Linux) |
 | General | Abrir al iniciar sesión | sí / no | no |
 | General | Actualizaciones (automáticas: se instalan al cerrar la app) | sí / no | no |
 | General | Guardar en | carpeta de destino (solo macOS) | `~/Movies/Grabaciones` |
+| General | Mostrar la carpeta al detener | al guardar la grabación abre su carpeta: Finder con el archivo seleccionado (macOS), el Explorador con el archivo seleccionado (Windows) o el gestor de archivos en la carpeta (Linux). `ceibo-app settings set reveal-on-stop on\|off` | activado |
 
 Si la carpeta elegida en macOS se borra o se desmonta, Ceibo Cap vuelve a la carpeta por defecto y lo avisa una vez.
 

@@ -23,6 +23,8 @@ final class RecApp: NSObject, NSApplicationDelegate, SPUUpdaterDelegate, NSMenuD
     var warnedDisk = false
     var warnedBig = false
     var hotKey: EventHotKeyRef?
+    var registeredShortcut: Shortcut?
+    var hotKeyHandlerInstalled = false
     var systemAudio: Bool { get { Prefs.systemAudio } set { Prefs.systemAudio = newValue } }
     var mic: Bool { get { Prefs.mic } set { Prefs.mic = newValue } }
     let statusMenu = NSMenu()
@@ -39,17 +41,32 @@ final class RecApp: NSObject, NSApplicationDelegate, SPUUpdaterDelegate, NSMenuD
         item.button?.target = self
         item.button?.action = #selector(statusClicked)
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
-        item.button?.toolTip = "Clic: grabar o detener · Clic derecho: opciones"
+        updateStatusTooltip()
         setIcon(recording: false)
         let center = UNUserNotificationCenter.current()
         center.delegate = self
         let openSettings = UNNotificationAction(identifier: NoticeCategory.openSettingsAction, title: "Abrir Ajustes del Sistema", options: [.foreground])
         center.setNotificationCategories([UNNotificationCategory(identifier: NoticeCategory.missingPermission, actions: [openSettings], intentIdentifiers: [])])
         Task {
-            _ = try? await center.requestAuthorization(options: [.alert])
+            do {
+                let granted = try await center.requestAuthorization(options: [.alert])
+                if !granted { NSLog("Ceibo Cap: notification authorization was not granted") }
+            } catch {
+                NSLog("Ceibo Cap: notification authorization failed: %@", error.localizedDescription)
+            }
             await refreshSources()
         }
+        settings.applyShortcut = { [weak self] in
+            let ok = self?.registerHotKey($0) ?? false
+            if ok { self?.updateStatusTooltip($0) }
+            return ok
+        }
         registerHotKey()
+    }
+
+    /// Status-item tooltip; names the saved shortcut instead of a fixed one.
+    func updateStatusTooltip(_ shortcut: Shortcut = Prefs.shortcut) {
+        item.button?.toolTip = "Clic: grabar o detener (\(shortcut.formatted)) · Clic derecho: opciones"
     }
 
     func applicationWillTerminate(_ notification: Notification) {

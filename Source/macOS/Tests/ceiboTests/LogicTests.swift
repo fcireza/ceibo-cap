@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UserNotifications
 @testable import ceibo
 
 @Suite struct PresetKeyboardTests {
@@ -89,17 +90,44 @@ import Testing
 }
 
 @Suite struct SettingsDraftTests {
-    private func draft(path: String, autoUpdate: Bool = false) -> SettingsDraft {
+    private func draft(path: String, autoUpdate: Bool = false, reveal: Bool = true, shortcut: Shortcut = .default) -> SettingsDraft {
         SettingsDraft(resolution: .original, fps: 30, codec: .h264, audio: .high, systemAudio: true, mic: false,
                       notifySaved: true, notifyStart: false, notifyDisk: true, notifyBig: true, notifyBigGB: 5,
-                      launchAtLogin: false, autoUpdate: autoUpdate, recordingsPath: path)
+                      launchAtLogin: false, autoUpdate: autoUpdate, recordingsPath: path, revealOnStop: reveal, shortcut: shortcut)
     }
     @Test func recordingsPathMakesDraftDirty() {
         #expect(draft(path: "") == draft(path: ""))
         #expect(draft(path: "") != draft(path: "/tmp/x"))
     }
+    @Test func revealOnStopMakesDraftDirty() {
+        #expect(draft(path: "", reveal: true) != draft(path: "", reveal: false))
+    }
+    @Test func shortcutMakesDraftDirty() throws {
+        let other = try #require(Shortcut("⌃⌥F5"))
+        #expect(draft(path: "", shortcut: .default) == draft(path: "", shortcut: Shortcut("⌘⌥R")!))
+        #expect(draft(path: "", shortcut: .default) != draft(path: "", shortcut: other))
+    }
     @Test func autoUpdateMakesDraftDirty() {
         #expect(draft(path: "", autoUpdate: false) != draft(path: "", autoUpdate: true))
+    }
+}
+
+@Suite struct NotificationAccessTests {
+    @Test func mapsSystemValues() {
+        #expect(notificationAccess(authorizationStatus: .authorized, alertSetting: .enabled) == .authorized)
+        #expect(notificationAccess(authorizationStatus: .authorized, alertSetting: .disabled) == .denied)
+        #expect(notificationAccess(authorizationStatus: .denied, alertSetting: .disabled) == .denied)
+        #expect(notificationAccess(authorizationStatus: .notDetermined, alertSetting: .notSupported) == .notDetermined)
+        #expect(notificationAccess(authorizationStatus: .provisional, alertSetting: .enabled) == .other)
+    }
+}
+
+@Suite struct RevealOnStopTests {
+    @Test func revealsOnlyWhenEnabledAndSaved() {
+        #expect(shouldRevealRecording(revealOnStop: true, saved: true))
+        #expect(!shouldRevealRecording(revealOnStop: false, saved: true))
+        #expect(!shouldRevealRecording(revealOnStop: true, saved: false))
+        #expect(!shouldRevealRecording(revealOnStop: false, saved: false))
     }
 }
 

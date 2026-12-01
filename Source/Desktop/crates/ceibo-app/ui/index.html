@@ -19,20 +19,21 @@
  </section>
  <details class="sec" open><summary><h2 id="h-g">General</h2></summary>
   <div class="card">
-   <div class="row"><span>Atajo<small>Iniciar o detener la grabación</small></span><kbd>Ctrl+Alt+R</kbd></div>
+   <div class="row"><span>Atajo<small>Iniciar o detener la grabación. Clic para cambiarlo</small></span><span class="keys"><input type="hidden" data-key="shortcut" value="Ctrl+Alt+R"><button type="button" class="kbd-edit" id="sc" aria-label="Atajo actual Ctrl+Alt+R. Clic para cambiarlo"><kbd>Ctrl+Alt+R</kbd></button><button type="button" class="btn quiet" id="sc-reset" hidden>Restablecer</button></span></div>
    <div class="row"><span>Abrir al iniciar sesión</span><input class="switch" data-key="launchAtLogin" type="checkbox" role="switch" aria-label="Abrir al iniciar sesión"></div>
    <div class="row"><span>Actualizaciones<small id="upd-new" hidden><span class="newv"><span id="upd-ver"></span><i class="nw" role="img" aria-label="Versión nueva"></i></span></small><small>Activado: se instala sola.</small><small>Desactivado: te avisa al abrir la app.</small></span><input class="switch" data-key="autoUpdate" type="checkbox" role="switch" aria-label="Actualizar automáticamente"></div>
    <div class="row"><span>Guardar en<small id="dir"></small></span></div>
+   <div class="row"><span>Mostrar la carpeta al detener<small>Abre la carpeta con la grabación terminada</small></span><input class="switch" data-key="revealOnStop" type="checkbox" role="switch" aria-label="Mostrar la carpeta al detener"></div>
   </div>
  </details>
- <details class="sec" open><summary><h2 id="h-s">Sonido</h2></summary>
+ <details class="sec"><summary><h2 id="h-s">Sonido</h2></summary>
   <div class="card">
    <div class="row"><span>Audio del sistema<small>Lo que suena en el equipo (reuniones, videos)</small></span><span class="trail"><input class="switch" data-key="systemAudio" type="checkbox" role="switch" aria-label="Audio del sistema"></span></div>
    <div class="row"><span>Micrófono<small>Tu voz</small></span><input class="switch" data-key="mic" type="checkbox" role="switch" aria-label="Micrófono"></div>
    <div class="row"><span>Calidad de audio</span><select data-key="audio" aria-label="Calidad de audio"><option value="high">Alta (48 kHz)</option><option value="medium">Media (24 kHz)</option><option value="low">Baja (16 kHz, mono)</option></select></div>
   </div>
  </details>
- <details class="sec" open><summary><h2 id="h-v">Video</h2></summary>
+ <details class="sec"><summary><h2 id="h-v">Video</h2></summary>
   <div class="card">
    <div class="row"><span>Resolución<small>Original es la de tu pantalla</small></span><select data-key="resolution" aria-label="Resolución"><option value="original">Original</option><option value="p1080">1080p</option><option value="p720">720p</option></select></div>
    <div class="row"><span>Fotogramas por segundo<small>Más fps, más fluido y más pesado</small></span><select data-key="fps" data-type="number" aria-label="Fotogramas por segundo"><option value="15">15</option><option value="30">30</option><option value="60">60</option></select></div>

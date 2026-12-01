@@ -69,6 +69,38 @@ export function parseUpdateInfo(text) {
     return null;
 }
 
+const ACCEL_MODIFIERS = {Ctrl: '<Primary>', Alt: '<Alt>', Shift: '<Shift>', Super: '<Super>'};
+
+// «Ctrl+Alt+R» (el ajuste `shortcut` de ceibo-app) → «<Primary><Alt>r» (GSettings); null si no es un atajo válido.
+export function shortcutToAccelerator(shortcut) {
+    if (typeof shortcut !== 'string')
+        return null;
+    const parts = shortcut.split('+').map(p => p.trim());
+    const main = parts.pop();
+    if (!/^(?:[A-Za-z0-9]|F(?:[1-9]|1[0-2]))$/i.test(main))
+        return null;
+    let mods = '';
+    for (const p of parts) {
+        const mod = ACCEL_MODIFIERS[p];
+        if (!mod || mods.includes(mod))
+            return null;
+        mods += mod;
+    }
+    if (!/<Primary>|<Alt>|<Super>/.test(mods))
+        return null;
+    // Letras y dígitos en minúscula; F1–F12 son nombres de keysym y quedan como están.
+    return `${mods}${/^F/i.test(main) && main.length > 1 ? main.toUpperCase() : main.toLowerCase()}`;
+}
+
+// ¿Hay que escribir `accel` en `toggle-recording`? `current` es la lista guardada;
+// <Control> y <Primary> son lo mismo (el valor por defecto del esquema usa <Control>).
+export function acceleratorNeedsUpdate(current, accel) {
+    if (!accel)
+        return false;
+    const norm = a => String(a).replaceAll('<Control>', '<Primary>');
+    return !(Array.isArray(current) && current.length === 1 && norm(current[0]) === accel);
+}
+
 // Hoy la captura usa `x11grab`: en una sesión Wayland no puede grabar. Devuelve si se permite y, si no, el motivo para el usuario.
 export function recordingSupport(isWayland) {
     if (isWayland)

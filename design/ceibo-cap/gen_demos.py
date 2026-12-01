@@ -148,7 +148,7 @@ SHELL = r"""<!doctype html><html lang="es"><head><meta charset="utf-8"><meta nam
 const OS='@@OS@@',KBD='@@KBD@@',FOLDER='@@FOLDER@@';
 const vis=e=>getComputedStyle(e).display!=='none';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
-const DEF={q:'high',res:'orig',fps:'30',codec:'H.264',aq:'Alta (48 kHz)',sys:true,mic:false,n_saved:true,n_start:false,n_disk:true,n_big:true,n_big_gb:'5 GB',login:false,folder:FOLDER};
+const DEF={q:'high',res:'orig',fps:'30',codec:'H.264',aq:'Alta (48 kHz)',sys:true,mic:false,n_saved:true,n_start:false,n_disk:true,n_big:true,n_big_gb:'5 GB',login:false,updates:false,reveal:true,shortcut:KBD,folder:FOLDER};
 const PRESETS={small:{res:'720',fps:'15',codec:'HEVC',aq:'Media (24 kHz)'},normal:{res:'1080',fps:'30',codec:'H.264',aq:'Alta (48 kHz)'},high:{res:'orig',fps:'30',codec:'H.264',aq:'Alta (48 kHz)'}};
 const HINTS={small:'720p · 15 fps · HEVC · audio medio. El más liviano.',normal:'1080p · 30 fps · H.264 · audio alto. Equilibrado.',high:'Resolución original · 30 fps · H.264. ≈10 GB por hora (medido en tu Mac).',custom:'Personalizada: elegiste valores de video o audio a mano.'};
 const KEY='ceibo-demo-'+OS;
@@ -195,8 +195,8 @@ function item(label,o={}){const li=document.createElement('li');li.setAttribute(
 const hr=()=>document.createElement('hr');
 function upd(){const li=item('Actualizar a 0.2.0',{fn:()=>toast('Ceibo Cap','Abriendo la descarga de la versión 0.2.0')});const d=document.createElement('i');d.className='nw';d.setAttribute('role','img');d.setAttribute('aria-label','Versión nueva');li.append(d);return li}
 function buildMenu(){menu.innerHTML='';
- if(rec){menu.append(item('Detener grabación  '+fmt(elapsed()),{head:1,fn:stopRec}))}
- else{menu.append(item('Grabar pantalla completa',{head:1,on:target==='screen',fn:()=>{target='screen';persist();startRec()}}));
+ if(rec){menu.append(item('Detener grabación  '+fmt(elapsed()),{head:1,k:S.shortcut,fn:stopRec}))}
+ else{menu.append(item('Grabar pantalla completa',{head:1,k:S.shortcut,on:target==='screen',fn:()=>{target='screen';persist();startRec()}}));
   /* design 04 says «app» on every system; on Windows and Linux the window list is still a placeholder (see the usage docs) */
   const sub=item('Grabar una app',{});sub.classList.add('sub');const ul=document.createElement('ul');ul.className='submenu';
   ['Google Chrome','Zoom','Terminal'].forEach(a=>ul.append(item(a,{on:target===a,fn:()=>{target=a;persist();startRec()}})));sub.append(ul);menu.append(sub);
@@ -213,17 +213,31 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu();
 $('#reopen').onclick=()=>{quit=false;$('#gone').classList.remove('on')};
 /* ---------- settings window ---------- */
 const win=$('#win');let draft=null;
-const KEYS=['sys','mic','login','n_saved','n_start','n_disk','n_big'];
+const KEYS=['sys','mic','login','reveal','n_saved','n_start','n_disk','n_big'];
 function matchPreset(d){return Object.keys(PRESETS).find(k=>Object.entries(PRESETS[k]).every(([n,x])=>d[n]===x))}
 function readForm(){const d=Object.assign({},S);for(const c of f.querySelectorAll('[name]')){if(c.name==='q')continue;if(c.type==='checkbox')d[c.name]=c.checked;else d[c.name]=c.value}return d}
 function writeForm(d){for(const c of f.querySelectorAll('[name]')){if(c.name==='q')continue;if(c.type==='checkbox')c.checked=!!d[c.name];else if(d[c.name]!==undefined)c.value=d[c.name]}
- const m=matchPreset(d);[...f.elements.q].forEach(r=>r.checked=r.value===m);$('#hint').textContent=HINTS[m||'custom'];$('#dir').textContent=d.folder}
+ const m=matchPreset(d);[...f.elements.q].forEach(r=>r.checked=r.value===m);$('#hint').textContent=HINTS[m||'custom'];$('#dir').textContent=d.folder;scShow()}
 const dirty=()=>JSON.stringify(draft)!==JSON.stringify(S);
 function refresh(justSaved){const d=dirty();st.className='status '+(d?'dirty':justSaved?'saved':'');msg.textContent=d?'Cambios sin guardar':justSaved?'Guardado. Se aplica en la próxima grabación.':'Sin cambios';save.disabled=cancel.disabled=!d}
 function syncForm(){if(win.hidden)return;draft=Object.assign({},S);writeForm(draft);refresh()}
 function openWin(){win.hidden=false;draft=Object.assign({},S);writeForm(draft);refresh();win.querySelector('input,select,button').focus()}
 function closeWin(){win.hidden=true}
 f.addEventListener('change',e=>{if(e.target.name==='q'){Object.assign(draft,PRESETS[e.target.value])}else draft=Object.assign(draft,readForm());writeForm(draft);refresh()});
+/* editable shortcut (same behavior as design 02): click, press the new combination, Esc cancels, Restablecer */
+const sc=$('#sc'),scK=sc.querySelector('kbd'),scR=$('#sc-reset'),scIn=f.elements.shortcut,SC_DEF=scIn.defaultValue,scWords=SC_DEF.includes('+');
+function scShow(){scK.textContent=scIn.value;sc.setAttribute('aria-label','Atajo actual '+scIn.value+'. Clic para cambiarlo');scR.hidden=scIn.value===SC_DEF}
+function scStop(){sc.classList.remove('rec');document.removeEventListener('keydown',scKey,true);scShow()}
+function scMods(e){return scWords?[e.ctrlKey&&'Ctrl',e.altKey&&'Alt',e.shiftKey&&'Shift',e.metaKey&&'Super'].filter(Boolean).join('+'):(e.ctrlKey?'⌃':'')+(e.altKey?'⌥':'')+(e.shiftKey?'⇧':'')+(e.metaKey?'⌘':'')}
+function scKey(e){e.preventDefault();e.stopPropagation();if(e.key==='Escape'){scStop();return}
+ const mods=scMods(e);
+ if(['Control','Alt','Shift','Meta'].includes(e.key)){scK.textContent=mods||'Presioná las teclas…';return}
+ if(!mods){scK.textContent=scWords?'Sumá Ctrl o Alt':'Sumá ⌘, ⌥ o ⌃';return}
+ const k=e.code.startsWith('Key')?e.code.slice(3):e.code.startsWith('Digit')?e.code.slice(5):e.key.length===1?e.key.toUpperCase():e.key;
+ scIn.value=mods+(scWords?'+':'')+k;scStop();scIn.dispatchEvent(new Event('change',{bubbles:true}))}
+sc.addEventListener('click',()=>{if(sc.classList.contains('rec'))return;sc.classList.add('rec');scK.textContent='Presioná las teclas…';document.addEventListener('keydown',scKey,true)});
+sc.addEventListener('blur',()=>{if(sc.classList.contains('rec'))scStop()});
+scR.addEventListener('click',()=>{scIn.value=SC_DEF;scShow();scIn.dispatchEvent(new Event('change',{bubbles:true}))});
 save.onclick=()=>{S=Object.assign({},draft);persist();refresh(true)};
 cancel.onclick=()=>{draft=Object.assign({},S);writeForm(draft);refresh()};
 $('#choose').onclick=()=>{const v=prompt('Carpeta donde guardar las grabaciones',draft.folder);if(v){draft.folder=v;writeForm(draft);refresh()}};
@@ -279,8 +293,11 @@ def build(os_id):
         chrome = '<div class="chrome"><div class="t">Ajustes — Ceibo Cap</div><button class="gx" id="wc" aria-label="Cerrar" type="button">✕</button></div>'
         winbtns = "$('#wc').onclick=closeWin;"
     f2 = form
+    f2 = re.sub(r'<section class="perms".*?</section>\n', '', f2, flags=re.S)   # the permissions notice is a design artboard concern only
     f2 = f2.replace('Lo que suena en la Mac (reuniones, videos)', 'Lo que suena en la Mac (reuniones, videos)' if os_id == 'macos' else 'Lo que suena en el equipo (reuniones, videos)')
     f2 = re.sub(r'<kbd>[^<]*</kbd>', '<kbd>' + c['kbd'] + '</kbd>', f2)
+    # The editable shortcut (design 02) keeps its default in a hidden field: it must match the system's default.
+    f2 = f2.replace('name="shortcut" value="⌥⌘R"', 'name="shortcut" value="' + c['kbd'] + '"').replace('Atajo actual ⌥⌘R.', 'Atajo actual ' + c['kbd'] + '.')
     f2 = f2.replace('<small>~/Movies/Grabaciones</small>', '<small id="dir"></small>')
     f2 = f2.replace('<button type="button" class="btn">Cambiar…</button>', '<button type="button" class="btn" id="choose">Cambiar…</button>')
     f2 = f2.replace('<p class="muted" id="hint"></p>', '<p class="muted" id="hint"></p>')

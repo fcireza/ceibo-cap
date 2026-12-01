@@ -8,6 +8,7 @@ pub mod process;
 pub mod quality;
 pub mod record;
 pub mod settings;
+pub mod shortcut;
 pub mod update;
 pub mod updater;
 

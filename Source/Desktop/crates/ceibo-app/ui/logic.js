@@ -6,6 +6,7 @@
   const EDITABLE_KEYS = [
     'resolution', 'fps', 'codec', 'audio', 'systemAudio', 'mic',
     'notifySaved', 'notifyStart', 'notifyDisk', 'notifyBig', 'notifyBigGb', 'launchAtLogin', 'autoUpdate',
+    'revealOnStop', 'shortcut',
   ];
   const QUALITY_KEYS = ['resolution', 'fps', 'codec', 'audio'];
 
@@ -44,7 +45,44 @@
     return { cls: '', text: 'Sin cambios' };
   }
 
-  const api = { EDITABLE_KEYS, QUALITY_KEYS, matchPreset, applyPreset, isDirty, hintFor, statusFor };
+  // Atajo predeterminado por sistema (`settings.shortcut.defaultByOs` del contrato); macOS usa otra app.
+  const DEFAULT_SHORTCUT_BY_OS = { windows: 'Ctrl+Alt+R', linux: 'Ctrl+Alt+R' };
+
+  function defaultShortcut(os) {
+    return DEFAULT_SHORTCUT_BY_OS[os] || DEFAULT_SHORTCUT_BY_OS.linux;
+  }
+
+  const MODIFIER_KEYS = ['Control', 'Alt', 'Shift', 'Meta', 'AltGraph', 'OS'];
+
+  // Modificadores pulsados, en palabras y en el orden canónico: «Ctrl+Alt».
+  function shortcutMods(e) {
+    return [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Super']
+      .filter(Boolean).join('+');
+  }
+
+  // Tecla principal: letra, dígito o F1–F12 (según la posición física, no el idioma); si no, null.
+  function shortcutMainKey(e) {
+    const code = String(e.code || '');
+    let m = /^Key([A-Z])$/.exec(code) || /^Digit([0-9])$/.exec(code);
+    if (m) return m[1];
+    m = /^F([1-9]|1[0-2])$/.exec(code);
+    return m ? code : null;
+  }
+
+  // Un KeyboardEvent mientras se graba el atajo → qué hacer:
+  //  cancel (Esc) · mods (solo modificadores, para mostrar lo pulsado) · need-modifier (falta Ctrl, Alt o Super)
+  //  · unsupported (tecla que no sirve) · done (value: «Ctrl+Alt+R»).
+  function captureShortcut(e) {
+    if (e.key === 'Escape') return { kind: 'cancel' };
+    const mods = shortcutMods(e);
+    if (MODIFIER_KEYS.includes(e.key)) return { kind: 'mods', mods };
+    if (!(e.ctrlKey || e.altKey || e.metaKey)) return { kind: 'need-modifier' };
+    const main = shortcutMainKey(e);
+    if (!main) return { kind: 'unsupported' };
+    return { kind: 'done', value: mods + '+' + main };
+  }
+
+  const api = { DEFAULT_SHORTCUT_BY_OS, defaultShortcut, shortcutMods, shortcutMainKey, captureShortcut, EDITABLE_KEYS, QUALITY_KEYS, matchPreset, applyPreset, isDirty, hintFor, statusFor };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CeiboLogic = api;
 })(typeof window !== 'undefined' ? window : globalThis);

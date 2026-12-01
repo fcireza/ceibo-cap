@@ -257,3 +257,18 @@ mod stubs {
         assert_eq!(normalize(&out(&o), "\0"), fixture("update-none.json"));
     }
 }
+
+#[test]
+fn settings_set_shortcut_stores_the_canonical_form_or_exits_2() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let s = dir.path().join("s.json");
+    let o = run(&s, &["settings", "set", "shortcut", "shift+ctrl+k"]);
+    assert_eq!(o.status.code(), Some(0));
+    assert!(out(&run(&s, &["settings"])).contains("\"shortcut\": \"Ctrl+Shift+K\""));
+    let before = std::fs::read_to_string(&s).expect("read");
+    let o = run(&s, &["settings", "set", "shortcut", "K"]);
+    assert_eq!(o.status.code(), Some(2));
+    assert!(err(&o).starts_with("Error: Valor inválido «K» para shortcut"));
+    assert!(out(&o).is_empty());
+    assert_eq!(std::fs::read_to_string(&s).expect("read"), before);
+}

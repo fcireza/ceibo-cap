@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, acceleratorNeedsUpdate} from './lib.js';
 
 test('formatElapsed', () => {
     assert.equal(formatElapsed(0), '00:00');
@@ -106,7 +106,7 @@ test('contrato settings: salida completa por defecto', () => {
     assert.deepEqual(s, {
         resolution: 'original', fps: 30, codec: 'h264', audio: 'high', systemAudio: true, mic: false,
         lastTarget: 'screen', notifySaved: true, notifyStart: false, notifyDisk: true, notifyBig: true,
-        notifyBigGb: 5, launchAtLogin: false, appearance: 'auto', autoUpdate: false, notifiedVersion: '',
+        notifyBigGb: 5, launchAtLogin: false, appearance: 'auto', autoUpdate: false, revealOnStop: true, shortcut: 'Ctrl+Alt+R', notifiedVersion: '',
     });
     assert.deepEqual(notifyFlags(s), {notifyStart: false, notifySaved: true});
 });
@@ -115,6 +115,29 @@ test('contrato update --json: disponible, sin novedades y salida inválida', () 
     assert.deepEqual(parseUpdateInfo(withSamples(fixture('update-available.json'))), {version: '99.0.0', url: 'https://x/y'});
     assert.equal(parseUpdateInfo(withSamples(fixture('update-none.json'))), null);
     assert.equal(parseUpdateInfo(withSamples(fixture('update-invalid.txt'))), null);
+});
+
+test('shortcutToAccelerator: Ctrl→<Primary>, Alt, Shift, Super y la tecla en minúscula', () => {
+    assert.equal(shortcutToAccelerator('Ctrl+Alt+R'), '<Primary><Alt>r');
+    assert.equal(shortcutToAccelerator('Ctrl+Shift+K'), '<Primary><Shift>k');
+    assert.equal(shortcutToAccelerator('Ctrl+Alt+Shift+Super+A'), '<Primary><Alt><Shift><Super>a');
+    assert.equal(shortcutToAccelerator('Super+5'), '<Super>5');
+    assert.equal(shortcutToAccelerator('Alt+F12'), '<Alt>F12');
+});
+
+test('shortcutToAccelerator: valores inválidos dan null', () => {
+    for (const bad of [undefined, null, 7, '', 'R', 'Shift+R', 'Ctrl+', 'Ctrl+Alt', 'Ctrl+F13', 'Ctrl+Space',
+        'Ctrl+A+B', 'Ctrl+Ctrl+R', 'Hyper+R', 'ctrl+alt+r'])
+        assert.equal(shortcutToAccelerator(bad), null, String(bad));
+});
+
+test('acceleratorNeedsUpdate: solo cuando difiere del valor guardado', () => {
+    assert.equal(acceleratorNeedsUpdate(['<Primary><Alt>r'], '<Primary><Alt>r'), false);
+    assert.equal(acceleratorNeedsUpdate(['<Control><Alt>r'], '<Primary><Alt>r'), false);
+    assert.equal(acceleratorNeedsUpdate(['<Primary><Shift>k'], '<Primary><Alt>r'), true);
+    assert.equal(acceleratorNeedsUpdate([], '<Primary><Alt>r'), true);
+    assert.equal(acceleratorNeedsUpdate(['<Primary><Alt>r', '<Super>r'], '<Primary><Alt>r'), true);
+    assert.equal(acceleratorNeedsUpdate(['<Primary><Alt>r'], null), false);
 });
 
 // extension.js needs the Shell and cannot run in node: pin the wiring of the Wayland guard at source level,

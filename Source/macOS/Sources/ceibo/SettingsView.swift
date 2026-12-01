@@ -19,6 +19,10 @@ struct SettingsDraft: Equatable {
     var autoUpdate: Bool
     /// Custom recordings folder; empty means the default ~/Movies/Grabaciones.
     var recordingsPath: String
+    /// Reveal the finished recording in Finder when it is saved.
+    var revealOnStop: Bool
+    /// Global shortcut (applied when saved).
+    var shortcut: Shortcut
 
     static func load() -> SettingsDraft {
         SettingsDraft(resolution: Prefs.resolution, fps: Prefs.fps, codec: Prefs.codec, audio: Prefs.audio,
@@ -26,7 +30,8 @@ struct SettingsDraft: Equatable {
                       notifySaved: Prefs.notifySaved, notifyStart: Prefs.notifyStart, notifyDisk: Prefs.notifyDisk,
                       notifyBig: Prefs.notifyBig, notifyBigGB: Prefs.notifyBigGB,
                       launchAtLogin: SMAppService.mainApp.status == .enabled, autoUpdate: Prefs.autoUpdate,
-                      recordingsPath: Prefs.recordingsPath)
+                      recordingsPath: Prefs.recordingsPath, revealOnStop: Prefs.revealOnStop,
+                      shortcut: Prefs.shortcut)
     }
 
     func store() {
@@ -34,7 +39,8 @@ struct SettingsDraft: Equatable {
         Prefs.systemAudio = systemAudio; Prefs.mic = mic
         Prefs.notifySaved = notifySaved; Prefs.notifyStart = notifyStart; Prefs.notifyDisk = notifyDisk
         Prefs.notifyBig = notifyBig; Prefs.notifyBigGB = notifyBigGB; Prefs.launchAtLogin = launchAtLogin; Prefs.autoUpdate = autoUpdate
-        Prefs.recordingsPath = recordingsPath
+        Prefs.recordingsPath = recordingsPath; Prefs.revealOnStop = revealOnStop
+        Prefs.shortcut = shortcut
     }
 
     /// The preset matching the four quality values, nil when customized.
@@ -53,15 +59,70 @@ final class SettingsModel: ObservableObject {
     @Published private(set) var saved = SettingsDraft.load()
     @Published private(set) var justSaved = false
     /// Newer version known to the app (shown with an orange dot), set by the window owner.
-    /// Which sections are open (Notificaciones starts closed). Kept here, not in @State, so it builds without the SwiftUI macro plugin.
+    /// Which sections are open (only General starts open). Kept here, not in @State, so it builds without the SwiftUI macro plugin.
     @Published var openGeneral = true
-    @Published var openSound = true
-    @Published var openVideo = true
+    @Published var openSound = false
+    @Published var openVideo = false
     @Published var openNotices = false
+    /// Real macOS notification state for Ceibo Cap; nil until read (headless snapshots never read it).
+    @Published private(set) var notificationAccess: NotificationAccess?
+
+    func refreshNotificationAccess() {
+        Task { notificationAccess = await NotificationStatus.current() }
+    }
     /// Applies at once (not part of the draft): a look preference needs no Guardar.
     @Published var appearance = Prefs.appearance {
         didSet { Prefs.appearance = appearance; NSApp.appearance = appearance.nsAppearance }
     }
+
+    /// Registers a new shortcut with the system; false when it cannot be used. Set by the app (nil in snapshots).
+    var applyShortcut: ((Shortcut) -> Bool)?
+
+    // MARK: Shortcut capture
+    /// True while the Atajo key waits for a combination.
+    @Published private(set) var capturingShortcut = false
+    /// Message shown in the key while capturing (nil = "Presioná las teclas…").
+    @Published private(set) var shortcutHint: String?
+    private var captureMonitor: Any?
+    private var captureBlur: NSObjectProtocol?
+
+    func startShortcutCapture() {
+        guard !capturingShortcut else { return }
+        capturingShortcut = true
+        shortcutHint = nil
+        captureMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self else { return event }
+            nonisolated(unsafe) let e = event  // delivered on the main thread
+            return MainActor.assumeIsolated { self.handleCapture(e) ? nil : e }
+        }
+        captureBlur = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.stopShortcutCapture() }
+        }
+    }
+
+    func stopShortcutCapture() {
+        if let m = captureMonitor { NSEvent.removeMonitor(m) }
+        if let b = captureBlur { NotificationCenter.default.removeObserver(b) }
+        captureMonitor = nil; captureBlur = nil
+        capturingShortcut = false; shortcutHint = nil
+    }
+
+    /// Returns true when the key was consumed.
+    private func handleCapture(_ event: NSEvent) -> Bool {
+        if event.keyCode == 53 { stopShortcutCapture(); return true }  // Esc cancels
+        guard let s = Shortcut(event: event) else {
+            shortcutHint = "Esa tecla no se puede usar"
+            return true
+        }
+        switch s.problem {
+        case .needsModifier: shortcutHint = "Sumá ⌘, ⌥ o ⌃"
+        case .reserved: shortcutHint = "Lo usa el sistema"
+        case nil: draft.shortcut = s; stopShortcutCapture()
+        }
+        return true
+    }
+
+    func resetShortcut() { stopShortcutCapture(); draft.shortcut = .default }
 
     var isDirty: Bool { draft != saved }
 
@@ -71,6 +132,7 @@ final class SettingsModel: ObservableObject {
     }
 
     func save() {
+        stopShortcutCapture()
         do {
             let service = SMAppService.mainApp
             if draft.launchAtLogin, service.status != .enabled { try service.register() }
@@ -81,10 +143,17 @@ final class SettingsModel: ObservableObject {
             a.informativeText = "No se pudo cambiar «Abrir Ceibo Cap al iniciar sesión»:\n\(error.localizedDescription)"
             a.runModal()
         }
+        if draft.shortcut != saved.shortcut, let apply = applyShortcut, !apply(draft.shortcut) {
+            draft.shortcut = saved.shortcut
+            let a = NSAlert(); a.messageText = "Ceibo Cap"
+            a.informativeText = "No se pudo usar ese atajo: ya lo usa otra app o el sistema."
+            a.runModal()
+        }
         draft.store(); saved = draft; justSaved = true
     }
 
     func cancel() {
+        stopShortcutCapture()
         draft = saved; justSaved = false
     }
 
@@ -171,9 +240,9 @@ private struct PresetPicker: View {
 /// Logo watermark behind the form, as in design 02. Quietly absent when the resource is missing,
 /// e.g. when running outside the .app bundle.
 private struct Watermark: View {
-    /// Design 02: the logo is 104 % of the window height, at 17 % opacity.
+    /// Design 02: the logo is 104 % of the window height, at 9 % opacity (the design pairs it with 93 % opaque cards).
     private static let heightFactor: CGFloat = 1.04
-    private static let opacity = 0.17
+    private static let opacity = 0.09
     /// The REC dot sits at 61.6 % of the logo's width; shifting the centre left by (0.616 - 0.5) of it
     /// puts the dot on the window's vertical axis. Revisit if Resources/Watermark.png changes.
     private static let centerShift: CGFloat = 0.616 - 0.5
@@ -200,17 +269,22 @@ struct SettingsView: View {
     @ObservedObject var model: SettingsModel
     /// The window shows 700 pt and scrolls; snapshots pass a taller value to capture every section.
     var height: CGFloat = 700
+    /// Design 02: cards are 93 % opaque over the watermark.
+    private static let cardOpacity = 0.93
 
     var body: some View {
         ZStack {
             Watermark()
             VStack(spacing: 0) {
                 Form {
-                    quality
-                    general
-                    sound
-                    video
-                    notices
+                    Group {
+                        quality
+                        general
+                        sound
+                        video
+                        notices
+                    }
+                    .listRowBackground(Color(nsColor: .controlBackgroundColor).opacity(Self.cardOpacity))
                 }
                 .formStyle(.grouped)
                 .scrollContentBackground(.hidden)
@@ -279,6 +353,13 @@ struct SettingsView: View {
 
     private var notices: some View {
         Section(isExpanded: $model.openNotices) {
+            if model.notificationAccess == .denied || model.notificationAccess == .notDetermined {
+                LabeledContent {
+                    Button("Abrir Ajustes del Sistema") { NotificationStatus.openSystemSettings() }
+                } label: {
+                    Caption("macOS tiene las notificaciones desactivadas para Ceibo Cap")
+                }
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Toggle("Grabación guardada", isOn: $model.draft.notifySaved)
                 Caption("Con el peso del archivo; un clic lo muestra")
@@ -320,11 +401,26 @@ struct SettingsView: View {
     private var general: some View {
         Section(isExpanded: $model.openGeneral) {
             LabeledContent {
-                Text("⌥⌘R").foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    Button { model.capturingShortcut ? model.stopShortcutCapture() : model.startShortcutCapture() } label: {
+                        Text(model.capturingShortcut ? (model.shortcutHint ?? "Presioná las teclas…") : model.draft.shortcut.formatted)
+                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(model.capturingShortcut ? Color.accentColor : Color.primary)
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .windowBackgroundColor)))
+                            .overlay(RoundedRectangle(cornerRadius: 6)
+                                .stroke(model.capturingShortcut ? Color.accentColor : Color(nsColor: .separatorColor), lineWidth: model.capturingShortcut ? 2 : 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Atajo actual \(model.draft.shortcut.formatted). Clic para cambiarlo")
+                    if model.draft.shortcut != .default {
+                        Button("Restablecer") { model.resetShortcut() }
+                    }
+                }
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Atajo")
-                    Caption("Iniciar o detener la grabación")
+                    Caption("Iniciar o detener la grabación. Clic para cambiarlo")
                 }
             }
             Toggle("Abrir al iniciar sesión", isOn: $model.draft.launchAtLogin)
@@ -340,6 +436,10 @@ struct SettingsView: View {
                     Text("Guardar en")
                     Caption(model.recordingsDisplayPath)
                 }
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Toggle("Mostrar la carpeta al detener", isOn: $model.draft.revealOnStop)
+                Caption("Abre la carpeta con la grabación terminada")
             }
         } header: { Text("General") }
     }
@@ -373,11 +473,18 @@ final class SettingsWindow {
     private let model = SettingsModel()
     private var window: NSWindow?
 
+    /// Registers a shortcut chosen in the window; set by the app.
+    var applyShortcut: ((Shortcut) -> Bool)? {
+        get { model.applyShortcut }
+        set { model.applyShortcut = newValue }
+    }
+
     /// CGWindowID of the window while it exists, so the capture filter can exclude it.
     var windowNumber: Int? { window?.windowNumber }
 
     func show() {
         model.reload()
+        model.refreshNotificationAccess()
         if window == nil {
             let w = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
             w.title = "Ajustes"

@@ -92,6 +92,19 @@ enum Prefs {
         get { [2, 5, 10].contains(d.integer(forKey: "notifyBigGB")) ? d.integer(forKey: "notifyBigGB") : 5 }
         set { d.set(newValue, forKey: "notifyBigGB") }
     }
+    /// Show the finished recording in Finder when it is saved (default on).
+    static var revealOnStop: Bool {
+        get { d.object(forKey: "revealOnStop") as? Bool ?? true }
+        set { d.set(newValue, forKey: "revealOnStop") }
+    }
+    /// Global shortcut as the design's symbol string; an unreadable or invalid stored value falls back to the default.
+    static var shortcut: Shortcut {
+        get {
+            guard let text = d.string(forKey: "shortcut"), let s = Shortcut(text), s.problem == nil else { return .default }
+            return s
+        }
+        set { d.set(newValue.formatted, forKey: "shortcut") }
+    }
     static var launchAtLogin: Bool {
         get { d.object(forKey: "launchAtLogin") as? Bool ?? false }
         set { d.set(newValue, forKey: "launchAtLogin") }

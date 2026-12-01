@@ -50,6 +50,50 @@
     }
   }
 
+  // Atajo: botón con el kbd, campo oculto (data-key="shortcut") y «Restablecer».
+  const sc = document.getElementById('sc');
+  const scKbd = sc.querySelector('kbd');
+  const scReset = document.getElementById('sc-reset');
+  const scField = f.querySelector('[data-key="shortcut"]');
+  let scDefault = L.defaultShortcut('linux');
+  const scHelp = 'Presioná las teclas…';
+
+  function scShow() {
+    const v = scField.value;
+    scKbd.textContent = v;
+    sc.setAttribute('aria-label', 'Atajo actual ' + v + '. Clic para cambiarlo');
+    scReset.hidden = v === scDefault;
+  }
+  function scStop() {
+    sc.classList.remove('rec');
+    document.removeEventListener('keydown', scKey, true);
+    scShow();
+  }
+  function scKey(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    const r = L.captureShortcut(e);
+    if (r.kind === 'cancel') { scStop(); return; }
+    if (r.kind === 'mods') { scKbd.textContent = r.mods || scHelp; return; }
+    if (r.kind === 'need-modifier') { scKbd.textContent = 'Sumá Ctrl, Alt o Super'; return; }
+    if (r.kind === 'unsupported') { scKbd.textContent = 'Usá una letra, un número o F1–F12'; return; }
+    scField.value = r.value;
+    scStop();
+    scField.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  sc.addEventListener('click', () => {
+    if (sc.classList.contains('rec')) return;
+    sc.classList.add('rec');
+    scKbd.textContent = scHelp;
+    document.addEventListener('keydown', scKey, true);
+  });
+  sc.addEventListener('blur', () => { if (sc.classList.contains('rec')) scStop(); });
+  scReset.addEventListener('click', () => {
+    scField.value = scDefault;
+    scShow();
+    scField.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+
   let presets = [];
   let saved = null; // lo guardado en disco
   let draft = null; // lo que muestran los controles
@@ -62,6 +106,7 @@
       const v = draft[keyOf(c)];
       if (c.type === 'checkbox') c.checked = !!v; else c.value = String(v);
     });
+    scShow();
     const preset = L.matchPreset(draft, presets);
     radios.forEach((r) => { r.checked = r.value === preset; });
     hint.textContent = L.hintFor(preset);
@@ -120,10 +165,11 @@
   });
 
   (async function init() {
-    const [p, dir] = await Promise.all([
-      invoke('get_presets'), invoke('get_recordings_dir'),
+    const [p, dir, os] = await Promise.all([
+      invoke('get_presets'), invoke('get_recordings_dir'), invoke('get_platform'),
     ]);
     presets = p;
+    scDefault = L.defaultShortcut(os);
     await showVersion();
     document.getElementById('dir').textContent = dir;
     await load();

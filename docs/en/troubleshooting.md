@@ -12,7 +12,9 @@ The app's messages are in Spanish; they are quoted as shown, with their meaning 
 | No system audio | The permission is missing or the option is off | Check that **Audio del sistema** is on in the menu or in Settings. |
 | Two similar apps in Applications | An old `Ceibo.app` is left over | Run `./Builds/macos/install.sh` again, which moves it to the Trash, or delete it by hand. |
 | «La carpeta elegida no está disponible» (the chosen folder is not available) | The folder was deleted, unmounted or lacks permissions | `~/Movies/Grabaciones` is used; pick another in Settings → General. |
+| «No se pudo usar ese atajo: ya lo usa otra app o el sistema.» (the shortcut is already taken) | Another app or macOS already registered that combination | The previous shortcut is kept. Pick another one in Ajustes → General → Atajo, or press **Restablecer** to go back to ⌥⌘R. |
 | The Settings window is not visible | It is behind another window | Menu → **Ajustes…** brings it to the front. |
+| Notifications do not arrive | macOS has them turned off for Ceibo Cap, or two copies of the app exist (`~/Applications/CeiboCap.app` and `/Applications/Ceibo Cap.app` share the bundle id) | System Settings → Notifications → Ceibo Cap (Settings → Notifications has a button that opens it). Keep a single copy of the app and reopen it. |
 
 ## Windows
 
@@ -31,6 +33,7 @@ The app's messages are in Spanish; they are quoted as shown, with their meaning 
 | «No se encontró ffmpeg» | `ffmpeg` is not installed | Install it with your distribution's package manager. |
 | No icon in GNOME | GNOME does not show tray icons | Install the [GNOME extension](install.md#gnome-extension) or the «AppIndicator» extension. |
 | The Ctrl+Alt+R shortcut does nothing | On Wayland global shortcuts may not work | With the GNOME extension the shell itself registers the shortcut; otherwise use the menu. |
+| Saving a new shortcut says «No se pudo usar ese atajo: ya lo usa otra app o el sistema.» (that app or the system already uses it) | Another app or the system already owns that combination | Pick another one, or **Restablecer** (Reset) to go back to Ctrl+Alt+R. The previous shortcut stays active. |
 | `ceibo-app` does not start | `libwebkit2gtk-4.1` or `libayatana-appindicator` is missing | Install those packages. |
 
 ## On any system

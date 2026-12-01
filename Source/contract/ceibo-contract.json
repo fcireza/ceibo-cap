@@ -65,6 +65,8 @@
     "notifyBigGb": { "default": 5, "swiftKey": "notifyBigGB" },
     "launchAtLogin": { "default": false },
     "appearance": { "default": "auto" },
-    "autoUpdate": { "default": false }
+    "autoUpdate": { "default": false },
+    "revealOnStop": { "default": true },
+    "shortcut": { "defaultByOs": { "macos": "⌥⌘R", "windows": "Ctrl+Alt+R", "linux": "Ctrl+Alt+R" } }
   }
 }

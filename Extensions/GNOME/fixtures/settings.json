@@ -14,5 +14,7 @@
   "launchAtLogin": false,
   "appearance": "auto",
   "autoUpdate": false,
+  "revealOnStop": true,
+  "shortcut": "Ctrl+Alt+R",
   "notifiedVersion": ""
 }

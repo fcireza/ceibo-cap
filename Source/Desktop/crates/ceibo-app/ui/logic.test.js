@@ -10,7 +10,7 @@ const presets = [
 const base = {
   resolution: 'original', fps: 30, codec: 'h264', audio: 'high', systemAudio: true, mic: false,
   notifySaved: true, notifyStart: false, notifyDisk: true, notifyBig: true, notifyBigGb: 5,
-  launchAtLogin: false, lastTarget: 'screen',
+  launchAtLogin: false, revealOnStop: true, lastTarget: 'screen',
 };
 
 assert.strictEqual(L.matchPreset(base, presets), 'high');
@@ -60,4 +60,47 @@ Object.entries(contract.settings).forEach(([k, v]) => {
 });
 // Claves editables: todas existen en el contrato.
 L.EDITABLE_KEYS.forEach((k) => assert.ok(k in contract.settings, `${k} falta en el contrato`));
+assert.strictEqual(contract.settings.revealOnStop.default, true);
+assert.ok(L.EDITABLE_KEYS.includes('revealOnStop'));
+assert.strictEqual(base.revealOnStop, contract.settings.revealOnStop.default);
+assert.strictEqual(L.isDirty({ ...base, revealOnStop: false }, base), true);
 console.log('logic.js contract: ok');
+
+// Atajo editable: formato «Ctrl+Alt+R» desde un KeyboardEvent y valor por defecto del contrato.
+const ev = (o) => ({ key: '', code: '', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...o });
+assert.deepStrictEqual(
+  L.captureShortcut(ev({ key: 'k', code: 'KeyK', ctrlKey: true, shiftKey: true })),
+  { kind: 'done', value: 'Ctrl+Shift+K' });
+assert.deepStrictEqual(
+  L.captureShortcut(ev({ key: 'r', code: 'KeyR', altKey: true, ctrlKey: true })),
+  { kind: 'done', value: 'Ctrl+Alt+R' });
+assert.deepStrictEqual(
+  L.captureShortcut(ev({ key: 'a', code: 'KeyA', metaKey: true, shiftKey: true, altKey: true, ctrlKey: true })),
+  { kind: 'done', value: 'Ctrl+Alt+Shift+Super+A' });
+assert.strictEqual(L.captureShortcut(ev({ key: '5', code: 'Digit5', altKey: true })).value, 'Alt+5');
+assert.strictEqual(L.captureShortcut(ev({ key: 'F12', code: 'F12', ctrlKey: true })).value, 'Ctrl+F12');
+assert.strictEqual(L.captureShortcut(ev({ key: 'F9', code: 'F9', metaKey: true })).value, 'Super+F9');
+// Sin Ctrl, Alt ni Super no vale (Shift solo tampoco).
+assert.deepStrictEqual(L.captureShortcut(ev({ key: 'R', code: 'KeyR' })), { kind: 'need-modifier' });
+assert.deepStrictEqual(L.captureShortcut(ev({ key: 'R', code: 'KeyR', shiftKey: true })), { kind: 'need-modifier' });
+// Esc cancela; solo modificadores muestran lo pulsado; teclas no admitidas se avisan.
+assert.deepStrictEqual(L.captureShortcut(ev({ key: 'Escape', code: 'Escape' })), { kind: 'cancel' });
+assert.deepStrictEqual(L.captureShortcut(ev({ key: 'Escape', code: 'Escape', ctrlKey: true })), { kind: 'cancel' });
+assert.deepStrictEqual(
+  L.captureShortcut(ev({ key: 'Control', code: 'ControlLeft', ctrlKey: true })), { kind: 'mods', mods: 'Ctrl' });
+assert.deepStrictEqual(
+  L.captureShortcut(ev({ key: 'Shift', code: 'ShiftLeft', ctrlKey: true, shiftKey: true })),
+  { kind: 'mods', mods: 'Ctrl+Shift' });
+assert.deepStrictEqual(L.captureShortcut(ev({ key: ' ', code: 'Space', ctrlKey: true })), { kind: 'unsupported' });
+assert.deepStrictEqual(L.captureShortcut(ev({ key: 'F13', code: 'F13', ctrlKey: true })), { kind: 'unsupported' });
+// La letra sale de la tecla física: con otro idioma o con Alt (⌥ cambia e.key) sigue siendo la misma.
+assert.strictEqual(L.captureShortcut(ev({ key: '®', code: 'KeyR', altKey: true })).value, 'Alt+R');
+// Por sistema: lo que dice el contrato.
+Object.entries(contract.settings.shortcut.defaultByOs).forEach(([os, v]) => {
+  if (os !== 'macos') assert.strictEqual(L.defaultShortcut(os), v, `atajo de ${os}`);
+});
+assert.deepStrictEqual(Object.keys(L.DEFAULT_SHORTCUT_BY_OS).sort(), ['linux', 'windows']);
+assert.ok(L.EDITABLE_KEYS.includes('shortcut'));
+assert.strictEqual(L.isDirty({ ...base, shortcut: 'Ctrl+Shift+K' }, { ...base, shortcut: 'Ctrl+Alt+R' }), true);
+assert.strictEqual(L.isDirty({ ...base, shortcut: 'Ctrl+Alt+R' }, { ...base, shortcut: 'Ctrl+Alt+R' }), false);
+console.log('logic.js shortcut: ok');
