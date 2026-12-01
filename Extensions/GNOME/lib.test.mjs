@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync, readdirSync} from 'node:fs';
 import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, shortcutLabel, acceleratorNeedsUpdate, parseWindowList, recordArgv, lastTargetForApp, lastTargetToArgs, resolveLastTarget, TARGET_GONE_MESSAGE, appIsLastTarget, alertsToRaise, LOW_DISK_THRESHOLD_BYTES, NO_WINDOWS_LABEL, ALL_WINDOWS_LABEL} from './lib.js';
 
 test('formatElapsed', () => {
@@ -325,4 +325,42 @@ test('alertsToRaise: umbrales, una vez por grabación y flags', () => {
     assert.deepEqual(alertsToRaise(f, 0, 9e12, {disk: true, big: true}), none);
     assert.deepEqual(alertsToRaise({...f, notifyDisk: false, notifyBig: false}, 0, 9e12, none), none);
     assert.deepEqual(alertsToRaise(f, null, null, none), none);
+});
+
+// Mirrors Source/Desktop/crates/ceibo-core/src/alerts.rs: should_warn_low_disk (line 7, `free < threshold`)
+// and should_warn_big_file (line 12, `bytes >= limit_gb * 1_000_000_000`, decimal GB). Both sides agree.
+test('alertsToRaise: low-disk boundary is strict `<` like alerts.rs', () => {
+    const f = {...notifyFlags(null), notifyBig: false};
+    const none = {disk: false, big: false};
+    assert.equal(alertsToRaise(f, LOW_DISK_THRESHOLD_BYTES - 1, null, none).disk, true);
+    assert.equal(alertsToRaise(f, LOW_DISK_THRESHOLD_BYTES, null, none).disk, false);
+    assert.equal(alertsToRaise(f, LOW_DISK_THRESHOLD_BYTES + 1, null, none).disk, false);
+});
+
+test('alertsToRaise: big-file uses decimal GB (1_000_000_000) and `>=` like alerts.rs', () => {
+    const none = {disk: false, big: false};
+    for (const gb of [1, 5]) {
+        const f = {...notifyFlags(null), notifyDisk: false, notifyBigGb: gb};
+        const limit = gb * 1_000_000_000;
+        assert.equal(alertsToRaise(f, null, limit - 1, none).big, false, `${gb} GB - 1`);
+        assert.equal(alertsToRaise(f, null, limit, none).big, true, `${gb} GB`);
+        assert.equal(alertsToRaise(f, null, limit + 1, none).big, true, `${gb} GB + 1`);
+    }
+    // Not binary GiB: 1 GB (decimal) < size < 1 GiB already warns at notifyBigGb = 1.
+    assert.equal(alertsToRaise({...notifyFlags(null), notifyBigGb: 1}, null, 1024 ** 3 - 1, none).big, true);
+});
+
+test('gschema default shortcut equals the contract defaultByOs.linux', () => {
+    const contract = JSON.parse(readFileSync(new URL('../../Source/contract/ceibo-contract.json', import.meta.url)));
+    const schemaDir = new URL('./schemas/', import.meta.url);
+    const schemaFile = readdirSync(schemaDir).find(n => n.endsWith('.gschema.xml'));
+    const xml = readFileSync(new URL(schemaFile, schemaDir), 'utf8');
+    const m = xml.match(/<key name="toggle-recording"[^>]*>\s*<default>\['([^']*)'\]<\/default>/);
+    assert.ok(m, 'toggle-recording default not found');
+    const schemaDefault = m[1].replaceAll('&lt;', '<').replaceAll('&gt;', '>');
+    const accel = shortcutToAccelerator(contract.settings.shortcut.defaultByOs.linux);
+    assert.ok(accel);
+    // The schema writes <Control>, the helper <Primary>: GTK treats them the same.
+    assert.equal(schemaDefault.replaceAll('<Control>', '<Primary>'), accel);
+    assert.equal(acceleratorNeedsUpdate([schemaDefault], accel), false);
 });
