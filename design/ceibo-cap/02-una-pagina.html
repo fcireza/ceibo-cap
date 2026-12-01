@@ -85,11 +85,11 @@ details.sec .row{border-top:0}details.sec .row+.row{border-top:1px solid var(--l
 <div class="titlebar"><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div><div class="title"><b>Ajustes</b><small>Ceibo Cap</small><small class="ver">Versión 0.1.0 · <span class="newv">0.2.0 disponible<i class="nw" role="img" aria-label="Versión nueva"></i></span></small></div></div>
 <form id="f" autocomplete="off">
  <section class="perms" id="perms" aria-labelledby="h-p"><h2 id="h-p">Faltan permisos</h2>
-  <p class="muted">Ceibo Cap los pide al abrirse. Si no los diste, activalos en Ajustes del Sistema (esta sección desaparece cuando están todos).</p>
+  <p class="muted">Ceibo Cap los pide al abrirse. Si no los diste, activalos en Ajustes del Sistema. Mientras falte un permiso se ocultan los ajustes que dependen de él (Micrófono, Notificaciones); esta sección desaparece cuando están todos.</p>
   <div class="card">
-   <div class="row"><span>Grabación de pantalla<small>Necesario para grabar la pantalla y el audio del sistema</small></span><button type="button" class="btn" aria-label="Abrir Ajustes del Sistema">Abrir Ajustes</button></div>
-   <div class="row"><span>Micrófono<small>Solo hace falta si activás el micrófono</small></span><button type="button" class="btn" aria-label="Abrir Ajustes del Sistema">Abrir Ajustes</button></div>
-   <div class="row"><span>Notificaciones<small>Para los avisos de grabación guardada y de poco espacio</small></span><button type="button" class="btn" aria-label="Abrir Ajustes del Sistema">Abrir Ajustes</button></div>
+   <div class="row" data-perm="screen"><span>Grabación de pantalla<small>Necesario para grabar la pantalla y el audio del sistema</small></span><button type="button" class="btn" aria-label="Abrir Ajustes del Sistema">Abrir Ajustes</button></div>
+   <div class="row" data-perm="microphone"><span>Micrófono<small>Solo hace falta si activás el micrófono</small></span><button type="button" class="btn" aria-label="Abrir Ajustes del Sistema">Abrir Ajustes</button></div>
+   <div class="row" data-perm="notifications"><span>Notificaciones<small>Para los avisos de grabación guardada y de poco espacio</small></span><button type="button" class="btn" aria-label="Abrir Ajustes del Sistema">Abrir Ajustes</button></div>
   </div>
  </section>
  <section aria-labelledby="h-q"><h2 id="h-q">Calidad</h2>
@@ -111,7 +111,7 @@ details.sec .row{border-top:0}details.sec .row+.row{border-top:1px solid var(--l
  <details class="sec"><summary><h2 id="h-s">Sonido</h2></summary>
   <div class="card">
    <div class="row"><span>Audio del sistema<small>Lo que suena en la Mac (reuniones, videos)</small></span><input class="switch" name="sys" type="checkbox" role="switch" aria-label="Audio del sistema" checked></div>
-   <div class="row"><span>Micrófono<small>Tu voz</small></span><input class="switch" name="mic" type="checkbox" role="switch" aria-label="Micrófono"></div>
+   <div class="row" data-needs="microphone" hidden><span>Micrófono<small>Tu voz</small></span><input class="switch" name="mic" type="checkbox" role="switch" aria-label="Micrófono"></div>
    <div class="row"><span>Calidad de audio</span><select name="aq" aria-label="Calidad de audio"><option selected>Alta (48 kHz)</option><option>Media (24 kHz)</option><option>Baja (16 kHz, mono)</option></select></div>
   </div>
  </details>
@@ -122,7 +122,7 @@ details.sec .row{border-top:0}details.sec .row+.row{border-top:1px solid var(--l
    <div class="row"><span>Códec<small>HEVC pesa menos; H.264 abre en todos lados</small></span><select name="codec" aria-label="Códec"><option selected>H.264</option><option>HEVC</option></select></div>
   </div>
  </details>
- <details class="sec"><summary><h2 id="h-n">Notificaciones</h2></summary>
+ <details class="sec" data-needs="notifications" hidden><summary><h2 id="h-n">Notificaciones</h2></summary>
   <div class="card">
    <div class="row"><span>Grabación guardada<small>Con el peso del archivo; un clic lo muestra</small></span><input class="switch" name="n_saved" type="checkbox" role="switch" aria-label="Aviso de grabación guardada" checked></div>
    <div class="row"><span>Grabación iniciada<small>Útil si grabás con el atajo sin mirar el ícono</small></span><input class="switch" name="n_start" type="checkbox" role="switch" aria-label="Aviso de grabación iniciada"></div>
@@ -162,6 +162,11 @@ function scKey(e){e.preventDefault();e.stopPropagation();if(e.key==='Escape'){sc
 sc.addEventListener('click',()=>{if(sc.classList.contains('rec'))return;sc.classList.add('rec');scK.textContent='Presioná las teclas…';document.addEventListener('keydown',scKey,true)});
 sc.addEventListener('blur',()=>{if(sc.classList.contains('rec'))scStop()});
 scR.addEventListener('click',()=>{scIn.value=SC_DEF;scShow();scIn.dispatchEvent(new Event('change',{bubbles:true}))});
+/* Faltan permisos (simulado): «Abrir Ajustes» lleva a Ajustes del Sistema; al volver con el permiso dado, la fila se va y se muestran
+   los ajustes que dependían de él. Sin filas, la sección entera desaparece. */
+document.querySelectorAll('#perms [data-perm]').forEach(r=>r.querySelector('button').addEventListener('click',()=>{
+ const k=r.dataset.perm;r.remove();document.querySelectorAll('[data-needs="'+k+'"]').forEach(e=>e.hidden=false);
+ if(!document.querySelector('#perms [data-perm]'))document.getElementById('perms').hidden=true}));
 function sync(){scShow();const v=Object.fromEntries(new FormData(f));
  const m=Object.keys(presets).find(k=>Object.entries(presets[k]).every(([n,x])=>v[n]===x));
  document.getElementById('hint').textContent=hints[m||'custom'];

@@ -48,12 +48,7 @@ final class RecApp: NSObject, NSApplicationDelegate, SPUUpdaterDelegate, NSMenuD
         let openSettings = UNNotificationAction(identifier: NoticeCategory.openSettingsAction, title: "Abrir Ajustes del Sistema", options: [.foreground])
         center.setNotificationCategories([UNNotificationCategory(identifier: NoticeCategory.missingPermission, actions: [openSettings], intentIdentifiers: [])])
         Task {
-            do {
-                let granted = try await center.requestAuthorization(options: [.alert])
-                if !granted { NSLog("Ceibo Cap: notification authorization was not granted") }
-            } catch {
-                NSLog("Ceibo Cap: notification authorization failed: %@", error.localizedDescription)
-            }
+            await requestPermissionsAtLaunch()
             await refreshSources()
         }
         settings.applyShortcut = { [weak self] in

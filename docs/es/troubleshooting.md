@@ -11,6 +11,7 @@
 | Hay dos apps parecidas en Aplicaciones | Queda una `Ceibo.app` vieja | Volvé a correr `./Builds/macos/install.sh`, que la mueve a la papelera, o borrala a mano. |
 | «La carpeta elegida no está disponible» | La carpeta se borró, se desmontó o no tiene permisos | Se usa `~/Movies/Grabaciones`; elegí otra en Ajustes → General. |
 | «No se pudo usar ese atajo: ya lo usa otra app o el sistema.» | Otra app o macOS ya tiene registrada esa combinación | Se mantiene el atajo anterior. Elegí otra combinación en Ajustes → General → Atajo, o **Restablecer** para volver a ⌥⌘R. |
+| Aparece un círculo blanco con un cuadrado junto al ícono de Ceibo mientras grabo | Es el indicador propio de macOS (ScreenCaptureKit): toda app que graba la pantalla con ScreenCaptureKit obtiene un ítem «Video» en la barra de menús con un control para detener | Ceibo no puede ocultarlo. Para detener, usá el ícono de Ceibo o el atajo. |
 | No se ve la ventana de Ajustes | Está detrás de otra | Menú → **Ajustes…** la trae al frente. |
 | No llegan las notificaciones | macOS las tiene desactivadas para Ceibo Cap, o hay dos copias de la app (`~/Applications/CeiboCap.app` y `/Applications/Ceibo Cap.app` comparten el identificador) | Ajustes del Sistema → Notificaciones → Ceibo Cap (Ajustes → Notificaciones tiene un botón que lo abre). Dejá una sola copia de la app y reabrila. |
 
@@ -43,5 +44,6 @@
 | Los archivos pesan demasiado | La calidad **Alta** ronda 10 GB por hora en una Mac | Usá el preset **Normal** o **Pequeña** en Ajustes → Calidad. |
 | El aviso de espacio o de archivo grande no aparece | El aviso está apagado, o ya se mostró en esa grabación | Revisá Ajustes → Avisos. Se muestran una sola vez por grabación. |
 | Un ajuste no se aplicó | Falta apretar **Guardar** | Los cambios valen desde la próxima grabación y solo después de guardar. |
+| macOS: no graba, no suena el micrófono o no llegan avisos | Permisos denegados en el primer arranque (macOS no los vuelve a pedir) | Ajustes → **Faltan permisos** → **Abrir Ajustes** y activá Ceibo Cap en el panel que se abre. |
 
 Si el problema no está acá, abrí un issue en el repositorio con el sistema operativo, la versión y lo que dice el registro de `ffmpeg` con `--verbose`.

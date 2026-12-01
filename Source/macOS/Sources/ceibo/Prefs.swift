@@ -97,6 +97,11 @@ enum Prefs {
         get { d.object(forKey: "revealOnStop") as? Bool ?? true }
         set { d.set(newValue, forKey: "revealOnStop") }
     }
+    /// Screen recording was already requested at first open (the system gives no "not determined" state to tell).
+    static var screenAccessAsked: Bool {
+        get { d.bool(forKey: "screenAccessAsked") }
+        set { d.set(newValue, forKey: "screenAccessAsked") }
+    }
     /// Global shortcut as the design's symbol string; an unreadable or invalid stored value falls back to the default.
     static var shortcut: Shortcut {
         get {

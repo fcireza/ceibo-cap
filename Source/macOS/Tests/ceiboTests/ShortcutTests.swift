@@ -66,3 +66,30 @@ import Testing
         #expect(Shortcut(mac) == Shortcut.default)
     }
 }
+
+@Suite struct ShortcutMenuTests {
+    @Test func defaultMapsToOptionCommandR() {
+        let d = Shortcut.default
+        #expect(d.menuKeyEquivalent == "r")
+        #expect(d.menuModifierMask == [.option, .command])
+    }
+
+    @Test func lettersAreLowercaseAndDigitsStay() throws {
+        #expect(try #require(Shortcut("⌃K")).menuKeyEquivalent == "k")
+        #expect(try #require(Shortcut("⇧⌘7")).menuKeyEquivalent == "7")
+        #expect(try #require(Shortcut("⌃⌥⇧⌘A")).menuModifierMask == [.control, .option, .shift, .command])
+    }
+
+    @Test func functionKeysUseTheFunctionKeyCharacters() throws {
+        for n in 1...12 {
+            let s = try #require(Shortcut("⌥F\(n)"))
+            let scalar = try #require(Unicode.Scalar(UInt32(NSF1FunctionKey) + UInt32(n - 1)))
+            #expect(s.menuKeyEquivalent == String(Character(scalar)))
+        }
+        #expect(try #require(Shortcut("⌥F1")).menuKeyEquivalent == String(Character(Unicode.Scalar(UInt32(NSF1FunctionKey))!)))
+    }
+
+    @Test func existingFormattingIsUnchanged() throws {
+        #expect(try #require(Shortcut("⌘⌥R")).formatted == "⌥⌘R")
+    }
+}

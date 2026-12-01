@@ -15,7 +15,7 @@ import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, acceleratorNeedsUpdate} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, acceleratorNeedsUpdate, shortcutLabel} from './lib.js';
 
 const STOP_TIMEOUT_SECONDS = 10;
 // Tras disable(): ventana máxima antes de forzar la salida de la CLI.
@@ -119,6 +119,7 @@ export default class CeiboExtension extends Extension {
         this._icon = null;
         this._label = null;
         this._items = {};
+        this._shortcutLabels = [];
         this._source = null;
         this._tickId = 0;
         this._killId = 0;
@@ -189,6 +190,7 @@ export default class CeiboExtension extends Extension {
         this._icon = null;
         this._label = null;
         this._items = {};
+        this._shortcutLabels = [];
         this._gsettings = null;
         this._iconIdle = null;
         this._iconRec = null;
@@ -205,9 +207,11 @@ export default class CeiboExtension extends Extension {
 
         it.stop = new PopupMenu.PopupMenuItem('Detener grabación  00:00');
         it.stop.connect('activate', () => this._toggle());
+        this._addShortcutLabel(it.stop);
         // Solo en Wayland: aviso fijo (no se puede pulsar) y las opciones de grabar quedan deshabilitadas.
         it.unsupported = new PopupMenu.PopupMenuItem(this._support().reason ?? '', {reactive: false});
         it.screen = new PopupMenu.PopupMenuItem('Grabar pantalla completa');
+        this._addShortcutLabel(it.screen);
         it.screen.connect('activate', () => {
             this._gsettings.set_string('last-target', 'screen');
             this._start();
@@ -297,6 +301,24 @@ export default class CeiboExtension extends Extension {
         it.screen.setOrnament(isScreen ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
     }
 
+    // Etiqueta alineada a la derecha con el atajo guardado; vive y muere con el ítem del menú.
+    _addShortcutLabel(item) {
+        const label = new St.Label({
+            text: shortcutLabel(undefined),
+            style_class: 'popup-status-menu-item',
+            x_expand: true,
+            x_align: Clutter.ActorAlign.END,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        item.add_child(label);
+        (this._shortcutLabels ??= []).push(label);
+    }
+
+    _showShortcut(shortcut) {
+        for (const l of this._shortcutLabels ?? [])
+            l.text = shortcutLabel(shortcut);
+    }
+
     async _loadCeiboSettings() {
         const gen = this._gen;
         const settings = await this._readCeiboSettings();
@@ -306,6 +328,7 @@ export default class CeiboExtension extends Extension {
         this._items.mic.setToggleState(!!settings.mic);
         this._markAppearance(settings.appearance);
         this._applyShortcut(settings.shortcut);
+        this._showShortcut(settings.shortcut);
     }
 
     // El atajo sigue al ajuste `shortcut` de ceibo-app: se escribe en `toggle-recording`,

@@ -1,4 +1,6 @@
 import AppKit
+import AVFoundation
+import CoreGraphics
 import ServiceManagement
 import SwiftUI
 
@@ -67,8 +69,30 @@ final class SettingsModel: ObservableObject {
     /// Real macOS notification state for Ceibo Cap; nil until read (headless snapshots never read it).
     @Published private(set) var notificationAccess: NotificationAccess?
 
-    func refreshNotificationAccess() {
-        Task { notificationAccess = await NotificationStatus.current() }
+    /// Permissions to list in the "Faltan permisos" block; empty hides it.
+    @Published private(set) var missing: [Permission] = []
+    /// Settings hidden while their permission is missing (S10); empty until the states are read.
+    @Published private(set) var hidden: Set<DependentSetting> = []
+
+    /// Re-reads every permission (window appears, app becomes active again after System Settings).
+    func refreshPermissions() {
+        Task {
+            let n = await NotificationStatus.current()
+            notificationAccess = n
+            let mic = microphoneAccess(AVCaptureDevice.authorizationStatus(for: .audio))
+            missing = missingPermissions(
+                screenRecording: CGPreflightScreenCaptureAccess(),
+                microphone: mic, microphoneWanted: Prefs.mic, notifications: n)
+            hidden = hiddenSettings(microphone: mic, notifications: n)
+        }
+    }
+
+    /// Snapshot-only (CEIBO_SNAPSHOT_PERMISSIONS=missing): shows the block with every row.
+    /// Also hides the dependent settings and opens Sonido and Notificaciones so their absence is visible (Video stays closed to keep the end of the list on screen).
+    func showAllPermissionsMissing() {
+        missing = Permission.allCases
+        hidden = hiddenSettings(microphone: .denied, notifications: .denied)
+        openSound = true; openNotices = true
     }
     /// Applies at once (not part of the draft): a look preference needs no Guardar.
     @Published var appearance = Prefs.appearance {
@@ -278,11 +302,12 @@ struct SettingsView: View {
             VStack(spacing: 0) {
                 Form {
                     Group {
+                        permissions
                         quality
                         general
                         sound
                         video
-                        notices
+                        if !model.hidden.contains(.notificationsSection) { notices }
                     }
                     .listRowBackground(Color(nsColor: .controlBackgroundColor).opacity(Self.cardOpacity))
                 }
@@ -294,6 +319,25 @@ struct SettingsView: View {
         }
         .frame(width: 540, height: height)
         .background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    @ViewBuilder private var permissions: some View {
+        if !model.missing.isEmpty {
+            Section {
+                Caption(PermissionsNotice.explanation)
+                ForEach(model.missing, id: \.self) { p in
+                    LabeledContent {
+                        Button(PermissionsNotice.buttonTitle) { openSystemSettings(p.settingsURL) }
+                            .accessibilityLabel(PermissionsNotice.buttonLabel)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(p.title)
+                            Caption(p.caption)
+                        }
+                    }
+                }
+            } header: { Text(PermissionsNotice.title) }
+        }
     }
 
     private var quality: some View {
@@ -341,9 +385,11 @@ struct SettingsView: View {
                 Toggle("Audio del sistema", isOn: $model.draft.systemAudio)
                 Caption("Lo que suena en la Mac (reuniones, videos)")
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Toggle("Micrófono", isOn: $model.draft.mic)
-                Caption("Tu voz")
+            if !model.hidden.contains(.microphoneRow) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Toggle("Micrófono", isOn: $model.draft.mic)
+                    Caption("Tu voz")
+                }
             }
             Picker("Calidad de audio", selection: $model.draft.audio) {
                 ForEach(AudioQuality.allCases, id: \.self) { Text($0.label).tag($0) }
@@ -482,9 +528,17 @@ final class SettingsWindow {
     /// CGWindowID of the window while it exists, so the capture filter can exclude it.
     var windowNumber: Int? { window?.windowNumber }
 
+    private var activeObserver: NSObjectProtocol?
+
     func show() {
         model.reload()
-        model.refreshNotificationAccess()
+        model.refreshPermissions()
+        if activeObserver == nil {
+            // The user comes back from System Settings: re-read the permissions.
+            activeObserver = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.model.refreshPermissions() }
+            }
+        }
         if window == nil {
             let w = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
             w.title = "Ajustes"

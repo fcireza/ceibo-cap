@@ -13,6 +13,7 @@ The app's messages are in Spanish; they are quoted as shown, with their meaning 
 | Two similar apps in Applications | An old `Ceibo.app` is left over | Run `./Builds/macos/install.sh` again, which moves it to the Trash, or delete it by hand. |
 | «La carpeta elegida no está disponible» (the chosen folder is not available) | The folder was deleted, unmounted or lacks permissions | `~/Movies/Grabaciones` is used; pick another in Settings → General. |
 | «No se pudo usar ese atajo: ya lo usa otra app o el sistema.» (the shortcut is already taken) | Another app or macOS already registered that combination | The previous shortcut is kept. Pick another one in Ajustes → General → Atajo, or press **Restablecer** to go back to ⌥⌘R. |
+| A white circle with a square appears next to the Ceibo icon while recording | It is macOS's own ScreenCaptureKit indicator: every app that records the screen with ScreenCaptureKit gets a Video menu-bar item with a stop control | Ceibo cannot hide it. To stop, use Ceibo's own icon or the shortcut. |
 | The Settings window is not visible | It is behind another window | Menu → **Ajustes…** brings it to the front. |
 | Notifications do not arrive | macOS has them turned off for Ceibo Cap, or two copies of the app exist (`~/Applications/CeiboCap.app` and `/Applications/Ceibo Cap.app` share the bundle id) | System Settings → Notifications → Ceibo Cap (Settings → Notifications has a button that opens it). Keep a single copy of the app and reopen it. |
 
@@ -45,5 +46,6 @@ The app's messages are in Spanish; they are quoted as shown, with their meaning 
 | Files are too big | **High** quality is around 10 GB per hour on a Mac | Use the **Normal** or **Small** preset in Settings → Quality. |
 | The space or large-file notice does not appear | The notice is off, or it already showed for that recording | Check Settings → Notices. They show once per recording. |
 | A setting did not apply | **Save** was not pressed | Changes apply from the next recording and only after saving. |
+| macOS: it does not record, the microphone is silent or notices do not arrive | Permissions were denied on first open (macOS does not ask again) | Settings → **Faltan permisos** → **Abrir Ajustes** and turn Ceibo Cap on in the pane that opens. |
 
 If the problem is not here, open an issue in the repository with your operating system, the version and what the `ffmpeg` log says with `--verbose`.
