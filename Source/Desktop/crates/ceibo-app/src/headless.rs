@@ -49,9 +49,11 @@ fn host_os() -> Result<TargetOs, Failure> {
     }
     if cfg!(target_os = "linux") {
         Ok(TargetOs::Linux)
+    } else if cfg!(target_os = "windows") {
+        Ok(TargetOs::Windows)
     } else {
         Err(Failure::Runtime(
-            "`record` solo está disponible en Linux: en otros sistemas usa la bandeja.".into(),
+            "`record` solo está disponible en Linux y Windows: en macOS usa la bandeja.".into(),
         ))
     }
 }
@@ -59,10 +61,14 @@ fn host_os() -> Result<TargetOs, Failure> {
 /// El área de la app `name` a partir de las ventanas que hay ahora (una sola fuente del
 /// rectángulo para la bandeja y para la extensión de GNOME).
 fn resolve_app_area(name: &str) -> Result<Rect, Failure> {
-    let screen = windows::x11_screen_size().ok_or_else(|| {
-        Failure::Runtime("No se pudo leer el tamaño de la pantalla (¿falta xwininfo?).".into())
+    // Primero se lista: en Windows el listado mide también el escritorio virtual.
+    let groups = windows::list_grouped();
+    let screen = windows::screen_area().ok_or_else(|| {
+        Failure::Runtime(
+            "No se pudo leer el tamaño de la pantalla (en Linux, ¿falta xwininfo?).".into(),
+        )
     })?;
-    windows::app_area(&windows::list_grouped(), name, screen).ok_or_else(|| {
+    windows::app_area(&groups, name, screen).ok_or_else(|| {
         Failure::Runtime(format!(
             "«{name}» no tiene ventanas visibles dentro de la pantalla."
         ))
@@ -90,6 +96,11 @@ fn record(opts: &RecordOpts) -> Result<(), Failure> {
         }
         other => other?,
     };
+    if os == TargetOs::Linux {
+        if let Some(reason) = windows::wayland_refusal_from_env() {
+            return Err(Failure::Runtime(reason.into()));
+        }
+    }
     let settings = Settings::load(&settings_path()?);
     let target = match (&opts.window, opts.app_area, &opts.app) {
         (Some(id), _, _) => Target::Window(id.clone()),
@@ -97,7 +108,18 @@ fn record(opts: &RecordOpts) -> Result<(), Failure> {
         (None, None, Some(name)) => Target::AppArea(resolve_app_area(name)?),
         _ => Target::Screen,
     };
-    let req = RecordRequest::new(target, settings, output.clone());
+    let mut req = RecordRequest::new(target, settings, output.clone());
+    // Windows pide el nombre del micrófono (dshow): `CEIBO_MIC_DEVICE` manda; sin ella, el primero
+    // que liste ffmpeg. La app de bandeja hace lo mismo.
+    if os == TargetOs::Windows && req.settings.mic {
+        let env = std::env::var("CEIBO_MIC_DEVICE").ok();
+        req.mic_device =
+            ceibo_core::dshow::pick_mic_device(env.as_deref(), ceibo_core::dshow::list_output);
+        if req.mic_device.is_none() {
+            req.settings.mic = false;
+            eprintln!("Aviso: No se encontró ningún micrófono (define CEIBO_MIC_DEVICE para elegir uno); se graba sin micrófono.");
+        }
+    }
     let plan = build_record_plan(&req, os).map_err(|e| Failure::Invalid(e.to_string()))?;
     for w in &plan.warnings {
         eprintln!("Aviso: {w}");

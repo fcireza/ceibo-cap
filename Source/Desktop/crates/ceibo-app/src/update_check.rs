@@ -1,6 +1,8 @@
 //! Versiones nuevas: busca al abrir la app y una vez al día, guarda lo que encontró para el menú y
 //! Ajustes, y avisa una sola vez por versión. La lógica (comparar, consultar el release) está en
-//! `ceibo_core::update`. Todavía no instala nada: «Actualizar a X» abre la página de descarga.
+//! `ceibo_core::update`. «Actualizar a X» descarga y verifica el paquete (`ceibo_core::updater`) y lo
+//! instala; con «Actualizaciones» activado lo deja listo para instalarlo al cerrar la app. Si falla,
+//! abre la página de descarga.
 
 use crate::{notify, tray, AppState};
 use ceibo_core::settings::Settings;

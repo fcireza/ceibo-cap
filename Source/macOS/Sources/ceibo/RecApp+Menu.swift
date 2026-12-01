@@ -47,8 +47,7 @@ extension RecApp {
                     windowMenu.addItem(all)
                     windowMenu.addItem(.separator())
                     for w in wins {
-                        guard let title = windowMenuTitle(w.title ?? "") else { continue }
-                        let wi = NSMenuItem(title: title, action: #selector(startApp(_:)), keyEquivalent: "")
+                        let wi = NSMenuItem(title: w.title, action: #selector(startApp(_:)), keyEquivalent: "")
                         wi.target = self
                         let t = RecordingTarget.window(bundleId: app.bundleId, windowID: w.id)
                         wi.representedObject = t.string

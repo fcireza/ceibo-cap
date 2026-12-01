@@ -51,11 +51,14 @@ impl Rect {
     }
 }
 
-/// Área de pantalla que cubre todos los rectángulos, recortada a la pantalla `screen` (ancho, alto)
-/// y con ancho y alto pares (libx264 con yuv420p los exige). `None` si no hay rectángulos, si la
-/// pantalla no tiene tamaño o si nada cae dentro de ella.
-pub fn bounding_area(rects: &[Rect], screen: (u32, u32)) -> Option<Rect> {
-    let (sw, sh) = (i64::from(screen.0), i64::from(screen.1));
+/// Área de pantalla que cubre todos los rectángulos, recortada a la pantalla `screen` y con ancho
+/// y alto pares (libx264 con yuv420p los exige). `screen` es el escritorio virtual: su origen
+/// puede no ser (0,0) (en Windows, un monitor a la izquierda o encima del principal da
+/// coordenadas negativas). `None` si no hay rectángulos, si la pantalla no tiene tamaño o si
+/// nada cae dentro de ella.
+pub fn bounding_area(rects: &[Rect], screen: Rect) -> Option<Rect> {
+    let (sx, sy) = (i64::from(screen.x), i64::from(screen.y));
+    let (sw, sh) = (i64::from(screen.width), i64::from(screen.height));
     let first = rects.first()?;
     let mut b = (
         i64::from(first.x),
@@ -69,7 +72,7 @@ pub fn bounding_area(rects: &[Rect], screen: (u32, u32)) -> Option<Rect> {
         b.2 = b.2.max(i64::from(r.x) + i64::from(r.width));
         b.3 = b.3.max(i64::from(r.y) + i64::from(r.height));
     }
-    let (x0, y0, x1, y1) = (b.0.max(0), b.1.max(0), b.2.min(sw), b.3.min(sh));
+    let (x0, y0, x1, y1) = (b.0.max(sx), b.1.max(sy), b.2.min(sx + sw), b.3.min(sy + sh));
     // Par hacia abajo; mínimo 2 píxeles.
     let (w, h) = ((x1 - x0) & !1, (y1 - y0) & !1);
     if w < 2 || h < 2 {
@@ -89,7 +92,8 @@ pub struct WindowInfo {
     pub id: String,
     pub app: String,
     pub title: String,
-    /// Posición y tamaño si se conocen y la ventana está visible (Linux, `xwininfo`).
+    /// Posición y tamaño si se conocen y la ventana está visible (Linux, `xwininfo`; Windows, los
+    /// límites que da el script de PowerShell; las minimizadas no los llevan).
     pub geometry: Option<Rect>,
 }
 
@@ -159,6 +163,42 @@ pub fn list_grouped() -> Vec<AppGroup> {
     group_windows(list_windows())
 }
 
+/// Pantalla (escritorio virtual) del sistema actual para recortar «Todas las ventanas»: Linux, la
+/// raíz X11 (origen 0,0); Windows, el escritorio virtual que midió el último listado (si no hay
+/// ninguno todavía, se lista ahora). `None` si no se puede leer.
+pub fn screen_area() -> Option<Rect> {
+    #[cfg(debug_assertions)]
+    if std::env::var("CEIBO_TEST_OS").as_deref() == Ok("linux") {
+        return x11_screen_rect();
+    }
+    if cfg!(target_os = "windows") {
+        if last_virtual_screen().is_none() {
+            let _ = list_windows_os();
+        }
+        last_virtual_screen()
+    } else if cfg!(target_os = "linux") {
+        x11_screen_rect()
+    } else {
+        None
+    }
+}
+
+fn x11_screen_rect() -> Option<Rect> {
+    x11_screen_size().map(|(width, height)| Rect {
+        x: 0,
+        y: 0,
+        width,
+        height,
+    })
+}
+
+/// Escritorio virtual de Windows medido en el último listado.
+static VIRTUAL_SCREEN: std::sync::Mutex<Option<Rect>> = std::sync::Mutex::new(None);
+
+fn last_virtual_screen() -> Option<Rect> {
+    VIRTUAL_SCREEN.lock().ok().and_then(|g| *g)
+}
+
 /// Ventanas del sistema actual; vacía en otros sistemas o si falla la herramienta.
 pub fn list_windows() -> Vec<WindowInfo> {
     // Gancho de pruebas (solo en compilaciones de depuración, igual que `record`): ejercita el
@@ -216,7 +256,13 @@ fn run_capture(mut cmd: Command, timeout: Duration) -> Option<String> {
 // ---------------------------------------------------------------- Windows
 
 /// Script de PowerShell: enumera las ventanas de nivel superior visibles (con título, no ocultas
-/// por DWM) y escribe un arreglo JSON `[{"id": "0x…", "app": proceso, "title": título}]` en UTF-8.
+/// por DWM) y escribe en UTF-8 un objeto JSON
+/// `{"screen": {x, y, width, height}, "windows": [{"id": "0x…", "app": proceso, "title": título,
+/// "x", "y", "width", "height"}]}`. `screen` es el escritorio virtual (`SM_*VIRTUALSCREEN`, su
+/// origen puede ser negativo); los límites de cada ventana son `null` si está minimizada o no
+/// tiene tamaño. El proceso se declara consciente de DPI (`SetProcessDPIAware`) para que todas
+/// las medidas sean en píxeles físicos, no escaladas. Límites: `DWMWA_EXTENDED_FRAME_BOUNDS`
+/// (sin los bordes invisibles de redimensionado) y, si DWM falla, `GetWindowRect`.
 const WINDOWS_SCRIPT: &str = r#"$ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @'
 using System;
@@ -231,7 +277,26 @@ public static class CeiboWin {
   [DllImport("user32.dll")] static extern int GetWindowTextLength(IntPtr h);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
+  [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int size);
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out RECT v, int size);
+  [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+  public static int[] Screen() {
+    SetProcessDPIAware();
+    return new int[] { GetSystemMetrics(76), GetSystemMetrics(77), GetSystemMetrics(78), GetSystemMetrics(79) };
+  }
+  static string[] Bounds(IntPtr h) {
+    var none = new string[] { "", "", "", "" };
+    if (IsIconic(h)) return none;
+    RECT b;
+    if (DwmGetWindowAttribute(h, 9, out b, 16) != 0 && !GetWindowRect(h, out b)) return none;
+    int w = b.Right - b.Left, hh = b.Bottom - b.Top;
+    if (w <= 0 || hh <= 0) return none;
+    return new string[] { b.Left.ToString(), b.Top.ToString(), w.ToString(), hh.ToString() };
+  }
   public static List<string[]> All() {
     var r = new List<string[]>();
     EnumWindows(delegate (IntPtr h, IntPtr l) {
@@ -242,7 +307,9 @@ public static class CeiboWin {
       uint pid; GetWindowThreadProcessId(h, out pid);
       string app = "";
       try { app = Process.GetProcessById((int)pid).ProcessName; } catch { }
-      r.Add(new string[] { "0x" + h.ToInt64().ToString("X8"), app, sb.ToString() });
+      var row = new List<string> { "0x" + h.ToInt64().ToString("X8"), app, sb.ToString() };
+      row.AddRange(Bounds(h));
+      r.Add(row.ToArray());
       return true;
     }, IntPtr.Zero);
     return r;
@@ -250,8 +317,11 @@ public static class CeiboWin {
 }
 '@
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-$rows = @([CeiboWin]::All() | ForEach-Object { [pscustomobject]@{ id = $_[0]; app = $_[1]; title = $_[2] } })
-ConvertTo-Json -InputObject $rows -Compress
+$s = [CeiboWin]::Screen()
+function Num($v) { if ($v -eq '') { $null } else { [int]$v } }
+$rows = @([CeiboWin]::All() | ForEach-Object { [pscustomobject]@{ id = $_[0]; app = $_[1]; title = $_[2]; x = (Num $_[3]); y = (Num $_[4]); width = (Num $_[5]); height = (Num $_[6]) } })
+$out = [ordered]@{ screen = [ordered]@{ x = $s[0]; y = $s[1]; width = $s[2]; height = $s[3] }; windows = $rows }
+ConvertTo-Json -InputObject $out -Compress -Depth 4
 "#;
 
 fn list_windows_os() -> Vec<WindowInfo> {
@@ -271,23 +341,60 @@ fn list_windows_os() -> Vec<WindowInfo> {
     .arg(&path);
     let out = run_capture(cmd, TOOL_TIMEOUT);
     let _ = std::fs::remove_file(&path);
-    out.map(|t| parse_windows_json(&t)).unwrap_or_default()
-}
-
-/// Interpreta la salida del script de PowerShell. Acepta un arreglo o un solo objeto (así lo
-/// imprime `ConvertTo-Json` en versiones antiguas), con o sin BOM; `id` como texto o como número.
-/// Entradas mal formadas se omiten; texto que no es JSON da una lista vacía.
-pub fn parse_windows_json(text: &str) -> Vec<WindowInfo> {
-    let Ok(value) = serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}').trim())
-    else {
+    let Some((list, screen)) = out.map(|t| parse_windows_output(&t)) else {
         return Vec::new();
     };
-    let items = match value {
-        Value::Array(a) => a,
-        obj @ Value::Object(_) => vec![obj],
-        _ => return Vec::new(),
+    if let (Some(screen), Ok(mut last)) = (screen, VIRTUAL_SCREEN.lock()) {
+        *last = Some(screen);
+    }
+    list
+}
+
+/// Solo las ventanas de la salida del script (ver `parse_windows_output`).
+pub fn parse_windows_json(text: &str) -> Vec<WindowInfo> {
+    parse_windows_output(text).0
+}
+
+/// Rectángulo de un objeto JSON con `x`, `y`, `width`, `height` (`None` si falta algo, no son
+/// números o el tamaño no es positivo).
+fn json_rect(v: &Value) -> Option<Rect> {
+    let n = |k: &str| v.get(k)?.as_i64();
+    let (width, height) = (
+        u32::try_from(n("width")?).ok()?,
+        u32::try_from(n("height")?).ok()?,
+    );
+    (width > 0 && height > 0).then_some(Rect {
+        x: i32::try_from(n("x")?).ok()?,
+        y: i32::try_from(n("y")?).ok()?,
+        width,
+        height,
+    })
+}
+
+/// Interpreta la salida del script de PowerShell: las ventanas y el escritorio virtual. Acepta el
+/// objeto `{"screen", "windows"}`, un arreglo de ventanas o un solo objeto-ventana (así lo imprime
+/// `ConvertTo-Json` en versiones antiguas), con o sin BOM; `id` como texto o como número. Los
+/// límites de una ventana (`x`, `y`, `width`, `height`) son opcionales. Entradas mal formadas se
+/// omiten; texto que no es JSON da una lista vacía y sin pantalla.
+pub fn parse_windows_output(text: &str) -> (Vec<WindowInfo>, Option<Rect>) {
+    let Ok(value) = serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}').trim())
+    else {
+        return (Vec::new(), None);
     };
-    items
+    let (items, screen) = match value {
+        Value::Array(a) => (a, None),
+        Value::Object(ref o) if o.contains_key("windows") => {
+            let items = match &o["windows"] {
+                Value::Array(a) => a.clone(),
+                obj @ Value::Object(_) => vec![obj.clone()],
+                _ => Vec::new(),
+            };
+            (items, o.get("screen").and_then(json_rect))
+        }
+        obj @ Value::Object(_) => (vec![obj], None),
+        _ => return (Vec::new(), None),
+    };
+    let list = items
         .iter()
         .filter_map(|v| {
             let id = match v.get("id")? {
@@ -299,10 +406,11 @@ pub fn parse_windows_json(text: &str) -> Vec<WindowInfo> {
                 id,
                 app: v.get("app")?.as_str()?.to_string(),
                 title: v.get("title")?.as_str()?.to_string(),
-                geometry: None,
+                geometry: json_rect(v),
             })
         })
-        .collect()
+        .collect();
+    (list, screen)
 }
 
 // ---------------------------------------------------------------- Linux (X11)
@@ -311,6 +419,27 @@ pub fn parse_windows_json(text: &str) -> Vec<WindowInfo> {
 pub fn is_wayland(session_type: Option<&str>, wayland_display: Option<&str>) -> bool {
     session_type.is_some_and(|t| t.eq_ignore_ascii_case("wayland"))
         || wayland_display.is_some_and(|d| !d.is_empty())
+}
+
+/// Aviso al negarse a grabar en Wayland (mismo texto que `recordingSupport` de la extensión de GNOME,
+/// `Extensions/GNOME/lib.js`).
+pub const WAYLAND_RECORDING_REFUSAL: &str =
+    "La captura en Wayland todavía no está disponible; iniciá sesión con X11.";
+
+/// El motivo para no grabar si la sesión es Wayland (la captura usa `x11grab`); `None` si se puede.
+pub fn wayland_refusal(
+    session_type: Option<&str>,
+    wayland_display: Option<&str>,
+) -> Option<&'static str> {
+    is_wayland(session_type, wayland_display).then_some(WAYLAND_RECORDING_REFUSAL)
+}
+
+/// Como `wayland_refusal`, leyendo `XDG_SESSION_TYPE` y `WAYLAND_DISPLAY` del entorno.
+pub fn wayland_refusal_from_env() -> Option<&'static str> {
+    wayland_refusal(
+        std::env::var("XDG_SESSION_TYPE").ok().as_deref(),
+        std::env::var("WAYLAND_DISPLAY").ok().as_deref(),
+    )
 }
 
 fn xprop(args: &[&str]) -> Option<String> {
@@ -412,7 +541,7 @@ pub fn app_rects(groups: &[AppGroup], app: &str) -> Vec<Rect> {
 }
 
 /// Área que cubre las ventanas visibles de `app`, recortada a la pantalla (ver `bounding_area`).
-pub fn app_area(groups: &[AppGroup], app: &str, screen: (u32, u32)) -> Option<Rect> {
+pub fn app_area(groups: &[AppGroup], app: &str, screen: Rect) -> Option<Rect> {
     bounding_area(&app_rects(groups, app), screen)
 }
 
@@ -576,6 +705,15 @@ mod tests {
     }
 
     #[test]
+    fn wayland_refusal_uses_the_gnome_wording() {
+        let msg = "La captura en Wayland todavía no está disponible; iniciá sesión con X11.";
+        assert_eq!(wayland_refusal(Some("wayland"), None), Some(msg));
+        assert_eq!(wayland_refusal(None, Some("wayland-0")), Some(msg));
+        assert_eq!(wayland_refusal(Some("x11"), Some("")), None);
+        assert_eq!(wayland_refusal(None, None), None);
+    }
+
+    #[test]
     fn client_list_ids() {
         assert_eq!(
             parse_client_list("_NET_CLIENT_LIST(WINDOW): window id # 0x1a00003, 0x2200007, 0x0\n"),
@@ -618,6 +756,11 @@ mod tests {
         assert_eq!(parse_xprop_window("0x6", dock), None);
     }
 
+    /// Pantalla con origen (0,0).
+    fn scr(width: u32, height: u32) -> Rect {
+        r(0, 0, width, height)
+    }
+
     fn r(x: i32, y: i32, width: u32, height: u32) -> Rect {
         Rect {
             x,
@@ -629,9 +772,9 @@ mod tests {
 
     #[test]
     fn bounding_area_empty_and_single() {
-        assert_eq!(bounding_area(&[], (1920, 1080)), None);
+        assert_eq!(bounding_area(&[], scr(1920, 1080)), None);
         assert_eq!(
-            bounding_area(&[r(100, 50, 800, 600)], (1920, 1080)),
+            bounding_area(&[r(100, 50, 800, 600)], scr(1920, 1080)),
             Some(r(100, 50, 800, 600))
         );
     }
@@ -639,13 +782,13 @@ mod tests {
     #[test]
     fn bounding_area_overlapping_and_apart() {
         assert_eq!(
-            bounding_area(&[r(0, 0, 400, 300), r(200, 100, 400, 400)], (1920, 1080)),
+            bounding_area(&[r(0, 0, 400, 300), r(200, 100, 400, 400)], scr(1920, 1080)),
             Some(r(0, 0, 600, 500))
         );
         assert_eq!(
             bounding_area(
                 &[r(100, 100, 200, 200), r(1000, 700, 200, 200)],
-                (1920, 1080)
+                scr(1920, 1080)
             ),
             Some(r(100, 100, 1100, 800))
         );
@@ -656,27 +799,100 @@ mod tests {
         assert_eq!(
             bounding_area(
                 &[r(-100, -50, 500, 400), r(1800, 1000, 400, 400)],
-                (1920, 1080)
+                scr(1920, 1080)
             ),
             Some(r(0, 0, 1920, 1080))
         );
         // Totalmente fuera: nada que grabar.
-        assert_eq!(bounding_area(&[r(2000, 0, 300, 300)], (1920, 1080)), None);
-        assert_eq!(bounding_area(&[r(-500, 0, 300, 300)], (1920, 1080)), None);
-        assert_eq!(bounding_area(&[r(0, 0, 10, 10)], (0, 0)), None);
+        assert_eq!(
+            bounding_area(&[r(2000, 0, 300, 300)], scr(1920, 1080)),
+            None
+        );
+        assert_eq!(
+            bounding_area(&[r(-500, 0, 300, 300)], scr(1920, 1080)),
+            None
+        );
+        assert_eq!(bounding_area(&[r(0, 0, 10, 10)], scr(0, 0)), None);
     }
 
     #[test]
     fn bounding_area_sizes_are_even() {
         assert_eq!(
-            bounding_area(&[r(11, 21, 801, 601)], (1920, 1080)),
+            bounding_area(&[r(11, 21, 801, 601)], scr(1920, 1080)),
             Some(r(11, 21, 800, 600))
         );
         assert_eq!(
-            bounding_area(&[r(0, 0, 1919, 1079)], (1921, 1081)),
+            bounding_area(&[r(0, 0, 1919, 1079)], scr(1921, 1081)),
             Some(r(0, 0, 1918, 1078))
         );
-        assert_eq!(bounding_area(&[r(0, 0, 1, 500)], (1920, 1080)), None);
+        assert_eq!(bounding_area(&[r(0, 0, 1, 500)], scr(1920, 1080)), None);
+    }
+
+    #[test]
+    fn bounding_area_clamps_to_a_virtual_desktop_with_negative_origin() {
+        // Un monitor de 1920x1080 a la izquierda del principal: escritorio x -1920..1920.
+        let desk = r(-1920, 0, 3840, 1080);
+        // Una ventana a caballo entre los dos monitores se conserva entera.
+        assert_eq!(
+            bounding_area(&[r(-500, 100, 1000, 600)], desk),
+            Some(r(-500, 100, 1000, 600))
+        );
+        // Dos ventanas, una en cada monitor.
+        assert_eq!(
+            bounding_area(&[r(-1800, 50, 400, 300), r(1000, 700, 400, 300)], desk),
+            Some(r(-1800, 50, 3200, 950))
+        );
+        // Se recorta por el borde izquierdo del escritorio virtual, no por 0.
+        assert_eq!(
+            bounding_area(&[r(-2100, 0, 600, 400)], desk),
+            Some(r(-1920, 0, 420, 400))
+        );
+        // Un monitor encima del principal (y negativa).
+        let tall = r(0, -1080, 1920, 2160);
+        assert_eq!(
+            bounding_area(&[r(100, -1200, 300, 300)], tall),
+            Some(r(100, -1080, 300, 180))
+        );
+        // Fuera del escritorio virtual: nada.
+        assert_eq!(bounding_area(&[r(-4000, 0, 300, 300)], desk), None);
+        assert_eq!(bounding_area(&[r(1920, 0, 300, 300)], desk), None);
+    }
+
+    const PS_OUT: &str = "\u{feff}{\"screen\":{\"x\":-1920,\"y\":0,\"width\":3840,\"height\":1080},\"windows\":[{\"id\":\"0x000A0B2C\",\"app\":\"chrome\",\"title\":\"Uno\",\"x\":-1900,\"y\":10,\"width\":800,\"height\":600},{\"id\":\"0x2\",\"app\":\"chrome\",\"title\":\"Minimizada\",\"x\":null,\"y\":null,\"width\":null,\"height\":null},{\"id\":\"0x3\",\"app\":\"a\",\"title\":\"Sin tamaño\",\"x\":5,\"y\":5,\"width\":0,\"height\":9},{\"id\":\"0x4\",\"app\":\"a\",\"title\":\"Sin campos\"}]}";
+
+    #[test]
+    fn windows_output_has_screen_and_optional_bounds() {
+        let (list, screen) = parse_windows_output(PS_OUT);
+        assert_eq!(screen, Some(r(-1920, 0, 3840, 1080)));
+        assert_eq!(list.len(), 4);
+        assert_eq!(list[0].geometry, Some(r(-1900, 10, 800, 600)));
+        assert_eq!(list[1].geometry, None, "minimizada");
+        assert_eq!(list[2].geometry, None, "tamaño cero");
+        assert_eq!(list[3].geometry, None, "sin campos");
+        assert_eq!(parse_windows_json(PS_OUT), list);
+    }
+
+    #[test]
+    fn windows_output_tolerates_single_window_and_garbage() {
+        let one = "{\"screen\":{\"x\":0,\"y\":0,\"width\":1920,\"height\":1080},\"windows\":{\"id\":\"0x1\",\"app\":\"a\",\"title\":\"b\",\"x\":0,\"y\":0,\"width\":4,\"height\":4}}";
+        let (list, screen) = parse_windows_output(one);
+        assert_eq!(screen, Some(scr(1920, 1080)));
+        assert_eq!(list[0].geometry, Some(r(0, 0, 4, 4)));
+        // Sin pantalla válida (tamaño cero o ausente) no hay pantalla.
+        let none = "{\"screen\":{\"x\":0,\"y\":0,\"width\":0,\"height\":0},\"windows\":[]}";
+        assert_eq!(parse_windows_output(none), (vec![], None));
+        assert_eq!(parse_windows_output("Error"), (vec![], None));
+        assert_eq!(parse_windows_output("{\"windows\":3}"), (vec![], None));
+    }
+
+    #[test]
+    fn windows_bounds_flow_into_the_app_area() {
+        let (list, screen) = parse_windows_output(PS_OUT);
+        let g = group_windows(list);
+        assert_eq!(
+            app_area(&g, "Chrome", screen.expect("screen")),
+            Some(r(-1900, 10, 800, 600))
+        );
     }
 
     #[test]
@@ -711,10 +927,10 @@ mod tests {
         other.geometry = Some(r(1000, 800, 100, 100));
         let g = group_windows(vec![a, b, c, other]);
         assert_eq!(
-            app_area(&g, "chrome", (1920, 1080)),
+            app_area(&g, "chrome", scr(1920, 1080)),
             Some(r(0, 0, 700, 500))
         );
-        assert_eq!(app_area(&g, "Nada", (1920, 1080)), None);
+        assert_eq!(app_area(&g, "Nada", scr(1920, 1080)), None);
     }
 
     #[test]

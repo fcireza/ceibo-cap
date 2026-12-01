@@ -24,5 +24,5 @@ python3 brand/gen_assets.py                            # logo, menu-bar icons, b
 ## Differences between the design and the apps
 
 - On Windows and Linux the Tauri app has no "Cambiar…" folder button and shows "Falta ffmpeg" instead of "Falta un permiso"; the demos show it that way.
-- "Todas las ventanas" exists on macOS and Linux (planned: T10); on Windows an app with several windows lists one entry per window for now (T11). The "Faltan permisos" notice and the hidden Sonido / Video / Calidad (screen permission), Micrófono and Notificaciones settings exist only on macOS (the only system with OS permission prompts); the macOS demo simulates them.
+- "Todas las ventanas" exists on macOS, Windows and Linux (on Windows and Linux it records the screen area covering the app's visible windows). The "Faltan permisos" notice and the hidden Sonido / Video / Calidad (screen permission), Micrófono and Notificaciones settings exist only on macOS (the only system with OS permission prompts); the macOS demo simulates them.
 - On macOS the Settings footer and switches in the README capture of the real view look inactive because it is rendered off-screen.

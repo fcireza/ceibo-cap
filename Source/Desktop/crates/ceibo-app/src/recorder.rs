@@ -133,7 +133,7 @@ pub fn toggle(app: &AppHandle) {
             listed = true;
         }
         let screen = if is_app {
-            ceibo_core::windows::x11_screen_size()
+            ceibo_core::windows::screen_area()
         } else {
             None
         };
@@ -166,7 +166,7 @@ pub fn start_app_area(app: &AppHandle, name: String) {
                 .lock()
                 .map(|c| c.groups.clone())
                 .unwrap_or_default();
-            ceibo_core::windows::x11_screen_size()
+            ceibo_core::windows::screen_area()
                 .and_then(|screen| ceibo_core::windows::app_area(&groups, &name, screen))
         };
         match area {
@@ -196,14 +196,32 @@ fn start_named(app: &AppHandle, target: Target, app_name: Option<&str>) {
         );
         return;
     };
+    if os == TargetOs::Linux {
+        if let Some(reason) = ceibo_core::windows::wayland_refusal_from_env() {
+            notify::error(app, reason);
+            return;
+        }
+    }
     let output = recordings_dir().join(recording_file_name(Timestamp::now_local()));
     let mut req = RecordRequest::new(target.clone(), settings.clone(), output.clone());
     if let Ok(d) = std::env::var("DISPLAY") {
         req.display = d;
     }
-    req.mic_device = std::env::var("CEIBO_MIC_DEVICE")
-        .ok()
-        .filter(|d| !d.is_empty());
+    if os == TargetOs::Windows && settings.mic {
+        // `CEIBO_MIC_DEVICE` manda; sin ella se toma el primer micrófono dshow que liste ffmpeg.
+        let env = std::env::var("CEIBO_MIC_DEVICE").ok();
+        req.mic_device =
+            ceibo_core::dshow::pick_mic_device(env.as_deref(), ceibo_core::dshow::list_output);
+        if req.mic_device.is_none() {
+            // Como en macOS con el micrófono no disponible: se graba sin él y se avisa.
+            req.settings.mic = false;
+            notify::info(
+                app,
+                "Ceibo Cap",
+                "No se encontró ningún micrófono (define CEIBO_MIC_DEVICE para elegir uno); se graba sin micrófono.",
+            );
+        }
+    }
     let mut loopback = None;
     if os == TargetOs::Windows && settings.system_audio {
         match ceibo_core::loopback::Loopback::start() {

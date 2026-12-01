@@ -15,13 +15,18 @@ import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, acceleratorNeedsUpdate, shortcutLabel, parseWindowList, recordArgv, lastTargetForApp, NO_WINDOWS_LABEL, ALL_WINDOWS_LABEL} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, acceleratorNeedsUpdate, shortcutLabel, parseWindowList, recordArgv, lastTargetForApp, resolveLastTarget, TARGET_GONE_MESSAGE, appIsLastTarget, alertsToRaise, NO_WINDOWS_LABEL, ALL_WINDOWS_LABEL} from './lib.js';
 
 const STOP_TIMEOUT_SECONDS = 10;
 // Tras disable(): ventana máxima antes de forzar la salida de la CLI.
 const DETACH_TIMEOUT_SECONDS = 5;
 const SETTINGS_TIMEOUT_SECONDS = 5;
 const WINDOWS_TIMEOUT_SECONDS = 10;
+// Sondeo de avisos de poco espacio / archivo grande durante la grabación.
+const ALERT_POLL_SECONDS = 30;
+// Comprobación de actualizaciones: a los ~10 s de habilitar y luego una vez al día.
+const UPDATE_FIRST_CHECK_SECONDS = 10;
+const UPDATE_INTERVAL_SECONDS = 24 * 3600;
 
 // TODO(Wayland): la captura en Wayland debería usar la API D-Bus
 // `org.gnome.Shell.Screencast` (solo para el propio shell) o, de forma general, el
@@ -121,10 +126,18 @@ export default class CeiboExtension extends Extension {
         this._label = null;
         this._items = {};
         this._windowItems = [];
+        this._appItems = [];
         this._listingWindows = false;
+        this._resolvingTarget = false;
         this._shortcutLabels = [];
         this._source = null;
         this._tickId = 0;
+        this._alertId = 0;
+        this._updateTimerId = 0;
+        this._updateFirstId = 0;
+        this._polling = false;
+        this._warned = {disk: false, big: false};
+        this._flags = notifyFlags(null);
         this._killId = 0;
         this._cancellable = null;
         this._proc = null;
@@ -162,6 +175,15 @@ export default class CeiboExtension extends Extension {
         Main.wm.addKeybinding('toggle-recording', this._gsettings,
             Meta.KeyBindingFlags.NONE, Shell.ActionMode.NORMAL, () => this._toggle());
         this._lastTargetId = this._gsettings.connect('changed::last-target', () => this._refreshMenu());
+        this._updateFirstId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, UPDATE_FIRST_CHECK_SECONDS, () => {
+            this._updateFirstId = 0;
+            this._checkForUpdate();
+            this._updateTimerId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, UPDATE_INTERVAL_SECONDS, () => {
+                this._checkForUpdate();
+                return GLib.SOURCE_CONTINUE;
+            });
+            return GLib.SOURCE_REMOVE;
+        });
         this._refreshState();
     }
 
@@ -178,6 +200,13 @@ export default class CeiboExtension extends Extension {
             this._lastTargetId = 0;
         }
         this._removeTick();
+        this._removeAlertPoll();
+        for (const k of ['_updateFirstId', '_updateTimerId']) {
+            if (this[k]) {
+                GLib.Source.remove(this[k]);
+                this[k] = 0;
+            }
+        }
         if (this._proc)
             this._detachStop();
         if (this._killId) {
@@ -194,7 +223,9 @@ export default class CeiboExtension extends Extension {
         this._label = null;
         this._items = {};
         this._windowItems = [];
+        this._appItems = [];
         this._listingWindows = false;
+        this._resolvingTarget = false;
         this._shortcutLabels = [];
         this._gsettings = null;
         this._iconIdle = null;
@@ -306,6 +337,8 @@ export default class CeiboExtension extends Extension {
         const last = this._gsettings.get_string('last-target');
         for (const {id, item} of this._windowItems ?? [])
             item.setOrnament(id === last ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
+        for (const {app, ids, item} of this._appItems ?? [])
+            item.setOrnament(appIsLastTarget(last, app, ids) ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
     }
 
     // «Grabar una app»: cada app una vez; con una sola ventana graba directo; con varias es un
@@ -323,6 +356,7 @@ export default class CeiboExtension extends Extension {
             sub.addMenuItem(none);
             return;
         }
+        this._appItems = [];
         const pick = (id, appName = null) => {
             this._gsettings?.set_string('last-target', id);
             this._start(appName === null ? id : null, appName);
@@ -344,6 +378,7 @@ export default class CeiboExtension extends Extension {
             add(nested.menu, ALL_WINDOWS_LABEL, lastTargetForApp(app.app), app.app);
             for (const w of app.windows)
                 add(nested.menu, w.title, w.id);
+            this._appItems.push({app: app.app, ids: app.windows.map(w => w.id), item: nested});
         }
         this._refreshMenu();
     }
@@ -491,6 +526,17 @@ export default class CeiboExtension extends Extension {
         try {
             const proc = new Gio.Subprocess({argv: [app, '--settings'], flags: Gio.SubprocessFlags.NONE});
             proc.init(null);
+            // Al cerrarse Ajustes se recarga: un atajo cambiado ahí se aplica sin reabrir el menú.
+            const gen = this._gen;
+            proc.wait_async(this._cancellable, (p, res) => {
+                try {
+                    p.wait_finish(res);
+                } catch {
+                    return;
+                }
+                if (gen === this._gen)
+                    this._loadCeiboSettings();
+            });
         } catch (e) {
             this._notify('Ceibo Cap', `No se pudo abrir Ajustes: ${e.message}`);
         }
@@ -530,10 +576,41 @@ export default class CeiboExtension extends Extension {
 
     // ---- grabación ----
     _toggle() {
-        if (this._proc)
+        if (this._proc) {
             this._stop(false);
-        else
-            this._start();
+        } else {
+            // Repite el último destino (ventana, app o pantalla), como macOS y Tauri.
+            this._startLastTarget();
+        }
+    }
+
+    // Antes de repetir una ventana o app comprueba con `ceibo-app windows --json` (async, con tiempo
+    // límite) que siga ahí; si ya no está graba la pantalla completa y avisa (resolveLastTarget).
+    async _startLastTarget() {
+        if (this._resolvingTarget || this._starting)
+            return;
+        const last = this._gsettings?.get_string('last-target');
+        const saved = resolveLastTarget(last, null).args;
+        const ceibo = this._findProgram('ceibo-app');
+        if ((!saved.windowId && !saved.appName) || !ceibo || !this._support().allowed) {
+            this._start(saved.windowId, saved.appName);   // _start avisa si falta algo
+            return;
+        }
+        const gen = this._gen;
+        this._resolvingTarget = true;
+        let text = null;
+        try {
+            text = await runCapture([ceibo, 'windows', '--json'], this._cancellable, WINDOWS_TIMEOUT_SECONDS);
+        } finally {
+            if (gen === this._gen)
+                this._resolvingTarget = false;
+        }
+        if (gen !== this._gen)
+            return;
+        const {args, fellBack} = resolveLastTarget(last, text === null ? null : parseWindowList(text));
+        if (fellBack)
+            this._notify('Ceibo Cap', TARGET_GONE_MESSAGE);
+        this._start(args.windowId, args.appName);
     }
 
     async _start(windowId = null, appName = null) {
@@ -572,6 +649,8 @@ export default class CeiboExtension extends Extension {
         const flags = notifyFlags(settings);
         this._notifyStart = flags.notifyStart;
         this._notifySaved = flags.notifySaved;
+        this._revealOnStop = flags.revealOnStop;
+        this._flags = flags;
 
         let proc;
         try {
@@ -605,6 +684,13 @@ export default class CeiboExtension extends Extension {
             this._updateTime();
             return GLib.SOURCE_CONTINUE;
         });
+        this._warned = {disk: false, big: false};
+        if (this._flags.notifyDisk || this._flags.notifyBig) {
+            this._alertId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, ALERT_POLL_SECONDS, () => {
+                this._pollAlerts(gen);
+                return GLib.SOURCE_CONTINUE;
+            });
+        }
         this._refreshState();
         if (this._notifyStart)
             this._notify('Grabación iniciada', 'Ceibo Cap está grabando la pantalla.');
@@ -702,6 +788,7 @@ export default class CeiboExtension extends Extension {
         const wasStopping = this._stopping;
         const ok = proc.get_if_exited() && proc.get_exit_status() === 0;
         this._removeTick();
+        this._removeAlertPoll();
         if (this._killId) {
             GLib.Source.remove(this._killId);
             this._killId = 0;
@@ -726,6 +813,9 @@ export default class CeiboExtension extends Extension {
     }
 
     async _finishSaved(gen, parsedPath, startedWall) {
+        // «Mostrar la carpeta al detener» (revealOnStop): abre la carpeta de grabaciones (Linux: carpeta, no archivo).
+        if (this._revealOnStop)
+            this._openFolder();
         if (!this._notifySaved)
             return;
         // Respaldo (async, solo con avisos activos) si no se pudo leer la ruta de stdout.
@@ -838,6 +928,60 @@ export default class CeiboExtension extends Extension {
         if (recording)
             this._updateTime();
         this._refreshMenu();
+    }
+
+    _removeAlertPoll() {
+        if (this._alertId) {
+            GLib.Source.remove(this._alertId);
+            this._alertId = 0;
+        }
+    }
+
+    // Una consulta async de Gio: devuelve el GFileInfo o null si falla.
+    _queryInfo(file, attributes, filesystem) {
+        return new Promise(resolve => {
+            const done = (f, r) => {
+                try {
+                    resolve(filesystem ? f.query_filesystem_info_finish(r) : f.query_info_finish(r));
+                } catch {
+                    resolve(null);
+                }
+            };
+            if (filesystem)
+                file.query_filesystem_info_async(attributes, GLib.PRIORITY_DEFAULT, this._cancellable, done);
+            else
+                file.query_info_async(attributes, Gio.FileQueryInfoFlags.NONE, GLib.PRIORITY_DEFAULT, this._cancellable, done);
+        });
+    }
+
+    // Cada ~30 s grabando: espacio libre de la carpeta de destino y tamaño del archivo; la decisión
+    // (umbrales, una vez por grabación, flags) es `alertsToRaise` en lib.js.
+    async _pollAlerts(gen) {
+        if (this._polling || !this._proc)
+            return;
+        this._polling = true;
+        try {
+            const dir = this._outputPath ? GLib.path_get_dirname(this._outputPath) : recordingsDir();
+            const fsInfo = await this._queryInfo(Gio.File.new_for_path(dir), 'filesystem::free', true);
+            const fileInfo = this._outputPath
+                ? await this._queryInfo(Gio.File.new_for_path(this._outputPath), 'standard::size', false)
+                : null;
+            if (gen !== this._gen || !this._proc)
+                return;
+            const free = fsInfo ? Number(fsInfo.get_attribute_uint64('filesystem::free')) : null;
+            const size = fileInfo ? fileInfo.get_size() : null;
+            const raise = alertsToRaise(this._flags, free, size, this._warned);
+            if (raise.disk) {
+                this._warned.disk = true;
+                this._notify('Poco espacio en disco', `Quedan ${formatSize(free)} libres en la carpeta de grabaciones.`);
+            }
+            if (raise.big) {
+                this._warned.big = true;
+                this._notify('Grabación grande', `El archivo ya pesa ${formatSize(size)}.`);
+            }
+        } finally {
+            this._polling = false;
+        }
     }
 
     _removeTick() {

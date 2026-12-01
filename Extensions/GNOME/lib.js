@@ -44,6 +44,10 @@ export function notifyFlags(settings) {
     return {
         notifyStart: settings ? settings.notifyStart === true : false,
         notifySaved: settings ? settings.notifySaved !== false : true,
+        revealOnStop: settings ? settings.revealOnStop !== false : true,
+        notifyDisk: settings ? settings.notifyDisk !== false : true,
+        notifyBig: settings ? settings.notifyBig !== false : true,
+        notifyBigGb: settings && Number.isInteger(settings.notifyBigGb) && settings.notifyBigGb > 0 ? settings.notifyBigGb : 5,
     };
 }
 
@@ -160,3 +164,56 @@ export const lastTargetForApp = appName => `app:${appName}`;
 
 export const NO_WINDOWS_LABEL = 'No hay ventanas disponibles';
 export const ALL_WINDOWS_LABEL = 'Todas las ventanas';
+
+// Valor de `last-target` → {windowId, appName} para `recordArgv`: `0x…` es una ventana, `app:<nombre>`
+// es «Todas las ventanas»; vacío, `screen` o malformado → pantalla completa (ambos null).
+export function lastTargetToArgs(value) {
+    const none = {windowId: null, appName: null};
+    if (typeof value !== 'string')
+        return none;
+    if (/^0x[0-9a-fA-F]+$/.test(value))
+        return {windowId: value, appName: null};
+    if (value.startsWith('app:')) {
+        const appName = value.slice(4);
+        if (appName.trim() !== '' && !appName.startsWith('-') && !appName.includes('\0'))
+            return {windowId: null, appName};
+    }
+    return none;
+}
+
+// Aviso cuando el último destino ya no existe (el mismo texto que la bandeja de Tauri).
+export const TARGET_GONE_MESSAGE = 'La ventana o app que habías elegido ya no está: se graba la pantalla completa.';
+
+// Qué grabar al repetir `last-target` (atajo o clic). `windows` es la lista de `parseWindowList`:
+// una ventana `0x…` tiene que seguir en la lista y `app:<nombre>` tiene que seguir teniendo ventanas;
+// si no, pantalla completa con `fellBack` (hay que avisar). Si la lista no está (null) o vino vacía
+// (falló el listado, falta xprop) se confía en el destino guardado y `ceibo-app` informa el error.
+export function resolveLastTarget(lastTarget, windows) {
+    const args = lastTargetToArgs(lastTarget);
+    if ((!args.windowId && !args.appName) || !Array.isArray(windows) || windows.length === 0)
+        return {args, fellBack: false};
+    const present = args.windowId
+        ? windows.some(a => a.windows.some(w => w.id.toLowerCase() === args.windowId.toLowerCase()))
+        : windows.some(a => a.app === args.appName && a.windows.length > 0);
+    return present ? {args, fellBack: false} : {args: {windowId: null, appName: null}, fellBack: true};
+}
+
+// ¿El ítem de la app padre lleva ✓? Sí si la app misma o alguna de sus ventanas es el `last-target`.
+export function appIsLastTarget(lastTarget, appName, windowIds) {
+    return lastTarget === lastTargetForApp(appName) || windowIds.includes(lastTarget);
+}
+
+// Umbral de poco espacio libre: Source/contract/ceibo-contract.json `alerts.lowDiskBytes`
+// (= LOW_DISK_THRESHOLD_BYTES en Source/Desktop/crates/ceibo-core/src/alerts.rs, 10 GB decimales).
+export const LOW_DISK_THRESHOLD_BYTES = 10_000_000_000;
+// El tamaño `notifyBigGb` son GB decimales (alerts.rs `should_warn_big_file`).
+const BYTES_PER_GB = 1_000_000_000;
+
+// Qué avisos hay que mostrar ahora (una vez por grabación: `warned` = {disk, big}); espejo de
+// `should_warn_low_disk` / `should_warn_big_file` de alerts.rs. `freeBytes`/`fileBytes` pueden ser null.
+export function alertsToRaise(flags, freeBytes, fileBytes, warned) {
+    return {
+        disk: flags.notifyDisk && !warned.disk && typeof freeBytes === 'number' && freeBytes < LOW_DISK_THRESHOLD_BYTES,
+        big: flags.notifyBig && !warned.big && typeof fileBytes === 'number' && fileBytes >= flags.notifyBigGb * BYTES_PER_GB,
+    };
+}

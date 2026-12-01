@@ -58,19 +58,19 @@ Por Terminal: `xattr -dr com.apple.quarantine "/Applications/Ceibo Cap.app"`. Co
 Requisitos: Windows 11, [Rust](https://rustup.rs) y `ffmpeg` en el `PATH` (por ejemplo `winget install ffmpeg`). La ventana de Ajustes usa WebView2, que ya viene con Windows 11.
 
 ```powershell
-cd rust
+cd Source/Desktop
 cargo build --release -p ceibo-app
 .\target\release\ceibo-app.exe        # bandeja + Ajustes
 ```
 
-El audio del sistema todavía no está disponible: se graba sin él y la app avisa. Para el micrófono hay que indicar el dispositivo (la variable `CEIBO_MIC_DEVICE`).
+El audio del sistema se captura con WASAPI loopback (si no se puede abrir, se graba sin él y la app avisa). El micrófono usa el primer dispositivo `dshow` que lista `ffmpeg`; para elegir otro, definí la variable `CEIBO_MIC_DEVICE`.
 
 ## Linux
 
-Requisitos: `ffmpeg`, Rust y, para la app de bandeja, `libwebkit2gtk-4.1` y `libayatana-appindicator`. Necesitás una sesión de **X11**: Wayland todavía no está soportado.
+Requisitos: `ffmpeg`, Rust y, para la app de bandeja, `libwebkit2gtk-4.1` y `libayatana-appindicator`. Necesitás una sesión de **X11**: en Wayland la app avisa y no graba (todavía no está soportado).
 
 ```sh
-cd rust
+cd Source/Desktop
 cargo build --release -p ceibo-app
 ./target/release/ceibo-app            # bandeja + Ajustes
 ```

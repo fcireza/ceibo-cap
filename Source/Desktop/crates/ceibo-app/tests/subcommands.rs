@@ -2,6 +2,8 @@
 //! Son el contrato de stdout que interpreta `Extensions/GNOME/lib.js`.
 
 use std::path::Path;
+#[cfg(unix)]
+use std::process::Stdio;
 use std::process::{Command, Output};
 
 fn app() -> Command {
@@ -120,6 +122,8 @@ mod stubs {
         let o = app()
             .env("CEIBO_SETTINGS_PATH", dir.path().join("s.json"))
             .env("CEIBO_TEST_OS", "linux")
+            .env_remove("XDG_SESSION_TYPE")
+            .env_remove("WAYLAND_DISPLAY")
             .env("PATH", path)
             .stdin(Stdio::null())
             .args(["record", "--seconds", "1", "--output"])
@@ -174,6 +178,8 @@ mod stubs {
         let o = app()
             .env("CEIBO_SETTINGS_PATH", dir.path().join("s.json"))
             .env("CEIBO_TEST_OS", "linux")
+            .env_remove("XDG_SESSION_TYPE")
+            .env_remove("WAYLAND_DISPLAY")
             .env("PATH", path)
             .stdin(Stdio::null())
             .args(["record", "--seconds", "1", "--output"])
@@ -273,9 +279,9 @@ mod stubs {
         assert_eq!(o.status.code(), Some(1));
     }
 
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "macos")]
     #[test]
-    fn record_app_area_is_rejected_outside_linux() {
+    fn record_app_area_is_rejected_on_macos() {
         let dir = tempfile::tempdir().expect("tmp");
         for flags in [
             &["--app-area", "0,0,100,100"][..],
@@ -286,7 +292,7 @@ mod stubs {
             let o = run(&dir.path().join("s.json"), &a);
             assert_eq!(o.status.code(), Some(2));
             assert!(
-                err(&o).contains("solo está disponible en Linux"),
+                err(&o).contains("solo está disponible en Windows y Linux (X11)"),
                 "{}",
                 err(&o)
             );
@@ -484,4 +490,26 @@ fn settings_set_shortcut_stores_the_canonical_form_or_exits_2() {
     assert!(err(&o).starts_with("Error: Valor inválido «K» para shortcut"));
     assert!(out(&o).is_empty());
     assert_eq!(std::fs::read_to_string(&s).expect("read"), before);
+}
+
+#[cfg(unix)]
+#[test]
+fn record_refuses_on_wayland_with_the_gnome_message() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let target = dir.path().join("out").join("a.mp4");
+    let o = app()
+        .env("CEIBO_SETTINGS_PATH", dir.path().join("s.json"))
+        .env("CEIBO_TEST_OS", "linux")
+        .env("XDG_SESSION_TYPE", "wayland")
+        .env("PATH", dir.path())
+        .stdin(Stdio::null())
+        .args(["record", "--seconds", "1", "--output"])
+        .arg(&target)
+        .output()
+        .expect("run ceibo-app");
+    assert_eq!(o.status.code(), Some(1));
+    assert!(err(&o)
+        .contains("La captura en Wayland todavía no está disponible; iniciá sesión con X11."));
+    assert_eq!(out(&o), "");
+    assert!(!target.exists());
 }

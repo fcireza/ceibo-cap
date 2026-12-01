@@ -47,7 +47,7 @@ pub fn resolve_target(
     last: &str,
     groups: &[AppGroup],
     listed: bool,
-    screen: Option<(u32, u32)>,
+    screen: Option<ceibo_core::windows::Rect>,
 ) -> Resolved {
     let ok = |target| Resolved {
         target,
@@ -125,7 +125,12 @@ mod tests {
             target: Target::Screen,
             fell_back: true,
         };
-        let s = Some((1920, 1080));
+        let s = Some(Rect {
+            x: 0,
+            y: 0,
+            width: 1920,
+            height: 1080,
+        });
         assert_eq!(resolve_target("app:firefox", &g, true, s), area);
         // la app ya no está, no tiene ventanas visibles o no se conoce la pantalla
         assert_eq!(resolve_target("app:Chrome", &g, true, s), fell);
