@@ -12,6 +12,7 @@ The shortcut also toggles recording. It is `Ctrl+Alt+R` by default and follows t
 (edit it in the Settings window or with `ceibo-app settings set shortcut "Ctrl+Shift+K"`): when the menu opens, the
 extension converts it to an accelerator (`<Primary><Shift>k`) and writes it to the GSettings key `toggle-recording`,
 which the registered keybinding picks up without reloading.
+The saved shortcut (e.g. `Ctrl+Alt+R`) is also shown right-aligned on **Grabar pantalla completa** and **Detener grabación**, and refreshed when the menu opens.
 
 Recording goes through `ceibo-app record`; "Ajustes…" runs `ceibo-app --settings`.
 

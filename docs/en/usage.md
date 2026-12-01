@@ -16,7 +16,7 @@ Right click the icon (on Linux, without the GNOME extension, a click). It is the
 
 | Item | What it does |
 | --- | --- |
-| **Grabar pantalla completa** (Record full screen) | Records the whole screen. It has a ✓ when it is the current target. |
+| **Grabar pantalla completa** (Record full screen) | Records the whole screen. It has a ✓ when it is the current target, and shows the saved shortcut on the right (for example `Ctrl+Alt+R`). |
 | **Grabar una app** (Record an app) | Picks an app (macOS) or a window (Windows and Linux). On Windows and Linux the window list is not available yet. |
 | **Audio del sistema** (System audio) | Turns what plays on the computer on or off. |
 | **Micrófono** (Microphone) | Turns your voice on or off. |
@@ -25,7 +25,7 @@ Right click the icon (on Linux, without the GNOME extension, a click). It is the
 | **Ajustes…** (Settings…) | Opens the [Settings](settings.md) window. Always available, also while recording; on macOS the window does not appear in the video. |
 | **Salir** (Quit) | Closes Ceibo Cap. If you are recording, it stops and saves first. |
 
-While recording, the menu shows **Detener grabación mm:ss** (Stop recording) instead of the record items, and hides **Audio del sistema** and **Micrófono** (pick them before starting). This is the same on every system. After stopping, for a few seconds it says **Guardando…** (Saving…) until the file is fully closed.
+While recording, the menu shows **Detener grabación mm:ss** (Stop recording; the saved shortcut is shown on the right, as on **Grabar pantalla completa**) instead of the record items, and hides **Audio del sistema** and **Micrófono** (pick them before starting). This is the same on every system. After stopping, for a few seconds it says **Guardando…** (Saving…) until the file is fully closed.
 
 ## Where videos go
 
