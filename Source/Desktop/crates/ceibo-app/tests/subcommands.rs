@@ -2,7 +2,9 @@
 //! Son el contrato de stdout que interpreta `Extensions/GNOME/lib.js`.
 
 use std::path::Path;
-use std::process::{Command, Output, Stdio};
+#[cfg(unix)]
+use std::process::Stdio;
+use std::process::{Command, Output};
 
 fn app() -> Command {
     Command::new(env!("CARGO_BIN_EXE_ceibo-app"))
