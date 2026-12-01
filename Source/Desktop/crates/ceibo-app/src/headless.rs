@@ -7,6 +7,7 @@ use ceibo_core::paths::{recording_file_name, recordings_dir, Timestamp};
 use ceibo_core::process;
 use ceibo_core::record::{build_record_plan, RecordRequest, Target, TargetOs};
 use ceibo_core::settings::{resolve_settings_path, Settings};
+use ceibo_core::windows;
 use std::path::PathBuf;
 
 pub const EXIT_RUNTIME: u8 = 1;
@@ -68,7 +69,11 @@ fn record(opts: &RecordOpts) -> Result<(), Failure> {
     };
     let os = host_os()?;
     let settings = Settings::load(&settings_path()?);
-    let req = RecordRequest::new(Target::Screen, settings, output.clone());
+    let target = match &opts.window {
+        Some(id) => Target::Window(id.clone()),
+        None => Target::Screen,
+    };
+    let req = RecordRequest::new(target, settings, output.clone());
     let plan = build_record_plan(&req, os).map_err(|e| Failure::Invalid(e.to_string()))?;
     for w in &plan.warnings {
         eprintln!("Aviso: {w}");
@@ -132,6 +137,7 @@ pub fn run(cmd: &Command) -> Result<(), Failure> {
         }
         Command::SetSetting { key, value } => set_setting(key, value)?,
         Command::UpdateJson => println!("{}", update_json()),
+        Command::WindowsJson => print!("{}", windows::grouped_json(&windows::list_grouped())),
     }
     Ok(())
 }

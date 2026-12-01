@@ -158,6 +158,56 @@ mod stubs {
         assert_eq!(ticks, 0);
     }
 
+    /// `record` con un ffmpeg falso que guarda sus argumentos; devuelve la salida y esos argumentos.
+    fn record_args(extra: &[&str]) -> (Output, Vec<String>) {
+        let script = "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$0.args\"\nSTOP=\"$0.stop\"\nexec 3<&0\n( read l <&3; : > \"$STOP\" ) &\nwhile [ ! -e \"$STOP\" ]; do sleep 0.1; done\nexit 0\n";
+        let (dir, path) = with_stub("ffmpeg", script);
+        let target = dir.path().join("out").join("a.mp4");
+        let o = app()
+            .env("CEIBO_SETTINGS_PATH", dir.path().join("s.json"))
+            .env("CEIBO_TEST_OS", "linux")
+            .env("PATH", path)
+            .stdin(Stdio::null())
+            .args(["record", "--seconds", "1", "--output"])
+            .arg(&target)
+            .args(extra)
+            .output()
+            .expect("run ceibo-app");
+        let args = std::fs::read_to_string(dir.path().join("bin/ffmpeg.args"))
+            .map(|t| t.lines().map(String::from).collect())
+            .unwrap_or_default();
+        (o, args)
+    }
+
+    #[test]
+    fn record_window_passes_the_window_id_to_x11grab() {
+        let (o, args) = record_args(&["--window", "0x1a00003"]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        let at = args
+            .iter()
+            .position(|a| a == "-window_id")
+            .expect("-window_id");
+        assert_eq!(args[at + 1], "0x1a00003");
+        assert_eq!(args[at + 2], "-i");
+    }
+
+    #[test]
+    fn record_without_window_still_captures_the_screen() {
+        let (o, args) = record_args(&[]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        assert!(!args.iter().any(|a| a == "-window_id"));
+        assert!(args.iter().any(|a| a == "x11grab"));
+    }
+
+    #[test]
+    fn record_window_without_id_exits_2() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let o = run(&dir.path().join("s.json"), &["record", "--window"]);
+        assert_eq!(o.status.code(), Some(2));
+        assert!(err(&o).starts_with("Error: Falta el valor de --window"));
+        assert!(out(&o).is_empty());
+    }
+
     fn update_json(path: &str) -> Output {
         let dir = tempfile::tempdir().expect("tmp");
         app()

@@ -14,7 +14,8 @@ pub enum TargetOs {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
     Screen,
-    /// Linux: id de ventana X11. Windows: título de la ventana.
+    /// Linux: id de ventana X11 (`0x1a00003`). Windows: el HWND en hexadecimal (`0x000A0B2C`, lo
+    /// que lista `windows.rs`) o, como alternativa, el título de la ventana.
     Window(String),
 }
 
@@ -95,6 +96,23 @@ impl fmt::Display for RecordError {
 
 impl std::error::Error for RecordError {}
 
+/// `true` si `id` es un HWND en hexadecimal (`0x` y de 1 a 16 dígitos hexadecimales).
+pub fn is_hwnd(id: &str) -> bool {
+    id.strip_prefix("0x")
+        .is_some_and(|h| (1..=16).contains(&h.len()) && h.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+/// Entrada de gdigrab para una ventana: `hwnd=0x…` si es un HWND (opción `hwnd` de gdigrab,
+/// FFmpeg 6.1 o posterior: con un ffmpeg anterior falla al arrancar) y, si no, `title=` con el
+/// título exacto de la ventana (alternativa que funciona en todas las versiones).
+pub fn gdigrab_window_input(id: &str) -> String {
+    if is_hwnd(id) {
+        format!("hwnd={id}")
+    } else {
+        format!("title={id}")
+    }
+}
+
 fn push(args: &mut Vec<String>, items: &[&str]) {
     args.extend(items.iter().map(|s| (*s).to_string()));
 }
@@ -144,7 +162,7 @@ pub fn build_record_plan(req: &RecordRequest, os: TargetOs) -> Result<RecordPlan
             );
             match &req.target {
                 Target::Screen => push(&mut args, &["-i", "desktop"]),
-                Target::Window(title) => push(&mut args, &["-i", &format!("title={title}")]),
+                Target::Window(id) => push(&mut args, &["-i", &gdigrab_window_input(id)]),
             }
             if let Some(device) = mic {
                 push(
@@ -306,6 +324,48 @@ mod tests {
                 "-i",
                 ":1"
             ])[..]
+        );
+    }
+
+    #[test]
+    fn windows_window_by_hwnd_uses_gdigrab_hwnd() {
+        let r = req(|r| {
+            r.target = Target::Window("0x000A0B2C".into());
+            r.settings.mic = false;
+        });
+        let args = build_ffmpeg_args(&r, TargetOs::Windows).expect("args");
+        assert_eq!(
+            &args[..5],
+            &v(&["-f", "gdigrab", "-framerate", "30", "-i"])[..]
+        );
+        assert_eq!(args[5], "hwnd=0x000A0B2C");
+        assert_eq!(args[6], "-an");
+    }
+
+    #[test]
+    fn windows_window_by_title_keeps_title_fallback() {
+        let r = req(|r| {
+            r.target = Target::Window("Bloc de notas".into());
+            r.settings.mic = false;
+        });
+        let args = build_ffmpeg_args(&r, TargetOs::Windows).expect("args");
+        assert_eq!(args[5], "title=Bloc de notas");
+        // Un título que se parece a un HWND pero no lo es sigue siendo título.
+        assert_eq!(gdigrab_window_input("0xZZ"), "title=0xZZ");
+        assert_eq!(gdigrab_window_input("0x"), "title=0x");
+        assert_eq!(
+            gdigrab_window_input("0x12345678901234567"),
+            "title=0x12345678901234567"
+        );
+        assert_eq!(gdigrab_window_input("0xff"), "hwnd=0xff");
+    }
+
+    #[test]
+    fn windows_screen_still_records_the_desktop() {
+        let r = req(|r| r.settings.mic = false);
+        assert_eq!(
+            build_ffmpeg_args(&r, TargetOs::Windows).expect("args")[5],
+            "desktop"
         );
     }
 
