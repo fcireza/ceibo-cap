@@ -77,7 +77,7 @@ body{margin:0;overflow:hidden;font:13px/1.45 @@FONT@@;color:var(--text);backgrou
 .menu hr{border:0;border-top:1px solid var(--line);margin:5px 4px}
 .menu li[aria-disabled=true]{opacity:.5}
 .submenu{position:absolute;left:-190px;top:-4px;width:180px;background:var(--win);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:5px;box-shadow:0 14px 40px rgba(0,0,0,.45);display:none;list-style:none;margin:0}
-li.sub:hover>.submenu,li.sub:focus-within>.submenu{display:block}
+li.sub:hover>.submenu,li.sub:focus-within>.submenu,li.sub.open>.submenu{display:block}
 .submenu li{padding-left:24px}
 .window{position:absolute;z-index:20;top:70px;left:50%;transform:translateX(-50%);width:540px;max-height:calc(100vh - 140px);display:flex;flex-direction:column;background:var(--win);color:var(--text);border:1px solid var(--line);border-radius:12px;box-shadow:0 24px 70px rgba(0,0,0,.5);overflow:hidden}
 .os-windows .window{border-radius:8px;top:40px}
@@ -170,7 +170,7 @@ function startRec(){
  if(OS==='linux'&&session==='wayland'){toast('Ceibo Cap','La captura en Wayland todavía no está disponible; iniciá sesión con X11 o esperá la próxima versión.',{warn:1});return}
  rec={t0:Date.now(),skip:0,file:stamp(),warnedDisk:false,warnedBig:false};document.body.classList.add('rec');
  if(OS==='windows'&&S.sys)toast('Aviso','El audio del sistema todavía no está disponible en Windows; se graba sin él.',{warn:1});
- if(S.n_start)toast('Grabando',target==='screen'?'Pantalla completa':'App: '+target);
+ if(S.n_start)toast('Grabando',target==='screen'?'Pantalla completa':'App: '+target.replace('::',' · '));
  draw()}
 function stopRec(){if(!rec)return;const gb=sizeGB(),file=rec.file;rec=null;document.body.classList.remove('rec');draw();
  if(S.n_saved)toast('Grabación guardada',file+' · '+(gb>=1?gb.toFixed(1)+' GB':Math.max(1,Math.round(gb*1000))+' MB')+'. Clic para mostrarla.',{open:1})}
@@ -198,14 +198,14 @@ function buildMenu(){menu.innerHTML='';
  if(rec){menu.append(item('Detener grabación  '+fmt(elapsed()),{head:1,k:S.shortcut,fn:stopRec}))}
  else{menu.append(item('Grabar pantalla completa',{head:1,k:S.shortcut,on:target==='screen',fn:()=>{target='screen';persist();startRec()}}));
   /* «Grabar una app» (design 04, same on every system): each app once; an app with several windows expands to
-     «Todas las ventanas» and one entry per window title. A window target is `app::title` (WIN_SEP). */
+     one entry per window title (macOS also has «Todas las ventanas»). A window target is `app::title` (WIN_SEP). */
   const WIN_SEP='::',pick=id=>()=>{target=id;persist();startRec()};
   const sub=item('Grabar una app',{});sub.classList.add('sub');const ul=document.createElement('ul');ul.className='submenu';
   [{n:'Google Chrome',w:['Ceibo Cap · GitHub','Gmail — Bandeja de entrada']},{n:'Zoom'},{n:'Terminal'}].forEach(a=>{
    if(!a.w){ul.append(item(a.n,{on:target===a.n,fn:pick(a.n)}));return}
    const mine=target===a.n||target.startsWith(a.n+WIN_SEP);   /* the parent shows the check when any of its windows is the target */
    const li=item(a.n,{on:mine});li.classList.add('sub');const wl=document.createElement('ul');wl.className='submenu';
-   wl.append(item('Todas las ventanas',{on:target===a.n,fn:pick(a.n)}),hr());
+   if(OS==='macos')wl.append(item('Todas las ventanas',{on:target===a.n,fn:pick(a.n)}),hr());   /* macOS only: Windows and Linux always pick one window */
    a.w.forEach(t=>{const id=a.n+WIN_SEP+t;wl.append(item(t,{on:target===id,fn:pick(id)}))});
    li.append(wl);ul.append(li)});
   sub.append(ul);menu.append(sub);
@@ -264,6 +264,9 @@ if(hash==='settings')openWin();
 if(hash==='recording'){startRec();rec.skip=125;draw()}
 if(hash==='recording-menu'){startRec();rec.skip=125;draw();openMenu()}
 if(hash==='showcase'){setTheme('light');document.querySelector('.panel').hidden=true;startRec();rec.skip=125;draw();openWin();openMenu()}
+/* README images: idle menu (Grabar una app only exists while not recording) with the app submenu and Chrome's windows expanded, plus Settings */
+if(hash==='showcase-apps'){setTheme('light');document.querySelector('.panel').hidden=true;openWin();if(OS==='macos'){win.style.top='150px';win.style.maxHeight='calc(100vh - 175px)'}/* lower, so the open submenus do not hide the «Faltan permisos» heading */openMenu();menu.querySelector('li').blur();
+ const sub=[...menu.children].find(x=>x.textContent.startsWith('Grabar una app'));sub.classList.add('open');sub.querySelector('li.sub').classList.add('open')}
 if(hash==='selftest'){(async()=>{const out=[],ok=(c,m)=>out.push((c?'ok ':'FAIL ')+m);
  try{ok(!vis(win)&&!vis(menu),'window and menu start hidden');tray.click();ok(!!rec,'click on the icon starts recording');ok(document.body.classList.contains('rec'),'icon turns red');
   rec.skip=3600*3;draw();ok(sizeGB()>1,'size grows with time');stopRec();ok(!rec,'click stops recording');
@@ -302,9 +305,11 @@ def build(os_id):
         chrome = '<div class="chrome"><div class="t">Ajustes — Ceibo Cap</div><button class="gx" id="wc" aria-label="Cerrar" type="button">✕</button></div>'
         winbtns = "$('#wc').onclick=closeWin;"
     f2 = form
-    f2, needs = re.subn(r' data-needs="[a-z]+" hidden', '', f2)   # in the demos nothing depends on a missing permission
-    assert needs == 2, f'expected 2 data-needs attributes (Micrófono row, Notificaciones section) in design 02, found {needs}'
-    f2 = re.sub(r'<section class="perms".*?</section>\n', '', f2, flags=re.S)   # the permissions notice is a design artboard concern only
+    if os_id != "macos":
+        # Windows and Linux ask for no OS permission: nothing depends on a missing one and there is no notice.
+        f2, needs = re.subn(r' data-needs="[a-z]+" hidden', '', f2)
+        assert needs == 2, f'expected 2 data-needs attributes (Micrófono row, Notificaciones section) in design 02, found {needs}'
+        f2 = re.sub(r'<section class="perms".*?</section>\n', '', f2, flags=re.S)
     f2 = f2.replace('Lo que suena en la Mac (reuniones, videos)', 'Lo que suena en la Mac (reuniones, videos)' if os_id == 'macos' else 'Lo que suena en el equipo (reuniones, videos)')
     f2 = re.sub(r'<kbd>[^<]*</kbd>', '<kbd>' + c['kbd'] + '</kbd>', f2)
     # The editable shortcut (design 02) keeps its default in a hidden field: it must match the system's default.
@@ -321,6 +326,10 @@ def build(os_id):
     if os_id == "linux":
         session = '<label style="display:flex;gap:6px;align-items:center">Sesión <select id="sess"><option value="x11">X11</option><option value="wayland">Wayland</option></select></label>'
         sessjs = "$('#sess').onchange=e=>{session=e.target.value;toast('Sesión',session==='wayland'?'Wayland: la captura todavía no está disponible':'X11: la captura funciona')};"
+    elif os_id == "macos":
+        # «Faltan permisos» (simulated, same as design 02): Abrir Ajustes grants the permission, its row goes away and the dependent settings appear.
+        session = ""
+        sessjs = "$$('#perms [data-perm]').forEach(r=>r.querySelector('button').addEventListener('click',()=>{const k=r.dataset.perm;r.remove();$$('[data-needs=\"'+k+'\"]').forEach(e=>e.hidden=false);if(!$('#perms [data-perm]'))$('#perms').hidden=true;toast('Ajustes del Sistema','Permiso dado (simulado)')}));"
     else:
         session, sessjs = "", ""
     html = SHELL
