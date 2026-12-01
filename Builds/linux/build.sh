@@ -18,13 +18,14 @@ cat > "$STAGE/$NAME/README.txt" <<TXT
 Ceibo Cap ${VERSION} (Linux)
 
   ./ceibo-app               tray icon + Settings window (needs libwebkit2gtk-4.1
-                            and libayatana-appindicator; GNOME needs the
+                            libayatana-appindicator and x11-utils (xprop,
+                            xwininfo: window list); GNOME needs the
                             "AppIndicator" shell extension to show the icon)
   ./ceibo-app record        headless subcommands used by the GNOME extension:
   ./ceibo-app settings      record, settings [set <key> <value>], update --json
 
-Requires ffmpeg and a PulseAudio/PipeWire-pulse session. X11 capture for now
-(Wayland capture through the desktop portal is planned).
+Requires ffmpeg and a PulseAudio/PipeWire-pulse session. Records on X11 only;
+on Wayland it refuses to record and says so.
 TXT
 tar -C "$STAGE" -czf "${DIST}/${NAME}.tar.gz" "$NAME"
 # Assert the package layout, not only that the binary runs.

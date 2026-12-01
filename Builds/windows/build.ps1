@@ -24,8 +24,10 @@ Ceibo Cap $version (Windows)
                    already included in Windows 11)
 
 Requires ffmpeg on the PATH. System audio is captured with WASAPI loopback (not
-yet tried on a real machine). Microphone capture needs a device name
-(set CEIBO_MIC_DEVICE).
+yet tried with real sound); if it cannot open, it records without it and warns.
+The microphone is the first dshow audio device ffmpeg lists; set
+CEIBO_MIC_DEVICE to choose another one. Without a device it records without
+the microphone and says so.
 "@ | Set-Content -Path (Join-Path $pkg 'README.txt') -Encoding utf8
 $zip = Join-Path $dist "$name.zip"
 if (Test-Path $zip) { Remove-Item $zip }
