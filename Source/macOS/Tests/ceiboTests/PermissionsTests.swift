@@ -67,22 +67,37 @@ import Testing
 }
 
 @Suite struct HiddenSettingsTests {
-    @Test func microphoneRowFollowsPermissionState() {
-        #expect(hiddenSettings(microphone: .authorized, notifications: .authorized).isEmpty)
-        for a in [MicrophoneAccess.denied, .restricted, .notDetermined] {
-            #expect(hiddenSettings(microphone: a, notifications: .authorized) == [.microphoneRow])
+    private static let mics: [MicrophoneAccess] = [.authorized, .denied, .restricted, .notDetermined]
+    private static let notifs: [NotificationAccess] = [.authorized, .denied, .notDetermined, .other]
+
+    /// The expectation, written out per item rather than re-using the implementation's shape.
+    @Test func everyCombinationOfTheThreeStates() {
+        for screen in [true, false] {
+            for mic in Self.mics {
+                for n in Self.notifs {
+                    let h = hiddenSettings(screenRecording: screen, microphone: mic, notifications: n)
+                    #expect(h.contains(.quality) == !screen)
+                    #expect(h.contains(.sound) == !screen)
+                    #expect(h.contains(.video) == !screen)
+                    #expect(h.contains(.microphoneRow) == (mic != .authorized))
+                    #expect(h.contains(.notificationsSection) == (n == .denied || n == .notDetermined))
+                }
+            }
         }
     }
 
-    @Test func notificationsSectionFollowsPermissionState() {
-        for a in [NotificationAccess.denied, .notDetermined] {
-            #expect(hiddenSettings(microphone: .authorized, notifications: a) == [.notificationsSection])
-        }
-        #expect(hiddenSettings(microphone: .authorized, notifications: .other).isEmpty)
+    @Test func nothingHiddenWhenEverythingIsGranted() {
+        #expect(hiddenSettings(screenRecording: true, microphone: .authorized, notifications: .authorized).isEmpty)
+        #expect(hiddenSettings(screenRecording: true, microphone: .authorized, notifications: .other).isEmpty)
     }
 
-    @Test func bothHiddenTogether() {
-        #expect(hiddenSettings(microphone: .denied, notifications: .denied) == [.microphoneRow, .notificationsSection])
+    @Test func screenRecordingHidesExactlyQualitySoundAndVideo() {
+        #expect(hiddenSettings(screenRecording: false, microphone: .authorized, notifications: .authorized) == [.quality, .sound, .video])
+    }
+
+    @Test func everythingHiddenWhenNothingIsGranted() {
+        #expect(hiddenSettings(screenRecording: false, microphone: .denied, notifications: .denied)
+            == [.quality, .sound, .video, .microphoneRow, .notificationsSection])
     }
 
     @Test func microphoneCaptureNeedsOptionAndPermission() {
