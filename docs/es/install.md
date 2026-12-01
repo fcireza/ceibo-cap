@@ -67,7 +67,7 @@ El audio del sistema se captura con WASAPI loopback (si no se puede abrir, se gr
 
 ## Linux
 
-Requisitos: `ffmpeg`, Rust y, para la app de bandeja, `libwebkit2gtk-4.1` y `libayatana-appindicator`. Necesitás una sesión de **X11**: en Wayland la app avisa y no graba (todavía no está soportado).
+Requisitos: `ffmpeg`, Rust y, para la app de bandeja, `libwebkit2gtk-4.1` y `libayatana-appindicator`, además de `x11-utils` (trae `xprop` y `xwininfo`, que necesita la lista de ventanas). Necesitás una sesión de **X11**: en Wayland la app avisa y no graba (todavía no está soportado).
 
 ```sh
 cd Source/Desktop
@@ -88,7 +88,9 @@ En Wayland hay que cerrar sesión y volver a entrar. Necesita `ceibo-app` en el 
 
 ## Actualizar
 
-Volvé a ejecutar el instalador (macOS) o recompilá (Windows y Linux). En macOS, con la firma estable los permisos se conservan.
+- **macOS:** **Buscar actualizaciones…** (Sparkle) en el menú, `brew upgrade --cask ceibo-cap`, o bajá el `.dmg` nuevo de [Releases](https://github.com/fcireza/ceibo-cap/releases/latest). Con la firma estable los permisos se conservan.
+- **Windows y Linux:** el ítem **Actualizar a X** de la bandeja (ver [Uso](usage.md)), o bajá el `.zip` (Windows) o `.tar.gz` (Linux) nuevo de [Releases](https://github.com/fcireza/ceibo-cap/releases/latest), o recompilá desde el código.
+- **GNOME:** volvé a instalar el `ceibo-<versión>-gnome-extension.zip` nuevo; la extensión no se actualiza sola.
 
 ## Quitar
 

@@ -13,8 +13,15 @@ enum Appearance: String, CaseIterable {
     }
 }
 
+/// Frames per second offered by Settings, in picker order; `Prefs.fps` accepts only these.
+let fpsChoices = [15, 30, 60]
+
 enum Prefs {
-    private static let d = UserDefaults.standard
+    /// Where every setting is stored. Production keeps `.standard`; tests point it at a throwaway
+    /// `UserDefaults(suiteName:)`. A plain static var like `Updates.controller` (the target builds in
+    /// Swift 5 language mode, so no isolation annotation is needed).
+    static var defaults: UserDefaults = .standard
+    private static var d: UserDefaults { defaults }
     /// Update by itself: Sparkle's `automaticallyDownloadsUpdates` when the updater exists. Without it
     /// (headless snapshots, tests) the legacy "autoUpdate" key is read and written, and every write is also
     /// kept there so both stay in sync. Off: Sparkle only announces new versions.
@@ -43,7 +50,7 @@ enum Prefs {
         set { d.set(newValue.rawValue, forKey: "resolution") }
     }
     static var fps: Int {
-        get { [15, 30, 60].contains(d.integer(forKey: "fps")) ? d.integer(forKey: "fps") : 30 }
+        get { fpsChoices.contains(d.integer(forKey: "fps")) ? d.integer(forKey: "fps") : 30 }
         set { d.set(newValue, forKey: "fps") }
     }
     static var codec: VideoCodec {

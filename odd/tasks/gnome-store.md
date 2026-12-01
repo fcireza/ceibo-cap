@@ -9,11 +9,12 @@ Prepare `Extensions/GNOME` for the review rules of extensions.gnome.org (https:/
 - S5: Store rule "Extensions must not be AI-generated": the owner must be able to explain the code; the code must be clean, with no unnecessary code, and the review checklist in `Extensions/GNOME/README.md` says so.
 
 ## Tasks
-- [ ] T1 (S2,S3,S5) License change and ESLint, plus the review checklist. Surface: Extensions/GNOME/**, .github/workflows/ci.yml, odd/tasks/gnome-store.md.
-- [ ] T2 (S4) Wayland detection and a clear message in the extension (same files as T1, same writer).
+- [x] T1 (commit: e0d9ffd) (S2,S3,S5) License change and ESLint, plus the review checklist. Surface: Extensions/GNOME/**, .github/workflows/ci.yml, odd/tasks/gnome-store.md.
+- [x] T2 (commit: e0d9ffd) (S4) Wayland detection and a clear message in the extension (same files as T1, same writer).
 - [ ] T3 (S4) Feasibility study for real Wayland capture (read-only research): ffmpeg `pipewiregrab`, xdg-desktop-portal ScreenCast + PipeWire, GNOME Shell's own screencast service; recommendation with unknowns.
 - [ ] T4 Decide with the user whether to implement Wayland capture untested, only warn, or wait for a real GNOME machine.
 
 ## Log
 - L1: "ok, el proyecto ya podria aparecer en Extensiosn GNOME?" then, after the agent listed blockers and a plan: "vamos con 2 y 3".
 - L2: Facts from the review guidelines: no binaries inside the zip (ceibo-app and ffmpeg are external: "strongly discouraged", judged case by case); extensions "fundamentally broken" are rejected; GSettings ids must start with org.gnome.shell.extensions; `shell-version` only stable releases plus at most one development release.
+- L3: checkboxes reconciled against main, 2026-12-01. Evidence: Extensions/GNOME/LICENSE (GPL-2.0), Extensions/GNOME/README.md:90 checklist, Extensions/GNOME/eslint.config.mjs and .github/workflows/ci.yml:127-136 ESLint step; Extensions/GNOME/lib.js:108-109 recordingSupport and extension.js:236-247 Wayland notice. T3/T4 and the owner's read-through stay open (research and a user decision).

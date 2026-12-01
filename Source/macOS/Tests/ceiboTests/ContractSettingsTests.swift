@@ -4,9 +4,8 @@ import Testing
 
 /// Contract `settings.*` defaults versus `Prefs` (S1, S6: `revealOnStop` default true, read by every platform).
 ///
-/// `Prefs` reads a private `UserDefaults.standard`, so a per-test `UserDefaults(suiteName:)` cannot be injected
-/// without changing production code. These tests therefore never write: they run only when the test process's own
-/// defaults domain holds none of the contract keys (a fresh one, as on CI), so every getter returns its fallback.
+/// Tests that read or write `Prefs` point `Prefs.defaults` at a fresh `UserDefaults(suiteName:)` and remove it
+/// afterwards, so they always run and never touch the test process's own defaults.
 private func settings() throws -> [String: [String: Any]] {
     let url = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent()  // ceiboTests/, Tests/
@@ -22,12 +21,21 @@ private func storedKeys() throws -> [String] {
     try settings().map { name, entry in entry["swiftKey"] as? String ?? name }
 }
 
-private func defaultsAreFresh() -> Bool {
-    guard let keys = try? storedKeys() else { return false }
-    return keys.allSatisfy { UserDefaults.standard.object(forKey: $0) == nil }
+/// Runs `body` with `Prefs` stored in a new empty suite, then restores `.standard` and deletes the suite.
+private func withFreshPrefs<R>(_ body: (UserDefaults) throws -> R) throws -> R {
+    let name = "ceibo-test-\(UUID().uuidString)"
+    let suite = try #require(UserDefaults(suiteName: name))
+    let previous = Prefs.defaults
+    Prefs.defaults = suite
+    defer {
+        Prefs.defaults = previous
+        suite.removePersistentDomain(forName: name)
+    }
+    return try body(suite)
 }
 
-@Suite struct ContractSettingsTests {
+/// `Prefs.defaults` is global state, so the tests that swap it run one at a time.
+@Suite(.serialized) struct ContractSettingsTests {
     @Test func everyContractSettingIsCoveredHere() throws {
         // A new key under settings must get an assertion below; this fails until it does.
         let known: Set<String> = ["resolution", "fps", "codec", "audio", "systemAudio", "mic", "lastTarget",
@@ -36,31 +44,51 @@ private func defaultsAreFresh() -> Bool {
         #expect(Set(try settings().keys) == known)
     }
 
-    @Test(.enabled(if: defaultsAreFresh(), "the test process defaults already hold a contract key"))
-    func prefsDefaultsMatchTheContract() throws {
-        let s = try settings()
-        func def<T>(_ name: String, _ type: T.Type = T.self) throws -> T {
-            try #require(s[name]?["default"] as? T, "settings.\(name).default")
+    @Test func prefsDefaultsMatchTheContract() throws {
+        try withFreshPrefs { suite in
+            let s = try settings()
+            for key in try storedKeys() { #expect(suite.object(forKey: key) == nil, "fresh suite holds \(key)") }
+            func def<T>(_ name: String, _ type: T.Type = T.self) throws -> T {
+                try #require(s[name]?["default"] as? T, "settings.\(name).default")
+            }
+            let resolution: String = try def("resolution")
+            #expect(resolutionKey(Prefs.resolution) == resolution, "resolution")
+            #expect(Prefs.fps == (try def("fps") as Int), "fps")
+            #expect(Prefs.codec.rawValue == (try def("codec") as String), "codec")
+            #expect(Prefs.audio.rawValue == (try def("audio") as String), "audio")
+            #expect(Prefs.systemAudio == (try def("systemAudio") as Bool), "systemAudio")
+            #expect(Prefs.mic == (try def("mic") as Bool), "mic")
+            #expect(Prefs.lastTarget == (try def("lastTarget") as String), "lastTarget")
+            #expect(Prefs.notifySaved == (try def("notifySaved") as Bool), "notifySaved")
+            #expect(Prefs.notifyStart == (try def("notifyStart") as Bool), "notifyStart")
+            #expect(Prefs.notifyDisk == (try def("notifyDisk") as Bool), "notifyDisk")
+            #expect(Prefs.notifyBig == (try def("notifyBig") as Bool), "notifyBig")
+            #expect(Prefs.notifyBigGB == (try def("notifyBigGb") as Int), "notifyBigGb")
+            #expect(Prefs.launchAtLogin == (try def("launchAtLogin") as Bool), "launchAtLogin")
+            #expect(Prefs.appearance.rawValue == (try def("appearance") as String), "appearance")
+            #expect(Prefs.autoUpdate == (try def("autoUpdate") as Bool), "autoUpdate")
+            #expect(Prefs.revealOnStop == (try def("revealOnStop") as Bool), "revealOnStop (S1, S6)")
+            let byOs = try #require(s["shortcut"]?["defaultByOs"] as? [String: String])
+            #expect(Prefs.shortcut.formatted == byOs["macos"], "shortcut macOS default")
         }
-        let resolution: String = try def("resolution")
-        #expect(resolutionKey(Prefs.resolution) == resolution, "resolution")
-        #expect(Prefs.fps == (try def("fps") as Int), "fps")
-        #expect(Prefs.codec.rawValue == (try def("codec") as String), "codec")
-        #expect(Prefs.audio.rawValue == (try def("audio") as String), "audio")
-        #expect(Prefs.systemAudio == (try def("systemAudio") as Bool), "systemAudio")
-        #expect(Prefs.mic == (try def("mic") as Bool), "mic")
-        #expect(Prefs.lastTarget == (try def("lastTarget") as String), "lastTarget")
-        #expect(Prefs.notifySaved == (try def("notifySaved") as Bool), "notifySaved")
-        #expect(Prefs.notifyStart == (try def("notifyStart") as Bool), "notifyStart")
-        #expect(Prefs.notifyDisk == (try def("notifyDisk") as Bool), "notifyDisk")
-        #expect(Prefs.notifyBig == (try def("notifyBig") as Bool), "notifyBig")
-        #expect(Prefs.notifyBigGB == (try def("notifyBigGb") as Int), "notifyBigGb")
-        #expect(Prefs.launchAtLogin == (try def("launchAtLogin") as Bool), "launchAtLogin")
-        #expect(Prefs.appearance.rawValue == (try def("appearance") as String), "appearance")
-        #expect(Prefs.autoUpdate == (try def("autoUpdate") as Bool), "autoUpdate")
-        #expect(Prefs.revealOnStop == (try def("revealOnStop") as Bool), "revealOnStop (S1, S6)")
-        let byOs = try #require(s["shortcut"]?["defaultByOs"] as? [String: String])
-        #expect(Prefs.shortcut.formatted == byOs["macos"], "shortcut macOS default")
+    }
+
+    @Test func prefsRoundTripStaysInItsSuite() throws {
+        let otherName = "ceibo-test-\(UUID().uuidString)"
+        let other = try #require(UserDefaults(suiteName: otherName))
+        defer { other.removePersistentDomain(forName: otherName) }
+        try withFreshPrefs { suite in
+            #expect(Prefs.revealOnStop == true)
+            Prefs.revealOnStop = false
+            Prefs.fps = 60
+            #expect(Prefs.revealOnStop == false)
+            #expect(Prefs.fps == 60)
+            #expect(suite.object(forKey: "revealOnStop") as? Bool == false)
+            #expect(suite.integer(forKey: "fps") == 60)
+            #expect(other.object(forKey: "revealOnStop") == nil)
+            #expect(other.object(forKey: "fps") == nil)
+        }
+        #expect(Prefs.defaults === UserDefaults.standard)
     }
 
     @Test func swiftKeyOverridesMatchPrefsKeys() throws {
@@ -69,18 +97,17 @@ private func defaultsAreFresh() -> Bool {
     }
 
     @Test func fpsValuesMatchThePrefsChoices() throws {
-        // The Settings picker (SettingsView.swift:374) and Prefs.fps (Prefs.swift:46) hold the list inline as
-        // [15, 30, 60], so no constant is reachable. Reachable: the contract list and the fps of every preset.
+        // `fpsChoices` feeds both the Settings picker and `Prefs.fps`; it must equal the contract list, in order.
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("contract/ceibo-contract.json")
         let root = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         let fps = try #require(root["fpsValues"] as? [Int])
-        #expect(fps == [15, 30, 60])
-        for p in QualityPreset.allCases { #expect(fps.contains(p.fps), "\(p) fps offered") }
+        #expect(fpsChoices == fps)
+        for p in QualityPreset.allCases { #expect(fpsChoices.contains(p.fps), "\(p) fps offered") }
         let fpsDefault = try #require((root["settings"] as? [String: [String: Any]])?["fps"]?["default"] as? Int)
-        #expect(fps.contains(fpsDefault))
+        #expect(fpsChoices.contains(fpsDefault))
     }
 }
 

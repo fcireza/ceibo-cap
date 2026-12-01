@@ -12,9 +12,9 @@ Replaces the macOS-only `gh`-based updater with Sparkle; Windows/Linux/GNOME kee
 
 ## Tasks
 - [x] T0 (S3) Generate the Ed25519 key pair, store the private key as repo secret `SPARKLE_ED_PRIVATE_KEY` and in the user's backup, record the public key (this document, L4)
-- [ ] T1 (S4,S7) Package.swift dependency + rpath, `build.sh` embeds and signs Sparkle.framework (and its XPC/Autoupdate helpers), Info.plist keys; `swift build` and the .app launch
-- [ ] T2 (S4,S5) App code: `SPUStandardUpdaterController`, menu item and Settings switch wired to it; remove the `gh` download/install path from macOS (keep pure helpers only if still used by tests)
-- [ ] T3 (S6) Release workflow: fetch Sparkle tools (pinned version + checksum), `generate_appcast` over the dmg, upload `appcast.xml`; extend the gate and its smoke tests
+- [x] T1 (commit: eb89c57) (S4,S7) Package.swift dependency + rpath, `build.sh` embeds and signs Sparkle.framework (and its XPC/Autoupdate helpers), Info.plist keys; `swift build` and the .app launch
+- [x] T2 (commit: eb89c57) (S4,S5) App code: `SPUStandardUpdaterController`, menu item and Settings switch wired to it; remove the `gh` download/install path from macOS (keep pure helpers only if still used by tests)
+- [x] T3 (commit: eb89c57) (S6) Release workflow: fetch Sparkle tools (pinned version + checksum), `generate_appcast` over the dmg, upload `appcast.xml`; extend the gate and its smoke tests
 - [ ] T4 Verify: local build, a real update between two published versions (needs two releases made with Sparkle), docs (es/en) updated
 
 ## Log
@@ -23,3 +23,4 @@ Replaces the macOS-only `gh`-based updater with Sparkle; Windows/Linux/GNOME kee
 - L3: user: "no lo hace automatico?" (about generating the key), then chose to keep the private-key backup in `~/.ceibo-cap/`.
 - L4: Key pair generated with Node `crypto` (macOS LibreSSL has no ed25519). Format verified: `sign_update --ed-key-file <file>` accepts a file holding the base64 of the 32-byte seed; the signature verifies against the public key. Public key: `pOyzM8mH76ZX0ErkK2CaM8yewNNasf/E+693cqHUF7M=`. Private key: repo secret `SPARKLE_ED_PRIVATE_KEY` and `~/.ceibo-cap/sparkle-ed-private.b64` (mode 600). Never print or commit it. The safety policy blocks file names ending in .pem/.key, so key files use `.b64`/`.der` names.
 - L5: Existing updater surface to replace: `Sources/ceibo/Updates.swift` (171 lines), `main.swift` ~lines 245 and 420-510 (stageUpdate, addUpdateItem, openDownload, background check), `SettingsView.swift` (availableUpdate, updateSubtitle, `autoUpdate` toggle); tests in `Tests/ceiboTests/LogicTests.swift` lines ~93-144 cover `Updates.*` and the autoUpdate draft field.
+- L6: checkboxes reconciled against main, 2026-12-01. Evidence: Source/macOS/Package.swift:23 Sparkle package, Source/macOS/Info.plist:15-16 SUFeedURL/SUPublicEDKey, Builds/macos/build.sh:41-45 embeds Sparkle.framework; Source/macOS/Sources/ceibo/main.swift:41 and Updates.swift:7 SPUStandardUpdaterController; .github/workflows/release.yml:206-237 appcast job. T4 stays open: a real update between two Sparkle releases needs a human check.

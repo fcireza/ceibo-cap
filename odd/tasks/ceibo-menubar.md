@@ -42,7 +42,7 @@ Simplest possible UX; saves into a subfolder of the system Videos dir.
 - [ ] T15 (S16) Windows WASAPI loopback system audio (needs a Windows machine)
 - [ ] T16 (S16) Wayland capture through xdg-desktop-portal + PipeWire (needs a Linux machine)
 - [ ] T12 (S13) Real-machine verification on Linux and Windows (needs the user's machines)
-- [ ] T4 (S4,S5) Linux backend (later, separate decision)
+- [x] T4 (merged on main) (S4,S5) Linux backend (later, separate decision)
 
 ## Log
 - L1: "bajemos a tierra un programa para mac/linux que grabe la pantalla, con o sin audio del sistem o el mic. y ademas deje seleccionar el porgrama puntual sino. es muy complejo? la.ux lo mas simple posible y lo guarda en una sub carpeta en la correspondiente a Video/ segun el sistema"
@@ -70,3 +70,4 @@ Simplest possible UX; saves into a subfolder of the system Videos dir.
 - L23: user: "Ceibo Cap (Ceibo Capture)". Product renamed to Ceibo Cap (long form Ceibo Capture); repo fcireza/ceibo-cap; macOS bundle CeiboCap.app / CeiboCap.dmg, display name "Ceibo Cap". Kept on purpose: bundle id dev.fcireza.ceibo (permissions and settings survive), the `ceibo` CLI, the ceibo-app binary, crate and module names, the GNOME UUID ceibo@fcireza.github.io, CEIBO_* variables and the Ceibo Local Signing identity.
 - L24: user: "mudame el design de la app al repo". The design moved from ~/design/rec-settings into the repo at design/ceibo-cap/ (flat artboards 02-15, design.json for the gentle-design canvas, generators, implemented screenshots and a brand gallery that points at brand/). docs/design was merged into it.
 - L25: user: "borra lo deprecado y quedemos con lo que quedamos en la APP". Removed the discarded logo directions (artboards 09-13 and 15 and gen_brand.py; the chosen one is now 09-logo.html) and rewrote docs/PLATFORMS.md as a current status page instead of the original plan.
+- L26: checkboxes reconciled against main, 2026-12-01. T4 evidence: Source/Desktop/crates/ceibo-core/src/record.rs:147 x11grab backend (Linux X11). T15 stays open although the WASAPI loopback code exists (Source/Desktop/crates/ceibo-core/src/loopback.rs:1): it needs a real Windows PC. T3, T12, T16 stay open (real machines).

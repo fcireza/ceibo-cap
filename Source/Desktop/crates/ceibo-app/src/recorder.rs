@@ -210,16 +210,12 @@ fn start_named(app: &AppHandle, target: Target, app_name: Option<&str>) {
     if os == TargetOs::Windows && settings.mic {
         // `CEIBO_MIC_DEVICE` manda; sin ella se toma el primer micrófono dshow que liste ffmpeg.
         let env = std::env::var("CEIBO_MIC_DEVICE").ok();
-        req.mic_device =
-            ceibo_core::dshow::pick_mic_device(env.as_deref(), ceibo_core::dshow::list_output);
-        if req.mic_device.is_none() {
+        let choice = ceibo_core::dshow::choose_mic(env.as_deref(), ceibo_core::dshow::list_output);
+        req.mic_device = choice.device;
+        if let Some(warning) = choice.warning {
             // Como en macOS con el micrófono no disponible: se graba sin él y se avisa.
             req.settings.mic = false;
-            notify::info(
-                app,
-                "Ceibo Cap",
-                "No se encontró ningún micrófono (define CEIBO_MIC_DEVICE para elegir uno); se graba sin micrófono.",
-            );
+            notify::info(app, "Ceibo Cap", warning);
         }
     }
     let mut loopback = None;

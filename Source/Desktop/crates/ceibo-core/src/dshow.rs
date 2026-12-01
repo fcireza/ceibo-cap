@@ -58,6 +58,24 @@ pub fn pick_mic_device(
     parse_audio_devices(&list_output()).into_iter().next()
 }
 
+/// Aviso cuando no hay micrófono: se graba sin él.
+pub const NO_MIC_WARNING: &str = "No se encontró ningún micrófono (define CEIBO_MIC_DEVICE para elegir uno); se graba sin micrófono.";
+
+/// Micrófono elegido para Windows y, si no hay ninguno, el aviso a mostrar (cada llamador lo muestra a su modo).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MicChoice {
+    pub device: Option<String>,
+    pub warning: Option<&'static str>,
+}
+
+/// `CEIBO_MIC_DEVICE` manda; sin ella, el primer micrófono dshow de `list_output`; sin ninguno, aviso.
+/// La usan la grabación headless y la app de bandeja.
+pub fn choose_mic(env_override: Option<&str>, list_output: impl FnOnce() -> String) -> MicChoice {
+    let device = pick_mic_device(env_override, list_output);
+    let warning = device.is_none().then_some(NO_MIC_WARNING);
+    MicChoice { device, warning }
+}
+
 /// Ejecuta ffmpeg para listar los dispositivos y devuelve su stderr (vacío si no se pudo lanzar).
 pub fn list_output() -> String {
     let mut cmd = std::process::Command::new("ffmpeg");
@@ -141,5 +159,31 @@ dummy: Immediate exit requested
     #[test]
     fn no_device_and_no_override_is_none() {
         assert_eq!(pick_mic_device(None, String::new), None);
+    }
+
+    #[test]
+    fn choose_mic_override_wins_without_listing() {
+        let got = choose_mic(Some("Mi micro"), || panic!("no debe listar"));
+        assert_eq!(got.device.as_deref(), Some("Mi micro"));
+        assert_eq!(got.warning, None);
+    }
+
+    #[test]
+    fn choose_mic_takes_the_first_device_when_env_is_empty_or_unset() {
+        for env in [None, Some("")] {
+            let got = choose_mic(env, || SECTIONS.to_string());
+            assert_eq!(got.device.as_deref(), Some("Micrófono (Realtek Audio)"));
+            assert_eq!(got.warning, None);
+        }
+    }
+
+    #[test]
+    fn choose_mic_without_devices_records_without_mic_and_warns() {
+        let got = choose_mic(None, String::new);
+        assert_eq!(got.device, None);
+        assert_eq!(
+            got.warning,
+            Some("No se encontró ningún micrófono (define CEIBO_MIC_DEVICE para elegir uno); se graba sin micrófono.")
+        );
     }
 }
