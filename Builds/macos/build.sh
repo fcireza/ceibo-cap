@@ -2,17 +2,19 @@
 # Builds CeiboCap.app (menu-bar app). A real .app bundle is needed so macOS asks for
 # screen/mic permissions for "Ceibo Cap" instead of attributing them to Terminal.
 set -euo pipefail
+# retry <command...>: runs it again once after CEIBO_RETRY_PAUSE seconds (default 20) if it fails (SwiftPM
+# sometimes fails to download the Sparkle binary artifact from GitHub). A second failure keeps its exit code.
+# The CI `Build` step mirrors this inline. Tests source this file with CEIBO_RETRY_ONLY=1 to get only the helper.
+retry() {
+  "$@" && return 0
+  echo "warning: '$1 $2' failed; retrying once in ${CEIBO_RETRY_PAUSE:-20} s (transient package download errors)" >&2
+  sleep "${CEIBO_RETRY_PAUSE:-20}"
+  "$@"
+}
+if [ "${CEIBO_RETRY_ONLY:-}" = "1" ]; then return 0; fi
 cd "$(dirname "$0")/../.."   # repo root
 PKG=Source/macOS
 OUT=Builds/out/macos
-# retry <command...>: runs it again once after 20 s if it fails (SwiftPM sometimes fails to download the
-# Sparkle binary artifact from GitHub). A second failure keeps its exit code.
-retry() {
-  "$@" && return 0
-  echo "warning: '$1 $2' failed; retrying once in 20 s (transient package download errors)" >&2
-  sleep 20
-  "$@"
-}
 # CEIBO_UNIVERSAL=1 builds an arm64 + x86_64 binary (Apple Silicon and Intel); the default is the host architecture.
 # Each architecture gets its own scratch path: SwiftPM writes both to the same product folder otherwise,
 # and the second build would overwrite the first (and its object files, which the dSYM needs).

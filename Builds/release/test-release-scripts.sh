@@ -114,4 +114,30 @@ big_jobs "$starved" > "$tmp/big-starved.json"; big_jobs "$failed" > "$tmp/big-fa
 expect_decision "big input, starved" rerun 1 "$(cat "$tmp/big-starved.json")"
 expect_decision "big input, real failure" "skip: real failure in macos" 1 "$(cat "$tmp/big-failed.json")"
 
+# --- swift build retry helper (Builds/macos/build.sh sourced with CEIBO_RETRY_ONLY=1; stubs on PATH) ---
+r="$tmp/retry"; mkdir -p "$r/bin"
+cat > "$r/bin/flaky" <<'STUB'
+#!/bin/bash
+# counts calls in $STUB_DIR/calls; fails while the count is below $STUB_OK_AT (0 = never succeeds) with code 7
+n=$(( $(cat "$STUB_DIR/calls" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$STUB_DIR/calls"
+[ "$STUB_OK_AT" -ne 0 ] && [ "$n" -ge "$STUB_OK_AT" ] && exit 0
+exit 7
+STUB
+printf '#!/bin/bash\necho "$1" >> "$STUB_DIR/sleeps"\n' > "$r/bin/sleep"
+chmod +x "$r/bin/flaky" "$r/bin/sleep"
+# expect_retry <name> <ok at call> <wanted exit> <wanted calls> <wanted sleeps>
+expect_retry() {
+  rm -f "$r/calls" "$r/sleeps"
+  local rc=0
+  ( export PATH="$r/bin:$PATH" STUB_DIR="$r" STUB_OK_AT="$2" CEIBO_RETRY_ONLY=1 CEIBO_RETRY_PAUSE=3
+    . "$here/../macos/build.sh"; retry flaky arg ) 2>/dev/null || rc=$?
+  local calls sleeps
+  calls="$(cat "$r/calls" 2>/dev/null || echo 0)"; sleeps=0; if [ -f "$r/sleeps" ]; then sleeps=$(( $(wc -l < "$r/sleeps") )); fi
+  [ "$rc" = "$3" ] && [ "$calls" = "$4" ] && [ "$sleeps" = "$5" ] || { echo "retry '$1': wanted exit $3, $4 calls, $5 sleeps; got $rc, $calls, $sleeps" >&2; exit 1; }
+  if [ "$5" != 0 ]; then [ "$(cat "$r/sleeps")" = 3 ] || { echo "retry '$1': CEIBO_RETRY_PAUSE was not used" >&2; exit 1; }; fi
+  echo "  build retry: $1 -> exit $rc, $calls calls, $sleeps sleeps"
+}
+expect_retry "succeeds first time" 1 0 1 0
+expect_retry "fails once then succeeds" 2 0 2 1
+expect_retry "always fails (code 7)" 0 7 2 1
 echo "release scripts: ok"

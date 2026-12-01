@@ -49,6 +49,9 @@ that mix a real failure with a starved job are never rerun. The rules live in
 
 The macOS `swift build` (CI `Build` step and `Builds/macos/build.sh`) retries once after 20 s, because
 SwiftPM sometimes fails to download the Sparkle binary artifact; a second failure still fails the job.
+The CI step mirrors the `retry` helper in `build.sh` (pause `CEIBO_RETRY_PAUSE`, default 20 s), which
+`test-release-scripts.sh` tests. Accepted cost: a real compile error also gets one extra attempt (a pause of
+up to 20 s plus a second build) before the job fails.
 
 To rerun by hand: `gh run rerun <run-id> --failed`. To check what the automation would decide for a
 run without changing anything:
