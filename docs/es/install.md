@@ -43,7 +43,15 @@ Al terminar imprime el comando exacto para compilar con esa identidad (con las v
 ./Builds/macos/build.sh && ./Builds/macos/make-dmg.sh      # Builds/out/macos/CeiboCap.dmg
 ```
 
-En otra Mac, macOS bloquea la primera apertura de una app sin notarizar: abrila con clic derecho → Abrir.
+### La primera vez que abrís la app desde el `.dmg`
+
+La app no está notarizada por Apple, así que macOS la bloquea la primera vez («no se puede verificar…»). En macOS 15 el clic derecho → Abrir ya no la deja pasar. Para permitirla:
+
+1. Intentá abrir **Ceibo Cap** una vez y cerrá el aviso con **Listo**.
+2. Abrí **Ajustes del Sistema → Privacidad y seguridad**, bajá hasta el mensaje sobre «Ceibo Cap» y tocá **Abrir igual**.
+3. Confirmá con tu contraseña o Touch ID y volvé a abrirla. Después de esto no te lo vuelve a pedir.
+
+Por Terminal: `xattr -dr com.apple.quarantine "/Applications/Ceibo Cap.app"`. Con Homebrew (`brew install --cask ceibo-cap`) no hace falta nada de esto: el cask quita la marca de cuarentena. Los permisos de grabación son otra cosa: la app los pide después, al abrirse.
 
 ## Windows
 

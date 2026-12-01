@@ -43,7 +43,15 @@ When it finishes it prints the exact command to build with that identity (using 
 ./Builds/macos/build.sh && ./Builds/macos/make-dmg.sh      # Builds/out/macos/CeiboCap.dmg
 ```
 
-On another Mac, macOS blocks the first launch of an app that is not notarized: open it with right click → Open.
+### The first time you open the app from the `.dmg`
+
+The app is not notarized by Apple, so macOS blocks it the first time ("cannot verify…"). On macOS 15, right click → Open no longer lets it through. To allow it:
+
+1. Try to open **Ceibo Cap** once and dismiss the notice with **Done**.
+2. Open **System Settings → Privacy & Security**, scroll to the message about "Ceibo Cap" and click **Open Anyway**.
+3. Confirm with your password or Touch ID and open it again. It does not ask again.
+
+From Terminal: `xattr -dr com.apple.quarantine "/Applications/Ceibo Cap.app"`. With Homebrew (`brew install --cask ceibo-cap`) none of this is needed: the cask removes the quarantine flag. The recording permissions are a separate matter: the app asks for them afterwards, when it opens.
 
 ## Windows
 
