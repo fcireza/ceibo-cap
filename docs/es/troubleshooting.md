@@ -43,5 +43,6 @@
 | Los archivos pesan demasiado | La calidad **Alta** ronda 10 GB por hora en una Mac | Usá el preset **Normal** o **Pequeña** en Ajustes → Calidad. |
 | El aviso de espacio o de archivo grande no aparece | El aviso está apagado, o ya se mostró en esa grabación | Revisá Ajustes → Avisos. Se muestran una sola vez por grabación. |
 | Un ajuste no se aplicó | Falta apretar **Guardar** | Los cambios valen desde la próxima grabación y solo después de guardar. |
+| macOS: no graba, no suena el micrófono o no llegan avisos | Permisos denegados en el primer arranque (macOS no los vuelve a pedir) | Ajustes → **Faltan permisos** → **Abrir Ajustes** y activá Ceibo Cap en el panel que se abre. |
 
 Si el problema no está acá, abrí un issue en el repositorio con el sistema operativo, la versión y lo que dice el registro de `ffmpeg` con `--verbose`.

@@ -16,7 +16,7 @@ Right click the icon (on Linux, without the GNOME extension, a click). It is the
 
 | Item | What it does |
 | --- | --- |
-| **Grabar pantalla completa** (Record full screen) | Records the whole screen. It has a ✓ when it is the current target. |
+| **Grabar pantalla completa** (Record full screen) | Records the whole screen. It has a ✓ when it is the current target. On macOS it shows the saved shortcut at the right (also on **Detener grabación**). |
 | **Grabar una app** (Record an app) | Picks an app (macOS) or a window (Windows and Linux). On Windows and Linux the window list is not available yet. |
 | **Audio del sistema** (System audio) | Turns what plays on the computer on or off. |
 | **Micrófono** (Microphone) | Turns your voice on or off. |

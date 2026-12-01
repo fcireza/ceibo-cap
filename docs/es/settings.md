@@ -37,6 +37,10 @@ Si la carpeta elegida en macOS se borra o se desmonta, Ceibo Cap vuelve a la car
 
 Los interruptores **Audio del sistema** y **Micrófono** del menú son atajos a los mismos ajustes.
 
+## Permisos (macOS)
+
+Al abrirse por primera vez, Ceibo Cap pide los permisos que necesita, de a uno: **Grabación de pantalla**, **Micrófono** y **Notificaciones**. Un permiso denegado no se vuelve a pedir (macOS lo ignora). Si falta alguno, Ajustes muestra arriba de Calidad el bloque **Faltan permisos** con un botón **Abrir Ajustes** por permiso, que abre el panel correspondiente de Ajustes del Sistema. El micrófono solo se lista si activaste la opción **Micrófono**. El bloque se actualiza al abrir Ajustes y al volver a la app, y desaparece cuando están todos. Windows y Linux no piden permisos del sistema.
+
 ## Dónde se guardan
 
 Ver [Cómo funciona](how-it-works.md#dónde-se-guardan-los-datos).

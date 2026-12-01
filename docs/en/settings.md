@@ -37,6 +37,10 @@ If the folder chosen on macOS is deleted or unmounted, Ceibo Cap goes back to th
 
 The **System audio** and **Microphone** switches in the menu are shortcuts to the same settings.
 
+## Permissions (macOS)
+
+On first open Ceibo Cap asks for the permissions it needs, one at a time: **Screen Recording**, **Microphone** and **Notifications**. A denied permission is not asked again (macOS ignores it). If one is missing, Settings shows a **Faltan permisos** (Missing permissions) block above Quality with an **Abrir Ajustes** (Open Settings) button per permission that opens the matching System Settings pane. The microphone is only listed if the **Micrófono** option is on. The block refreshes when Settings opens and when you come back to the app, and disappears once everything is granted. Windows and Linux do not ask for system permissions.
+
 ## Where they are stored
 
 See [How it works](how-it-works.md#where-data-is-stored).

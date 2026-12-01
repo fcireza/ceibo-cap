@@ -14,7 +14,7 @@ Clic derecho sobre el ícono (en Linux, sin la extensión de GNOME, un clic). Es
 
 | Ítem | Qué hace |
 | --- | --- |
-| **Grabar pantalla completa** | Graba toda la pantalla. Lleva una ✓ si es el destino actual. |
+| **Grabar pantalla completa** | Graba toda la pantalla. Lleva una ✓ si es el destino actual. En macOS muestra a la derecha el atajo guardado (también en **Detener grabación**). |
 | **Grabar una app** | Elige una app (macOS) o una ventana (Windows y Linux). En Windows y Linux la lista de ventanas todavía no está disponible. |
 | **Audio del sistema** | Activa o desactiva lo que suena en el equipo. |
 | **Micrófono** | Activa o desactiva tu voz. |
