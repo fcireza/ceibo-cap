@@ -19,7 +19,8 @@ cp Builds/macos/dmg/background.png "$TMP/bg.png"; cp Builds/macos/dmg/background
 sips -s dpiWidth 72 -s dpiHeight 72 "$TMP/bg.png" >/dev/null
 sips -s dpiWidth 144 -s dpiHeight 144 "$TMP/bg@2x.png" >/dev/null
 tiffutil -cat "$TMP/bg.png" "$TMP/bg@2x.png" -out "$TMP/background.tiff" >/dev/null
-tiffutil -info "$TMP/background.tiff" 2>&1 | grep -c "Resolution: 144" >/dev/null || { echo "background.tiff: @2x is not 144 dpi" >&2; exit 1; }
+# Guard: Finder needs a 144 dpi @2x representation inside the TIFF (tiffutil prints "Resolution: 144, 144").
+tiffutil -info "$TMP/background.tiff" 2>&1 | grep -q 'Resolution: 144, 144' || { echo "background.tiff: @2x is not 144 dpi" >&2; exit 1; }
 DMG="Builds/out/macos/CeiboCap${CEIBO_VERSION:+-$CEIBO_VERSION}.dmg"
 rm -f "$DMG"
 dmgbuild -s Builds/macos/dmg/settings.py -D app="$TMP/stage/Ceibo Cap.app" -D background="$TMP/background.tiff" "Ceibo Cap" "$DMG" >/dev/null
