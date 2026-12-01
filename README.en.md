@@ -89,7 +89,7 @@ One window with the same sections on every system and an explicit **Save** (and 
 
 <p align="center"><img src="docs/images/design-windows.png" alt="Ceibo Cap on Windows: tray, menu with the shortcut and «Grabar una app» expanded, and Settings" width="860"><br><sub>Windows: menu with the shortcut and «Grabar una app» expanded (one entry per window, no «Todas las ventanas»), and Settings.</sub></p>
 
-<p align="center"><img src="docs/images/design-linux.png" alt="Ceibo Cap on Linux: GNOME panel, menu with the shortcut and «Grabar una app» expanded, and Settings" width="860"><br><sub>Linux (GNOME): extension with an indicator in the top panel; the menu lists one entry per window, with no «Todas las ventanas».</sub></p>
+<p align="center"><img src="docs/images/design-linux.png" alt="Ceibo Cap on Linux: GNOME panel, menu with the shortcut and «Grabar una app» expanded, and Settings" width="860"><br><sub>Linux (GNOME): extension with an indicator in the top panel; the menu lists one entry per window, plus «Todas las ventanas» (the area covering all the app's windows, on X11).</sub></p>
 
 > These images come from the **design**: working demos that simulate the bar or tray, the menu and Settings in a browser (with simulated sizes and disk). They are not screenshots of the running apps (the «Faltan permisos» notice exists only on macOS); the macOS app uses the same layout with native controls.
 

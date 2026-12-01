@@ -89,7 +89,7 @@ Una sola ventana, con las mismas secciones en todos los sistemas y un **Guardar*
 
 <p align="center"><img src="docs/images/design-windows.png" alt="Ceibo Cap en Windows: bandeja, menú con el atajo y «Grabar una app» desplegado, y Ajustes" width="860"><br><sub>Windows: menú con el atajo y «Grabar una app» desplegado (una entrada por ventana, sin «Todas las ventanas»), y Ajustes.</sub></p>
 
-<p align="center"><img src="docs/images/design-linux.png" alt="Ceibo Cap en Linux: panel de GNOME, menú con el atajo y «Grabar una app» desplegado, y Ajustes" width="860"><br><sub>Linux (GNOME): extensión con indicador en el panel superior; el menú lista una entrada por ventana, sin «Todas las ventanas».</sub></p>
+<p align="center"><img src="docs/images/design-linux.png" alt="Ceibo Cap en Linux: panel de GNOME, menú con el atajo y «Grabar una app» desplegado, y Ajustes" width="860"><br><sub>Linux (GNOME): extensión con indicador en el panel superior; el menú lista una entrada por ventana, con «Todas las ventanas» (el área que cubre todas las ventanas de la app, en X11).</sub></p>
 
 > Estas imágenes son del **diseño**: demos funcionales que simulan en el navegador la barra o la bandeja, el menú y los Ajustes (con pesos y disco simulados). No son capturas de las apps corriendo (el aviso «Faltan permisos» solo existe en macOS); la app de macOS usa la misma disposición con controles nativos.
 

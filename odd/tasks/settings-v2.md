@@ -19,6 +19,8 @@ Apply the approved design (design/ceibo-cap/02-una-pagina.html) to the real apps
 - S12: "y si temgo mas de un navegador de chromium? me figura el name en la seccion de Grabar App, esto es podible?" and "y la duda era si tengo mas de un Chrome abierto en ventanas distintas" — "Grabar una app" lists every app once (several Chromium browsers appear by name); an app with more than one window expands: "Todas las ventanas" and each window by its title (a browser window's title is its active tab). An app with one window records directly. On macOS a single window is recorded with a window filter (`SCContentFilter(desktopIndependentWindow:)`); note that ScreenCaptureKit audio stays app-level. Design 04 and the demos show it.
 - S13: "fixea todos los R, y agrega eso para Linux y Windows." — fix the findings R1-001, R1-002 (no change: positive), R3-launch-prompt-blocks-sources, R3-menu-key-fragile-test, R3-menu-keyname-domain, R3-tray-accel-parse, R4-launch-prompt-latency, R4-mic-silent-degrade of the native review of the permissions PR (#26), and bring the app/window list of S12 to Windows and Linux, where "Grabar una app" has only a placeholder today.
 
+- S14: Design comment on 04-menu-barra.html (element «Google Chrome → Todas las ventanas · solo macOS …»): "Implementa las subtab para Linux también, y marca un TODO en ODD para Windows" — decided: «Todas las ventanas» exists on macOS and Linux (Linux X11 records the area that covers all the app's windows); Windows keeps only per-window entries for now (TODO T11).
+
 ## Tasks
 - [ ] T1 (S1,S2,S3,S4) macOS Swift app. Surface: Source/macOS/**, docs/en/troubleshooting.md, docs/es/troubleshooting.md, docs/en/settings.md, docs/es/settings.md.
 - [ ] T2 (S1,S2,S3,S6) Desktop (Tauri UI + Rust settings + tray recorder) and the GNOME golden fixture. Surface: Source/Desktop/**, Extensions/GNOME/fixtures/**.
@@ -29,6 +31,8 @@ Apply the approved design (design/ceibo-cap/02-una-pagina.html) to the real apps
 - [ ] T8 (S12,S13) macOS: the review fixes (refresh the sources without waiting for the permission prompts and really ask one at a time; a notice when the microphone option is on but the permission is missing; the menu key equivalent never double-triggers with the Carbon hotkey; key names outside letters/digits/F-keys never reach NSMenuItem) plus per-window recording from the app list.
 - [ ] T9 (S12,S13) Desktop + GNOME: the review fixes (tray menu build never aborts when the accelerator cannot be parsed; the fragile menu test) plus the app/window list for Windows (HWND, `gdigrab hwnd=`) and Linux X11 (window id), a headless `ceibo-app windows --json` listing, `record --window`, the tray submenu and the GNOME submenu.
 - [ ] T3 Review (native), PR, CI, merge; then confirm with the user how the macOS result looks.
+- [ ] T10 (S14) Desktop + GNOME: «Todas las ventanas» on Linux X11 = record the bounding area of the app's windows with x11grab, tray + GNOME submenu entry, tests, docs/PLATFORMS.md, design 04 already updated
+- [ ] T11 (S14) TODO Windows: «Todas las ventanas» (no ffmpeg way yet; research gdigrab region of the union of the app's HWNDs or leave per-window only)
 
 ## Log
 - L1: user message (2026-11-30) after the first design review: items 1–5 plus "Para los ultmios puntos abre el design"; the design was edited and opened in the canvas; then "aplica los cambios".
