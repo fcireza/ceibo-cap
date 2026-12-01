@@ -57,14 +57,6 @@ extension RecApp {
             .sorted { $0.applicationName.localizedCaseInsensitiveCompare($1.applicationName) == .orderedAscending }
     }
 
-    /// Windows of an app a user can pick: normal layer, on screen, titled. At most `maxWindowMenuItems`.
-    func eligibleWindows(bundleId: String) -> [SCWindow] {
-        Array(windows.filter {
-            $0.windowLayer == 0 && $0.isOnScreen && $0.owningApplication?.bundleIdentifier == bundleId
-                && windowMenuTitle($0.title ?? "") != nil
-        }.prefix(maxWindowMenuItems))
-    }
-
     /// Display filter that leaves the settings window out of the recording.
     func makeFilter(display: SCDisplay, app: SCRunningApplication?) -> SCContentFilter {
         let mine = windows.filter { Int($0.windowID) == settings.windowNumber }

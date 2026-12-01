@@ -1,12 +1,17 @@
 <!doctype html><meta charset="utf-8"><style>
+/* Finder draws the icon labels white (dark mode) or black (light mode) over this single static image.
+   The mid-tone warm gray keeps both at >= 4.5:1 (relative luminance ~0.18). Drawn texts do not rely on it:
+   title/subtitle are white (>= 4.5:1 on the gradient), the arrow and the footer sit on dark cards. */
 html,body{margin:0;width:600px;height:400px;overflow:hidden}
-body{background:linear-gradient(160deg,#fbf7f3,#efe6df);font:15px -apple-system,"SF Pro Text",system-ui,sans-serif;color:#3a2c26;position:relative}
-h1{position:absolute;top:34px;left:0;right:0;text-align:center;font-size:22px;margin:0;font-weight:600}
-p{position:absolute;top:68px;left:0;right:0;text-align:center;margin:0;color:#7a6a62}
-svg.arrow{position:absolute;left:255px;top:168px;width:90px;height:50px;fill:none;stroke:#b8161c;stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
-.note{position:absolute;bottom:20px;left:0;right:0;text-align:center;font-size:12px;line-height:1.5;color:#8d7d75}
-.note b{color:#6b5a52;font-weight:600}
+body{background:linear-gradient(160deg,#827469,#7f726a);font:15px -apple-system,"SF Pro Text",system-ui,sans-serif;color:#fff;position:relative}
+h1{position:absolute;top:34px;left:0;right:0;text-align:center;font-size:22px;margin:0;font-weight:600;color:#fff}
+p{position:absolute;top:68px;left:0;right:0;text-align:center;margin:0;color:#fff}
+.chip{position:absolute;left:260px;top:178px;width:80px;height:54px;border-radius:14px;background:rgba(42,33,29,.9)}
+svg.arrow{position:absolute;left:270px;top:187px;width:60px;height:36px;fill:none;stroke:#FF7A3A;stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
+.note{position:absolute;bottom:16px;left:50px;right:50px;box-sizing:border-box;padding:10px 14px;border-radius:12px;background:rgba(42,33,29,.9);text-align:center;font-size:12px;line-height:1.5;color:#fff}
+.note b{font-weight:600}
 </style>
 <h1>Ceibo Cap</h1><p>Arrastrá la app a Aplicaciones</p>
-<svg class="arrow" viewBox="0 0 90 50"><path d="M6 25h72M58 7l20 18-20 18"/></svg>
+<div class="chip"></div>
+<svg class="arrow" viewBox="0 0 90 50" preserveAspectRatio="xMidYMid meet"><path d="M6 25h72M58 7l20 18-20 18"/></svg>
 <div class="note"><b>Si macOS no la deja abrir:</b> Ajustes del Sistema → Privacidad y seguridad<br>→ bajá hasta «Ceibo Cap» → <b>Abrir igual</b></div>

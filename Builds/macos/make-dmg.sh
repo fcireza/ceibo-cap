@@ -14,7 +14,12 @@ if ! command -v dmgbuild >/dev/null; then
 fi
 mkdir "$TMP/stage"
 cp -R Builds/out/macos/CeiboCap.app "$TMP/stage/Ceibo Cap.app"
-tiffutil -cat Builds/macos/dmg/background.png Builds/macos/dmg/background@2x.png -out "$TMP/background.tiff" >/dev/null
+# Finder only uses the @2x representation when it is 144 dpi (a PNG is 72): set it on copies, never on the repo files.
+cp Builds/macos/dmg/background.png "$TMP/bg.png"; cp Builds/macos/dmg/background@2x.png "$TMP/bg@2x.png"
+sips -s dpiWidth 72 -s dpiHeight 72 "$TMP/bg.png" >/dev/null
+sips -s dpiWidth 144 -s dpiHeight 144 "$TMP/bg@2x.png" >/dev/null
+tiffutil -cat "$TMP/bg.png" "$TMP/bg@2x.png" -out "$TMP/background.tiff" >/dev/null
+tiffutil -info "$TMP/background.tiff" 2>&1 | grep -c "Resolution: 144" >/dev/null || { echo "background.tiff: @2x is not 144 dpi" >&2; exit 1; }
 DMG="Builds/out/macos/CeiboCap${CEIBO_VERSION:+-$CEIBO_VERSION}.dmg"
 rm -f "$DMG"
 dmgbuild -s Builds/macos/dmg/settings.py -D app="$TMP/stage/Ceibo Cap.app" -D background="$TMP/background.tiff" "Ceibo Cap" "$DMG" >/dev/null

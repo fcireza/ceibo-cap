@@ -27,28 +27,30 @@ extension RecApp {
             scr.state = Prefs.lastTarget == "screen" ? .on : .off
             let sub = NSMenu()
             let current = RecordingTarget(Prefs.lastTarget) ?? .screen
-            for app in apps {
-                let mi = NSMenuItem(title: app.applicationName, action: #selector(startApp(_:)), keyEquivalent: "")
+            let known = apps.map { (bundleId: $0.bundleIdentifier, name: $0.applicationName) }
+            let entries = groupWindowsByApp(currentLiveWindows(), known: known, excluding: Bundle.main.bundleIdentifier)
+            for app in entries {
+                let mi = NSMenuItem(title: app.name, action: #selector(startApp(_:)), keyEquivalent: "")
                 mi.target = self
-                mi.representedObject = RecordingTarget.app(app.bundleIdentifier).string
+                mi.representedObject = RecordingTarget.app(app.bundleId).string
                 // Checked when the app or any of its windows is the target.
-                mi.state = current.bundleId == app.bundleIdentifier ? .on : .off
-                let wins = eligibleWindows(bundleId: app.bundleIdentifier)
+                mi.state = current.bundleId == app.bundleId ? .on : .off
+                let wins = app.windows
                 if wins.count > 1 {
                     // Several windows: the app item becomes a submenu ("Todas las ventanas" + one item per window title).
                     mi.action = nil
                     let windowMenu = NSMenu()
                     let all = NSMenuItem(title: "Todas las ventanas", action: #selector(startApp(_:)), keyEquivalent: "")
                     all.target = self
-                    all.representedObject = RecordingTarget.app(app.bundleIdentifier).string
-                    all.state = current == .app(app.bundleIdentifier) ? .on : .off
+                    all.representedObject = RecordingTarget.app(app.bundleId).string
+                    all.state = current == .app(app.bundleId) ? .on : .off
                     windowMenu.addItem(all)
                     windowMenu.addItem(.separator())
                     for w in wins {
                         guard let title = windowMenuTitle(w.title ?? "") else { continue }
                         let wi = NSMenuItem(title: title, action: #selector(startApp(_:)), keyEquivalent: "")
                         wi.target = self
-                        let t = RecordingTarget.window(bundleId: app.bundleIdentifier, windowID: w.windowID)
+                        let t = RecordingTarget.window(bundleId: app.bundleId, windowID: w.id)
                         wi.representedObject = t.string
                         wi.state = current == t ? .on : .off
                         windowMenu.addItem(wi)
@@ -59,7 +61,7 @@ extension RecApp {
             }
             let parent = NSMenuItem(title: "Grabar una app", action: nil, keyEquivalent: "")
             parent.submenu = sub
-            parent.isEnabled = !apps.isEmpty
+            parent.isEnabled = !entries.isEmpty
             menu.addItem(parent)
             menu.addItem(.separator())
             let sys = add(menu, "Audio del sistema", #selector(toggleSystem))
