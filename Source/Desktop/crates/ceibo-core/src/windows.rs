@@ -421,6 +421,27 @@ pub fn is_wayland(session_type: Option<&str>, wayland_display: Option<&str>) -> 
         || wayland_display.is_some_and(|d| !d.is_empty())
 }
 
+/// Aviso al negarse a grabar en Wayland (mismo texto que `recordingSupport` de la extensión de GNOME,
+/// `Extensions/GNOME/lib.js`).
+pub const WAYLAND_RECORDING_REFUSAL: &str =
+    "La captura en Wayland todavía no está disponible; iniciá sesión con X11.";
+
+/// El motivo para no grabar si la sesión es Wayland (la captura usa `x11grab`); `None` si se puede.
+pub fn wayland_refusal(
+    session_type: Option<&str>,
+    wayland_display: Option<&str>,
+) -> Option<&'static str> {
+    is_wayland(session_type, wayland_display).then_some(WAYLAND_RECORDING_REFUSAL)
+}
+
+/// Como `wayland_refusal`, leyendo `XDG_SESSION_TYPE` y `WAYLAND_DISPLAY` del entorno.
+pub fn wayland_refusal_from_env() -> Option<&'static str> {
+    wayland_refusal(
+        std::env::var("XDG_SESSION_TYPE").ok().as_deref(),
+        std::env::var("WAYLAND_DISPLAY").ok().as_deref(),
+    )
+}
+
 fn xprop(args: &[&str]) -> Option<String> {
     let mut cmd = Command::new("xprop");
     // Texto UTF-8 sin escapes octales.
@@ -681,6 +702,15 @@ mod tests {
         assert!(!is_wayland(Some("x11"), None));
         assert!(!is_wayland(Some("x11"), Some("")));
         assert!(!is_wayland(None, None));
+    }
+
+    #[test]
+    fn wayland_refusal_uses_the_gnome_wording() {
+        let msg = "La captura en Wayland todavía no está disponible; iniciá sesión con X11.";
+        assert_eq!(wayland_refusal(Some("wayland"), None), Some(msg));
+        assert_eq!(wayland_refusal(None, Some("wayland-0")), Some(msg));
+        assert_eq!(wayland_refusal(Some("x11"), Some("")), None);
+        assert_eq!(wayland_refusal(None, None), None);
     }
 
     #[test]

@@ -196,6 +196,12 @@ fn start_named(app: &AppHandle, target: Target, app_name: Option<&str>) {
         );
         return;
     };
+    if os == TargetOs::Linux {
+        if let Some(reason) = ceibo_core::windows::wayland_refusal_from_env() {
+            notify::error(app, reason);
+            return;
+        }
+    }
     let output = recordings_dir().join(recording_file_name(Timestamp::now_local()));
     let mut req = RecordRequest::new(target.clone(), settings.clone(), output.clone());
     if let Ok(d) = std::env::var("DISPLAY") {

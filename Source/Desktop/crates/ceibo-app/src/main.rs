@@ -122,7 +122,14 @@ fn main() {
             let wanted = ceibo_core::settings::Settings::load(&state.settings_path).shortcut;
             match hotkey::replace(&handle, None, &wanted) {
                 Ok(()) => *state.registered_shortcut.lock().expect("shortcut") = Some(wanted),
-                Err(e) => eprintln!("ceibo: {wanted}: {e}"),
+                Err(e) => {
+                    eprintln!("ceibo: {wanted}: {e}");
+                    notify::info(
+                        &handle,
+                        "Ceibo Cap",
+                        &format!("No se pudo registrar el atajo {wanted} ({e}); usa el menú de la bandeja."),
+                    );
+                }
             }
             update_check::spawn(&handle);
             tray::refresh_windows_async(&handle);

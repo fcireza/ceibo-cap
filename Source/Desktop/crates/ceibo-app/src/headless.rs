@@ -96,6 +96,11 @@ fn record(opts: &RecordOpts) -> Result<(), Failure> {
         }
         other => other?,
     };
+    if os == TargetOs::Linux {
+        if let Some(reason) = windows::wayland_refusal_from_env() {
+            return Err(Failure::Runtime(reason.into()));
+        }
+    }
     let settings = Settings::load(&settings_path()?);
     let target = match (&opts.window, opts.app_area, &opts.app) {
         (Some(id), _, _) => Target::Window(id.clone()),
