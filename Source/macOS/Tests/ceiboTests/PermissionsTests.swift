@@ -1,0 +1,67 @@
+import AVFoundation
+import Foundation
+import Testing
+@testable import ceibo
+
+@Suite struct PermissionsTests {
+    @Test func nothingMissingWhenAllGranted() {
+        #expect(missingPermissions(screenRecording: true, microphone: .authorized, microphoneWanted: true, notifications: .authorized).isEmpty)
+    }
+
+    @Test func screenAndNotificationsAlwaysReported() {
+        let r = missingPermissions(screenRecording: false, microphone: .authorized, microphoneWanted: false, notifications: .denied)
+        #expect(r == [.screenRecording, .notifications])
+        #expect(missingPermissions(screenRecording: true, microphone: .authorized, microphoneWanted: false, notifications: .notDetermined) == [.notifications])
+    }
+
+    @Test func microphoneOnlyWhenWanted() {
+        #expect(missingPermissions(screenRecording: true, microphone: .denied, microphoneWanted: false, notifications: .authorized).isEmpty)
+        #expect(missingPermissions(screenRecording: true, microphone: .notDetermined, microphoneWanted: false, notifications: .authorized).isEmpty)
+        #expect(missingPermissions(screenRecording: true, microphone: .denied, microphoneWanted: true, notifications: .authorized) == [.microphone])
+        #expect(missingPermissions(screenRecording: true, microphone: .restricted, microphoneWanted: true, notifications: .authorized) == [.microphone])
+    }
+
+    @Test func quietNotificationStatesAreNotMissing() {
+        #expect(missingPermissions(screenRecording: true, microphone: .authorized, microphoneWanted: false, notifications: .other).isEmpty)
+    }
+
+    @Test func allThreeInDisplayOrder() {
+        #expect(missingPermissions(screenRecording: false, microphone: .denied, microphoneWanted: true, notifications: .denied) == Permission.allCases)
+    }
+
+    @Test func deepLinks() {
+        #expect(Permission.screenRecording.settingsURL == "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
+        #expect(Permission.microphone.settingsURL == "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")
+        #expect(Permission.notifications.settingsURL == NotificationStatus.settingsURL)
+        for p in Permission.allCases { #expect(URL(string: p.settingsURL) != nil) }
+    }
+
+    @Test func rowTextsMatchTheDesign() {
+        #expect(Permission.screenRecording.title == "Grabación de pantalla")
+        #expect(Permission.screenRecording.caption == "Necesario para grabar la pantalla y el audio del sistema")
+        #expect(Permission.microphone.title == "Micrófono")
+        #expect(Permission.microphone.caption == "Solo hace falta si activás el micrófono")
+        #expect(Permission.notifications.title == "Notificaciones")
+        #expect(Permission.notifications.caption == "Para los avisos de grabación guardada y de poco espacio")
+        #expect(PermissionsNotice.title == "Faltan permisos")
+        #expect(PermissionsNotice.buttonTitle == "Abrir Ajustes")
+        #expect(PermissionsNotice.buttonLabel == "Abrir Ajustes del Sistema")
+    }
+
+    @Test func mapsMicrophoneStatus() {
+        #expect(microphoneAccess(.authorized) == .authorized)
+        #expect(microphoneAccess(.denied) == .denied)
+        #expect(microphoneAccess(.notDetermined) == .notDetermined)
+        #expect(microphoneAccess(.restricted) == .restricted)
+    }
+
+    @Test func neverRepromptsADeniedPermission() {
+        #expect(shouldRequestMicrophone(.notDetermined))
+        #expect(!shouldRequestMicrophone(.denied))
+        #expect(!shouldRequestMicrophone(.authorized))
+        #expect(!shouldRequestMicrophone(.restricted))
+        #expect(shouldRequestScreenRecording(granted: false, alreadyAsked: false))
+        #expect(!shouldRequestScreenRecording(granted: false, alreadyAsked: true))
+        #expect(!shouldRequestScreenRecording(granted: true, alreadyAsked: false))
+    }
+}
