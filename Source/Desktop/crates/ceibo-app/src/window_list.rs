@@ -31,13 +31,32 @@ pub fn contains(groups: &[AppGroup], id: &str) -> bool {
     groups.iter().any(|g| g.windows.iter().any(|w| w.id == id))
 }
 
-/// Destino para el último elegido (`lastTarget`): la ventana solo si sigue en la lista; si no
-/// (cerrada, o todavía sin listar) vuelve a la pantalla.
-pub fn resolve_target(last: &str, groups: &[AppGroup]) -> Target {
-    if last != "screen" && contains(groups, last) {
-        Target::Window(last.to_string())
+/// Destino resuelto para el último elegido y si hubo que cambiarlo.
+#[derive(Debug, PartialEq)]
+pub struct Resolved {
+    pub target: Target,
+    /// La ventana elegida ya no está: se graba la pantalla y hay que avisarlo.
+    pub fell_back: bool,
+}
+
+/// Destino para el último elegido (`lastTarget`). Una ventana vale si sigue en la lista. Con la
+/// lista todavía sin hacer (`listed == false`, p. ej. recién abierta la app) no se puede saber:
+/// se confía en el id guardado y, si ya no existe, ffmpeg lo avisa al arrancar. Con la lista
+/// hecha y la ventana ausente se vuelve a la pantalla y `fell_back` pide avisar al usuario.
+pub fn resolve_target(last: &str, groups: &[AppGroup], listed: bool) -> Resolved {
+    let ok = |target| Resolved {
+        target,
+        fell_back: false,
+    };
+    if last == "screen" || last.is_empty() {
+        ok(Target::Screen)
+    } else if !listed || contains(groups, last) {
+        ok(Target::Window(last.to_string()))
     } else {
-        Target::Screen
+        Resolved {
+            target: Target::Screen,
+            fell_back: true,
+        }
     }
 }
 
@@ -70,12 +89,22 @@ mod tests {
 
     #[test]
     fn last_target_falls_back_to_the_screen_when_the_window_is_gone() {
-        assert_eq!(resolve_target("screen", &groups()), Target::Screen);
-        assert_eq!(
-            resolve_target("0x1", &groups()),
-            Target::Window("0x1".into())
-        );
-        assert_eq!(resolve_target("0x9", &groups()), Target::Screen);
-        assert_eq!(resolve_target("0x1", &[]), Target::Screen);
+        let r = |last, g: &[AppGroup], listed| resolve_target(last, g, listed);
+        let win = |id: &str| Resolved {
+            target: Target::Window(id.into()),
+            fell_back: false,
+        };
+        let screen = |fell_back| Resolved {
+            target: Target::Screen,
+            fell_back,
+        };
+        assert_eq!(r("screen", &groups(), true), screen(false));
+        assert_eq!(r("0x1", &groups(), true), win("0x1"));
+        // una ventana que ya no está vuelve a la pantalla y avisa
+        assert_eq!(r("0x9", &groups(), true), screen(true));
+        assert_eq!(r("0x1", &[], true), screen(true));
+        // lista sin hacer todavía: se confía en el id guardado, sin cambiarlo en silencio
+        assert_eq!(r("0x1", &[], false), win("0x1"));
+        assert_eq!(r("screen", &[], false), screen(false));
     }
 }

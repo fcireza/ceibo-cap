@@ -126,8 +126,6 @@ fn appearance_menu(current: Appearance) -> Entry {
     }
 }
 
-/// Menú en reposo, en el orden exacto del diseño.
-/// `update` es la versión nueva disponible, si se conoce: solo entonces aparece el ítem de actualizar.
 /// Contenido de «Grabar una app»: cada app una vez; con una sola ventana es un ítem simple (se
 /// graba directo) y con varias es un submenú con una entrada por ventana. ffmpeg no puede grabar
 /// una app entera en Windows ni en Linux: se graba solo la ventana que se elige.
@@ -168,6 +166,8 @@ fn app_entries(settings: &Settings, apps: &[AppGroup]) -> Vec<Entry> {
         .collect()
 }
 
+/// Menú en reposo, en el orden exacto del diseño.
+/// `update` es la versión nueva disponible, si se conoce: solo entonces aparece el ítem de actualizar.
 pub fn idle_entries(settings: &Settings, apps: &[AppGroup], update: Option<&str>) -> Vec<Entry> {
     let window_items = app_entries(settings, apps);
     let record = check(
