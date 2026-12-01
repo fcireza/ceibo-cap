@@ -85,13 +85,13 @@ One window with the same sections on every system and an explicit **Save** (and 
 | **Notices** | Recording saved, recording started, low disk space, very large file, missing permission. |
 | **General** | Shortcut, open at login and destination folder (macOS). |
 
-<p align="center"><img src="docs/images/design-macos.png" alt="Ceibo Cap on macOS: recording in the menu bar, menu and Settings" width="860"><br><sub>macOS: recording, with the menu open and the Settings window.</sub></p>
+<p align="center"><img src="docs/images/design-macos.png" alt="Ceibo Cap on macOS: menu bar, menu with the shortcut and «Grabar una app» expanded, and Settings with «Faltan permisos»" width="860"><br><sub>macOS: menu with the shortcut and «Grabar una app» expanded (Chrome with two windows, with «Todas las ventanas»), and Settings with the «Faltan permisos» notice.</sub></p>
 
-<p align="center"><img src="docs/images/design-windows.png" alt="Ceibo Cap on Windows: tray recording, menu, notice and Settings" width="860"><br><sub>Windows: tray, menu and Settings.</sub></p>
+<p align="center"><img src="docs/images/design-windows.png" alt="Ceibo Cap on Windows: tray, menu with the shortcut and «Grabar una app» expanded, and Settings" width="860"><br><sub>Windows: menu with the shortcut and «Grabar una app» expanded (one entry per window, no «Todas las ventanas»), and Settings.</sub></p>
 
-<p align="center"><img src="docs/images/design-linux.png" alt="Ceibo Cap on Linux: GNOME panel recording, menu and Settings" width="860"><br><sub>Linux (GNOME): extension with an indicator in the top panel.</sub></p>
+<p align="center"><img src="docs/images/design-linux.png" alt="Ceibo Cap on Linux: GNOME panel, menu with the shortcut and «Grabar una app» expanded, and Settings" width="860"><br><sub>Linux (GNOME): extension with an indicator in the top panel; the menu lists one entry per window, with no «Todas las ventanas».</sub></p>
 
-> These images come from the **design**: working demos that simulate the bar or tray, the menu and Settings in a browser (with simulated sizes and disk). They are not screenshots of the running apps; the macOS app uses the same layout with native controls.
+> These images come from the **design**: working demos that simulate the bar or tray, the menu and Settings in a browser (with simulated sizes and disk). They are not screenshots of the running apps (the «Faltan permisos» notice exists only on macOS); the macOS app uses the same layout with native controls.
 
 ## Status per system
 

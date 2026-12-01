@@ -19,10 +19,10 @@ python3 design/ceibo-cap/gen_demos.py     # the three demos
 python3 brand/gen_assets.py                            # logo, menu-bar icons, banner (needs Chrome)
 ```
 
-`gen_demos.py` builds each demo from `02-una-pagina.html` and the real logo files in `brand/svg/`. Each demo has a `#selftest` mode that runs a scripted flow and prints the result in the page (used in headless Chrome); `#showcase` opens it in the light theme with the menu and Settings visible; the README images (`docs/images/design-*.png`) are headless-Chrome screenshots of it at 960×615, device scale factor 2.
+`gen_demos.py` builds each demo from `02-una-pagina.html` and the real logo files in `brand/svg/`. Each demo has a `#selftest` mode that runs a scripted flow and prints the result in the page (used in headless Chrome); `#showcase` opens it in the light theme with the menu and Settings visible; `#showcase-apps` does the same with the idle menu and the «Grabar una app» submenus expanded. The README images (`docs/images/design-*.png`) are headless-Chrome screenshots of `#showcase-apps` at 960×615, device scale factor 2.
 
 ## Differences between the design and the apps
 
 - On Windows and Linux the Tauri app has no "Cambiar…" folder button and shows "Falta ffmpeg" instead of "Falta un permiso"; the demos show it that way.
-- The window list ("Grabar una app") is a placeholder in the apps.
+- "Todas las ventanas" exists only on macOS; on Windows and Linux an app with several windows lists one entry per window. The "Faltan permisos" notice and the hidden Micrófono / Notificaciones settings exist only on macOS (the only system with OS permission prompts); the macOS demo simulates them.
 - On macOS the Settings footer and switches in the README capture of the real view look inactive because it is rendered off-screen.
