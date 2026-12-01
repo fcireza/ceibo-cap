@@ -85,13 +85,13 @@ Una sola ventana, con las mismas secciones en todos los sistemas y un **Guardar*
 | **Avisos** | Grabación guardada, grabación iniciada, poco espacio en disco, archivo muy grande, falta un permiso. |
 | **General** | Atajo, abrir al iniciar sesión y carpeta de destino (macOS). |
 
-<p align="center"><img src="docs/images/design-macos.png" alt="Ceibo Cap en macOS: barra de menú grabando, menú y Ajustes" width="860"><br><sub>macOS: grabando, con el menú abierto y la ventana de Ajustes.</sub></p>
+<p align="center"><img src="docs/images/design-macos.png" alt="Ceibo Cap en macOS: barra de menú, menú con el atajo y «Grabar una app» desplegado, y Ajustes con «Faltan permisos»" width="860"><br><sub>macOS: menú con el atajo y «Grabar una app» desplegado (Chrome con dos ventanas, con «Todas las ventanas»), y Ajustes con el aviso «Faltan permisos».</sub></p>
 
-<p align="center"><img src="docs/images/design-windows.png" alt="Ceibo Cap en Windows: bandeja grabando, menú, aviso y Ajustes" width="860"><br><sub>Windows: bandeja, menú y Ajustes.</sub></p>
+<p align="center"><img src="docs/images/design-windows.png" alt="Ceibo Cap en Windows: bandeja, menú con el atajo y «Grabar una app» desplegado, y Ajustes" width="860"><br><sub>Windows: menú con el atajo y «Grabar una app» desplegado (una entrada por ventana, sin «Todas las ventanas»), y Ajustes.</sub></p>
 
-<p align="center"><img src="docs/images/design-linux.png" alt="Ceibo Cap en Linux: panel de GNOME grabando, menú y Ajustes" width="860"><br><sub>Linux (GNOME): extensión con indicador en el panel superior.</sub></p>
+<p align="center"><img src="docs/images/design-linux.png" alt="Ceibo Cap en Linux: panel de GNOME, menú con el atajo y «Grabar una app» desplegado, y Ajustes" width="860"><br><sub>Linux (GNOME): extensión con indicador en el panel superior; el menú lista una entrada por ventana, sin «Todas las ventanas».</sub></p>
 
-> Estas imágenes son del **diseño**: demos funcionales que simulan en el navegador la barra o la bandeja, el menú y los Ajustes (con pesos y disco simulados). No son capturas de las apps corriendo; la app de macOS usa la misma disposición con controles nativos.
+> Estas imágenes son del **diseño**: demos funcionales que simulan en el navegador la barra o la bandeja, el menú y los Ajustes (con pesos y disco simulados). No son capturas de las apps corriendo (el aviso «Faltan permisos» solo existe en macOS); la app de macOS usa la misma disposición con controles nativos.
 
 ## Estado por sistema
 

@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, shortcutLabel, acceleratorNeedsUpdate, parseWindowList, recordArgv, ALL_WINDOWS_LABEL, NO_WINDOWS_LABEL} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, shortcutLabel, acceleratorNeedsUpdate, parseWindowList, recordArgv, NO_WINDOWS_LABEL} from './lib.js';
 
 test('formatElapsed', () => {
     assert.equal(formatElapsed(0), '00:00');
@@ -208,7 +208,6 @@ test('recordArgv: pantalla completa o una ventana', () => {
 });
 
 test('textos del submenú «Grabar una app»', () => {
-    assert.equal(ALL_WINDOWS_LABEL, 'Todas las ventanas');
     assert.equal(NO_WINDOWS_LABEL, 'No hay ventanas disponibles');
 });
 

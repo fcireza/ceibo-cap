@@ -113,15 +113,23 @@ pub fn toggle(app: &AppHandle) {
         stop_async(app);
     } else if idle {
         let last = Settings::load(&app.state::<AppState>().settings_path).last_target;
-        let target = {
+        let resolved = {
             let state = app.state::<AppState>();
             let cache = state.windows.lock().ok();
             crate::window_list::resolve_target(
                 &last,
                 cache.as_ref().map_or(&[][..], |c| c.groups.as_slice()),
+                cache.as_ref().is_some_and(|c| c.last_listed.is_some()),
             )
         };
-        start(app, target);
+        if resolved.fell_back {
+            notify::info(
+                app,
+                "Ceibo Cap",
+                "La ventana que habías elegido ya no está: se graba la pantalla completa.",
+            );
+        }
+        start(app, resolved.target);
     }
 }
 

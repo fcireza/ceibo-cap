@@ -150,5 +150,4 @@ export function recordArgv(ceibo, windowId) {
     return argv;
 }
 
-export const ALL_WINDOWS_LABEL = 'Todas las ventanas';
 export const NO_WINDOWS_LABEL = 'No hay ventanas disponibles';

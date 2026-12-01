@@ -15,7 +15,7 @@ import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, acceleratorNeedsUpdate, shortcutLabel, parseWindowList, recordArgv, ALL_WINDOWS_LABEL, NO_WINDOWS_LABEL} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, acceleratorNeedsUpdate, shortcutLabel, parseWindowList, recordArgv, NO_WINDOWS_LABEL} from './lib.js';
 
 const STOP_TIMEOUT_SECONDS = 10;
 // Tras disable(): ventana máxima antes de forzar la salida de la CLI.
@@ -309,8 +309,8 @@ export default class CeiboExtension extends Extension {
     }
 
     // «Grabar una app»: cada app una vez; con una sola ventana graba directo; con varias es un
-    // submenú anidado «Todas las ventanas» + una entrada por ventana. ceibo-app no puede grabar una
-    // app entera con x11grab: «Todas las ventanas» graba su primera ventana. removeAll() destruye
+    // submenú anidado con una entrada por ventana. ceibo-app no puede grabar una app entera con
+    // x11grab: se graba solo la ventana que se elige. removeAll() destruye
     // los ítems anteriores; `_windowItems` solo guarda referencias a los vigentes.
     _fillWindows(apps) {
         const sub = this._items.windows.menu;
@@ -326,12 +326,11 @@ export default class CeiboExtension extends Extension {
             this._gsettings?.set_string('last-target', id);
             this._start(id);
         };
-        const add = (menu, label, id, activateId = id) => {
+        const add = (menu, label, id) => {
             const item = new PopupMenu.PopupMenuItem(label);
-            item.connect('activate', () => pick(activateId));
+            item.connect('activate', () => pick(id));
             menu.addMenuItem(item);
-            if (id !== null)
-                this._windowItems.push({id, item});
+            this._windowItems.push({id, item});
             return item;
         };
         for (const app of apps) {
@@ -341,7 +340,6 @@ export default class CeiboExtension extends Extension {
             }
             const nested = new PopupMenu.PopupSubMenuMenuItem(app.app);
             sub.addMenuItem(nested);
-            add(nested.menu, ALL_WINDOWS_LABEL, null, app.windows[0].id);
             for (const w of app.windows)
                 add(nested.menu, w.title, w.id);
         }

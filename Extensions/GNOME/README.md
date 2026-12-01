@@ -19,11 +19,10 @@ Recording goes through `ceibo-app record`; "Ajustes…" runs `ceibo-app --settin
 **Grabar una app** is filled every time the menu opens: the extension runs `ceibo-app windows --json` asynchronously
 (10 s limit, never blocks the shell) and parses it with `parseWindowList` in `lib.js` (golden file `fixtures/windows.json`).
 Each app appears once; an app with one window records it directly, an app with several expands into a nested submenu
-**Todas las ventanas** + one entry per window title (a browser window's title is its active tab). A click saves the id in
+with one entry per window title (a browser window's title is its active tab). A click saves the id in
 the `last-target` key and records with `ceibo-app record --window <id>` (x11grab `-window_id`). `ceibo-app` lists windows with
 `xprop` (package `x11-utils`); without it, or on Wayland, the submenu says "No hay ventanas disponibles" (on Wayland the entry
-stays disabled with the usual explanation). ffmpeg cannot capture a whole app, so **Todas las ventanas** records the app's first
-window.
+stays disabled with the usual explanation). ffmpeg cannot capture a whole app, so you always pick one window.
 
 ## Requirements
 

@@ -2,8 +2,8 @@
 
 use crate::menu_model::{
     idle_entries, recording_entries, stopping_entries, stopping_tooltip, tooltip, Entry,
-    ID_ALL_PREFIX, ID_APPEARANCE, ID_APPEARANCE_PREFIX, ID_MIC, ID_OPEN_FOLDER, ID_QUIT,
-    ID_RECORD_SCREEN, ID_SETTINGS, ID_STOP, ID_SYSTEM_AUDIO, ID_UPDATE, ID_WINDOW_PREFIX,
+    ID_APPEARANCE, ID_APPEARANCE_PREFIX, ID_MIC, ID_OPEN_FOLDER, ID_QUIT, ID_RECORD_SCREEN,
+    ID_SETTINGS, ID_STOP, ID_SYSTEM_AUDIO, ID_UPDATE, ID_WINDOW_PREFIX,
 };
 use crate::{icon, recorder, settings_window, window_list, AppState};
 use ceibo_core::paths::recordings_dir;
@@ -136,6 +136,20 @@ fn rebuild_idle_menu(app: &AppHandle) {
     }
 }
 
+/// Como `rebuild_idle_menu`, pero solo si sigue en reposo y con el bloqueo del grabador tomado
+/// mientras se cambia el menú: `recorder::start` también cambia el menú con ese bloqueo, así que
+/// el menú de reposo nunca puede pisar al de grabación (comprobar y actuar sin bloqueo dejaba
+/// ese hueco). `idle_menu` y `set_menu` no bloquean el grabador.
+fn rebuild_idle_menu_if_idle(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let Ok(guard) = state.recorder.lock() else {
+        return;
+    };
+    if guard.is_idle() {
+        rebuild_idle_menu(app);
+    }
+}
+
 /// Lista las apps y ventanas en un hilo aparte (nunca bloquea la interfaz) y, si la lista cambió y
 /// la app sigue en reposo, reconstruye el menú. Se ignora si ya hay un listado en curso o el último
 /// fue hace menos de `window_list::MIN_INTERVAL`.
@@ -168,8 +182,10 @@ pub fn refresh_windows_async(app: &AppHandle) {
             };
             result
         };
-        if changed && recorder::is_idle(&app) {
-            rebuild_idle_menu(&app);
+        // Solo cuando la lista cambió; con el menú abierto el sistema puede mostrar el cambio al
+        // cerrarlo y volver a abrirlo (no hay una forma portátil de saber si está abierto).
+        if changed {
+            rebuild_idle_menu_if_idle(&app);
         }
     });
 }
@@ -306,10 +322,7 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
                 {
                     set_appearance(app, *a);
                 }
-            } else if let Some(window) = other
-                .strip_prefix(ID_WINDOW_PREFIX)
-                .or_else(|| other.strip_prefix(ID_ALL_PREFIX))
-            {
+            } else if let Some(window) = other.strip_prefix(ID_WINDOW_PREFIX) {
                 recorder::start(app, Target::Window(window.to_string()));
             }
         }
