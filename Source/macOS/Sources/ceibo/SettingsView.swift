@@ -371,7 +371,7 @@ struct SettingsView: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Picker("Fotogramas por segundo", selection: $model.draft.fps) {
-                    ForEach([15, 30, 60], id: \.self) { Text("\($0) fps").tag($0) }
+                    ForEach(fpsChoices, id: \.self) { Text("\($0) fps").tag($0) }
                 }
                 Caption("Más fps, más fluido y más pesado")
             }
