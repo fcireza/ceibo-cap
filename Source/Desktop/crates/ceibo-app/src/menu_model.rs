@@ -9,14 +9,21 @@ pub const ID_RECORD_SCREEN: &str = "record_screen";
 pub const ID_WINDOWS: &str = "windows";
 pub const ID_WINDOW_PREFIX: &str = "window:";
 pub const ID_APP_PREFIX: &str = "app:";
-/// «Todas las ventanas» de una app (solo Linux): `all:<app>`.
+/// «Todas las ventanas» de una app (Linux y Windows): `all:<app>`.
 pub const ID_ALL_PREFIX: &str = "all:";
 /// `last_target` de «Todas las ventanas»: `app:<app>`.
 pub const LAST_APP_PREFIX: &str = "app:";
 
-/// ¿Este sistema ofrece «Todas las ventanas»? Solo Linux (X11): en Windows y macOS no se muestra.
+/// ¿Este sistema (`std::env::consts::OS`) ofrece «Todas las ventanas»? Linux (X11, `x11grab`) y
+/// Windows (región del escritorio con `gdigrab`); en macOS no se muestra (allí la captura es por
+/// ventana o por app con ScreenCaptureKit, fuera de este menú).
+pub fn all_windows_on(os: &str) -> bool {
+    matches!(os, "linux" | "windows")
+}
+
+/// `all_windows_on` para el sistema de esta compilación.
 pub fn all_windows_supported() -> bool {
-    cfg!(target_os = "linux")
+    all_windows_on(std::env::consts::OS)
 }
 pub const ID_NO_WINDOWS: &str = "no_windows";
 pub const ID_SYSTEM_AUDIO: &str = "system_audio";
@@ -137,7 +144,8 @@ fn appearance_menu(current: Appearance) -> Entry {
 
 /// Contenido de «Grabar una app»: cada app una vez; con una sola ventana es un ítem simple (se
 /// graba directo) y con varias es un submenú con una entrada por ventana. ffmpeg no puede grabar
-/// una app entera en Windows ni en Linux: se graba solo la ventana que se elige.
+/// una app entera en Windows ni en Linux: con `all_windows` (los dos) la primera entrada del
+/// submenú graba el área que cubre todas las ventanas de la app y, si no, solo la ventana elegida.
 fn app_entries(settings: &Settings, apps: &[AppGroup], all_windows: bool) -> Vec<Entry> {
     if apps.is_empty() {
         return vec![Entry::Item {
@@ -424,7 +432,7 @@ mod tests {
     }
 
     #[test]
-    fn on_linux_the_expanded_app_starts_with_all_windows() {
+    fn on_linux_and_windows_the_expanded_app_starts_with_all_windows() {
         let s = Settings {
             last_target: "app:Chrome".into(),
             ..Settings::default()
@@ -463,8 +471,19 @@ mod tests {
         assert!(!items.iter().any(
             |e| matches!(e, Entry::Item { id, text, .. } if id.starts_with("all:") || text == "Todas las ventanas")
         ));
-        // la compilación actual sigue la regla: solo Linux
-        assert_eq!(all_windows_supported(), cfg!(target_os = "linux"));
+        // la compilación actual sigue la regla: Linux y Windows
+        assert_eq!(
+            all_windows_supported(),
+            cfg!(any(target_os = "linux", target_os = "windows"))
+        );
+    }
+
+    #[test]
+    fn all_windows_is_offered_on_linux_and_windows_but_not_macos() {
+        assert!(all_windows_on("linux"));
+        assert!(all_windows_on("windows"));
+        assert!(!all_windows_on("macos"));
+        assert!(!all_windows_on(""));
     }
 
     #[test]
