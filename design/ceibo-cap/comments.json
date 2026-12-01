@@ -12,6 +12,147 @@
       "sentAt": "2026-11-30T22:22:33.693Z",
       "resolvedAt": "2026-11-30T22:23:43.306Z",
       "resolution": "El atajo ahora es editable: clic en la tecla, se pulsa la combinación nueva (Esc cancela) y aparece Restablecer; el predeterminado sigue siendo ⌥⌘R."
+    },
+    {
+      "id": "4xehta39",
+      "file": "02-una-pagina.html",
+      "selector": "#f > details:nth-of-type(2) > summary",
+      "excerpt": "Sonido",
+      "comment": "Sin permisos de Audio no deberia figurar",
+      "createdAt": "2026-12-01T12:48:39.180Z",
+      "status": "resolved",
+      "sentAt": "2026-12-01T14:09:30.747Z",
+      "resolvedAt": "2026-12-01T14:14:25.909Z",
+      "resolution": "Sonido, Video y Calidad se ocultan sin el permiso de pantalla; párrafo de permisos quitado; filas translúcidas como las demás tarjetas; Todas las ventanas en macOS y Linux, Windows en T11."
+    },
+    {
+      "id": "trw6b738",
+      "file": "02-una-pagina.html",
+      "selector": "#f > details:nth-of-type(3) > summary",
+      "excerpt": "Video",
+      "comment": "Sin permisos de Video no deberia figurar",
+      "createdAt": "2026-12-01T12:48:46.397Z",
+      "status": "resolved",
+      "sentAt": "2026-12-01T14:09:30.747Z",
+      "resolvedAt": "2026-12-01T14:14:25.909Z",
+      "resolution": "Sonido, Video y Calidad se ocultan sin el permiso de pantalla; párrafo de permisos quitado; filas translúcidas como las demás tarjetas; Todas las ventanas en macOS y Linux, Windows en T11."
+    },
+    {
+      "id": "cg6npqfb",
+      "file": "02-una-pagina.html",
+      "selector": "#h-q",
+      "excerpt": "Calidad",
+      "comment": "Sin permisos de Audio no deberia figurar",
+      "createdAt": "2026-12-01T12:49:07.714Z",
+      "status": "resolved",
+      "sentAt": null,
+      "resolvedAt": "2026-12-01T12:49:34.025Z"
+    },
+    {
+      "id": "cjtev75n",
+      "file": "02-una-pagina.html",
+      "selector": "#f > section:nth-of-type(2) > div:nth-of-type(1)",
+      "excerpt": "Pequeña Normal Alta",
+      "comment": "Sin permisos de Audio no deberia figurar",
+      "createdAt": "2026-12-01T12:49:13.076Z",
+      "status": "resolved",
+      "sentAt": null,
+      "resolvedAt": "2026-12-01T12:49:30.844Z"
+    },
+    {
+      "id": "58gxlrul",
+      "file": "02-una-pagina.html",
+      "selector": "#hint",
+      "excerpt": "720p · 15 fps · HEVC · audio medio. El más liviano.",
+      "comment": "Sin permisos de Audio no deberia figurar",
+      "createdAt": "2026-12-01T12:49:15.545Z",
+      "status": "resolved",
+      "sentAt": null,
+      "resolvedAt": "2026-12-01T12:49:34.525Z"
+    },
+    {
+      "id": "skh71gl2",
+      "file": "02-una-pagina.html",
+      "selector": "#f > section:nth-of-type(2) > div:nth-of-type(1)",
+      "excerpt": "Pequeña Normal Alta",
+      "comment": "Sin permisos de Video no deberia figurar",
+      "createdAt": "2026-12-01T12:49:47.030Z",
+      "status": "resolved",
+      "sentAt": "2026-12-01T14:09:30.747Z",
+      "resolvedAt": "2026-12-01T14:14:25.909Z",
+      "resolution": "Sonido, Video y Calidad se ocultan sin el permiso de pantalla; párrafo de permisos quitado; filas translúcidas como las demás tarjetas; Todas las ventanas en macOS y Linux, Windows en T11."
+    },
+    {
+      "id": "h4bf3xbx",
+      "file": "02-una-pagina.html",
+      "selector": "#hint",
+      "excerpt": "720p · 15 fps · HEVC · audio medio. El más liviano.",
+      "comment": "Sin permisos de Video no deberia figurar",
+      "createdAt": "2026-12-01T12:49:49.878Z",
+      "status": "resolved",
+      "sentAt": "2026-12-01T14:09:30.747Z",
+      "resolvedAt": "2026-12-01T14:14:25.909Z",
+      "resolution": "Sonido, Video y Calidad se ocultan sin el permiso de pantalla; párrafo de permisos quitado; filas translúcidas como las demás tarjetas; Todas las ventanas en macOS y Linux, Windows en T11."
+    },
+    {
+      "id": "mkjf7f50",
+      "file": "02-una-pagina.html",
+      "selector": "#h-q",
+      "excerpt": "Calidad",
+      "comment": "Sin permisos de Video no deberia figurar",
+      "createdAt": "2026-12-01T12:49:53.276Z",
+      "status": "resolved",
+      "sentAt": "2026-12-01T14:09:30.748Z",
+      "resolvedAt": "2026-12-01T14:14:25.909Z",
+      "resolution": "Sonido, Video y Calidad se ocultan sin el permiso de pantalla; párrafo de permisos quitado; filas translúcidas como las demás tarjetas; Todas las ventanas en macOS y Linux, Windows en T11."
+    },
+    {
+      "id": "e6kjexww",
+      "file": "02-una-pagina.html",
+      "selector": "#perms > p",
+      "excerpt": "Ceibo Cap los pide al abrirse. Si no los diste, activalos en Ajustes del Sistema. Mientras falte un permiso se ocultan los ajustes que dependen de él (Micrófono, Notificaciones); esta sección desaparece cuando están todos.",
+      "comment": "Reducelo a una linea",
+      "createdAt": "2026-12-01T12:50:15.509Z",
+      "status": "resolved",
+      "sentAt": "2026-12-01T14:09:30.748Z",
+      "resolvedAt": "2026-12-01T14:14:25.909Z",
+      "resolution": "Sonido, Video y Calidad se ocultan sin el permiso de pantalla; párrafo de permisos quitado; filas translúcidas como las demás tarjetas; Todas las ventanas en macOS y Linux, Windows en T11."
+    },
+    {
+      "id": "vrte02ik",
+      "file": "02-una-pagina.html",
+      "selector": "#perms > p",
+      "excerpt": "Ceibo Cap los pide al abrirse. Si no los diste, activalos en Ajustes del Sistema. Mientras falte un permiso se ocultan los ajustes que dependen de él (Micrófono, Notificaciones); esta sección desaparece cuando están todos.",
+      "comment": "quitalo",
+      "createdAt": "2026-12-01T12:50:26.777Z",
+      "status": "resolved",
+      "sentAt": "2026-12-01T14:09:30.748Z",
+      "resolvedAt": "2026-12-01T14:14:25.909Z",
+      "resolution": "Sonido, Video y Calidad se ocultan sin el permiso de pantalla; párrafo de permisos quitado; filas translúcidas como las demás tarjetas; Todas las ventanas en macOS y Linux, Windows en T11."
+    },
+    {
+      "id": "1osfaomd",
+      "file": "02-una-pagina.html",
+      "selector": "#f",
+      "excerpt": "Faltan permisos Ceibo Cap los pide al abrirse. Si no los diste, activalos en Ajustes del Sistema. Mientras falte un permiso se ocultan los ajustes que dependen de él (Micrófono, Notificaciones); esta sección desaparece cuando están todos. Grabación de pantalla Necesario para grabar la pantalla y el",
+      "comment": "Es editable?Los contenedores de cada ajuste, no se ven asi de opacos",
+      "createdAt": "2026-12-01T12:51:37.560Z",
+      "status": "resolved",
+      "sentAt": "2026-12-01T14:09:30.748Z",
+      "resolvedAt": "2026-12-01T14:14:25.909Z",
+      "resolution": "Sonido, Video y Calidad se ocultan sin el permiso de pantalla; párrafo de permisos quitado; filas translúcidas como las demás tarjetas; Todas las ventanas en macOS y Linux, Windows en T11."
+    },
+    {
+      "id": "c10kwmg2",
+      "file": "04-menu-barra.html",
+      "selector": "body > figure:nth-of-type(1) > ul > li:nth-of-type(2) > ul > li:nth-of-type(1)",
+      "excerpt": "Google Chrome Todas las ventanas solo macOS Ceibo Cap · GitHub Gmail — Bandeja de entrada",
+      "comment": "Implementa las aubtab para Linux tambien, y marca un TODO en ODD para Windows",
+      "createdAt": "2026-12-01T12:52:30.174Z",
+      "status": "resolved",
+      "sentAt": "2026-12-01T14:09:30.748Z",
+      "resolvedAt": "2026-12-01T14:14:25.909Z",
+      "resolution": "Sonido, Video y Calidad se ocultan sin el permiso de pantalla; párrafo de permisos quitado; filas translúcidas como las demás tarjetas; Todas las ventanas en macOS y Linux, Windows en T11."
     }
   ]
 }
