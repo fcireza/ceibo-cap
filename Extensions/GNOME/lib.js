@@ -107,3 +107,11 @@ export function recordingSupport(isWayland) {
         return {allowed: false, reason: 'La captura en Wayland todavía no está disponible; iniciá sesión con X11.'};
     return {allowed: true, reason: null};
 }
+
+export const DEFAULT_SHORTCUT_LABEL = 'Ctrl+Alt+R';
+
+// Texto del atajo que se muestra en «Grabar pantalla completa» y «Detener grabación»: el ajuste
+// `shortcut` tal cual si es un atajo válido; si falta o no es válido, el valor por defecto.
+export function shortcutLabel(shortcut) {
+    return shortcutToAccelerator(shortcut) ? shortcut : DEFAULT_SHORTCUT_LABEL;
+}

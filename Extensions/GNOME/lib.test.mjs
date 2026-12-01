@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, acceleratorNeedsUpdate} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, shortcutLabel, acceleratorNeedsUpdate} from './lib.js';
 
 test('formatElapsed', () => {
     assert.equal(formatElapsed(0), '00:00');
@@ -152,4 +152,22 @@ test('extension.js wires the Wayland guard (source-level contract)', () => {
     assert.match(guard, /!support\.allowed/);
     assert.match(guard, /this\._notify\('Ceibo Cap', support\.reason\)/);
     assert.doesNotMatch(src, /_waylandNotified/, 'the notice must appear on every attempt');
+});
+
+test('shortcutLabel: el atajo guardado, o Ctrl+Alt+R si falta o no es válido', () => {
+    assert.equal(shortcutLabel('Ctrl+Shift+K'), 'Ctrl+Shift+K');
+    assert.equal(shortcutLabel('Super+F9'), 'Super+F9');
+    for (const bad of [undefined, null, '', 'R', 'Shift+R', 7])
+        assert.equal(shortcutLabel(bad), 'Ctrl+Alt+R', String(bad));
+});
+
+test('extension.js wires the shortcut label (source-level contract)', () => {
+    const src = readFileSync(new URL('./extension.js', import.meta.url), 'utf8');
+    assert.match(src, /this\._addShortcutLabel\(it\.stop\)/);
+    assert.match(src, /this\._addShortcutLabel\(it\.screen\)/);
+    assert.match(src, /new St\.Label\(\{[^}]*style_class: 'popup-status-menu-item'/s);
+    assert.match(src, /this\._showShortcut\(settings\.shortcut\)/);
+    // no label outside the menu build, and cleared in disable()
+    assert.equal(src.split('new St.Label(').length - 1, 2, 'panel label + shortcut label only');
+    assert.match(src.slice(src.indexOf('    disable() {')), /this\._shortcutLabels = \[\]/);
 });
