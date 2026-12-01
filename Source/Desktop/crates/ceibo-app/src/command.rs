@@ -1,5 +1,6 @@
 //! Subcomandos sin ventana que usa la extensión de GNOME (parseo puro, sin efectos).
 
+use ceibo_core::windows::Rect;
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,6 +23,10 @@ pub struct RecordOpts {
     pub output: Option<PathBuf>,
     /// `--window ID`: graba esa ventana (id X11 en Linux) en vez de la pantalla.
     pub window: Option<String>,
+    /// `--app-area X,Y,W,H`: graba ese rectángulo de la pantalla (solo Linux, X11).
+    pub app_area: Option<Rect>,
+    /// `--app NOMBRE`: graba el área que cubre las ventanas visibles de esa app (solo Linux, X11).
+    pub app: Option<String>,
 }
 
 /// ¿El primer argumento nombra un subcomando? (`--settings` sigue siendo la ventana de Ajustes.)
@@ -36,7 +41,10 @@ fn parse_record(args: &[String]) -> Result<RecordOpts, String> {
     let mut o = RecordOpts::default();
     let mut it = args.iter();
     while let Some(flag) = it.next() {
-        if !matches!(flag.as_str(), "--seconds" | "--output" | "--window") {
+        if !matches!(
+            flag.as_str(),
+            "--seconds" | "--output" | "--window" | "--app-area" | "--app"
+        ) {
             return Err(format!("Opción desconocida: {flag}"));
         }
         let value = it
@@ -48,6 +56,15 @@ fn parse_record(args: &[String]) -> Result<RecordOpts, String> {
                     format!("--seconds debe ser un entero positivo, no «{value}»")
                 })?;
             o.seconds = Some(n);
+        } else if flag == "--app-area" {
+            o.app_area = Some(Rect::parse(value).ok_or_else(|| {
+                format!("--app-area necesita X,Y,ANCHO,ALTO (ancho y alto positivos), no «{value}»")
+            })?);
+        } else if flag == "--app" {
+            if value.trim().is_empty() || value.starts_with('-') {
+                return Err(format!("--app necesita el nombre de una app, no «{value}»"));
+            }
+            o.app = Some(value.clone());
         } else if flag == "--window" {
             if value.trim().is_empty() || value.starts_with('-') {
                 return Err(format!("--window necesita un id de ventana, no «{value}»"));
@@ -56,6 +73,10 @@ fn parse_record(args: &[String]) -> Result<RecordOpts, String> {
         } else {
             o.output = Some(PathBuf::from(value));
         }
+    }
+    let targets = [o.window.is_some(), o.app_area.is_some(), o.app.is_some()];
+    if targets.iter().filter(|t| **t).count() > 1 {
+        return Err("Usa solo una de --window, --app-area y --app.".into());
     }
     Ok(o)
 }
@@ -138,6 +159,8 @@ mod tests {
                 seconds: Some(5),
                 output: Some(PathBuf::from("a.mp4")),
                 window: None,
+                app_area: None,
+                app: None,
             }))
         );
         assert_eq!(
@@ -158,5 +181,36 @@ mod tests {
         assert!(parse(&args("record --window")).is_err());
         assert!(parse(&args("record --window --seconds")).is_err());
         assert!(parse(&args("record --os linux")).is_err());
+    }
+
+    #[test]
+    fn record_app_area_and_app() {
+        let Ok(Command::Record(o)) = parse(&args("record --app-area 10,-20,300,400")) else {
+            panic!("debía interpretarse");
+        };
+        assert_eq!(
+            o.app_area,
+            Some(Rect {
+                x: 10,
+                y: -20,
+                width: 300,
+                height: 400
+            })
+        );
+        let Ok(Command::Record(o)) = parse(&args("record --app Firefox")) else {
+            panic!("debía interpretarse");
+        };
+        assert_eq!(o.app.as_deref(), Some("Firefox"));
+        for bad in [
+            "record --app-area",
+            "record --app-area 1,2,3",
+            "record --app-area 1,2,0,4",
+            "record --app",
+            "record --app --seconds",
+            "record --app A --window 0x1",
+            "record --app-area 1,2,3,4 --app A",
+        ] {
+            assert!(parse(&args(bad)).is_err(), "{bad}");
+        }
     }
 }

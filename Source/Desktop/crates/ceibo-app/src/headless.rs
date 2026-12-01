@@ -5,9 +5,10 @@ use crate::command::{Command, RecordOpts};
 use crate::{process_wait, setting_keys};
 use ceibo_core::paths::{recording_file_name, recordings_dir, Timestamp};
 use ceibo_core::process;
-use ceibo_core::record::{build_record_plan, RecordRequest, Target, TargetOs};
+use ceibo_core::record::{build_record_plan, RecordError, RecordRequest, Target, TargetOs};
 use ceibo_core::settings::{resolve_settings_path, Settings};
 use ceibo_core::windows;
+use ceibo_core::windows::Rect;
 use std::path::PathBuf;
 
 pub const EXIT_RUNTIME: u8 = 1;
@@ -55,6 +56,19 @@ fn host_os() -> Result<TargetOs, Failure> {
     }
 }
 
+/// El área de la app `name` a partir de las ventanas que hay ahora (una sola fuente del
+/// rectángulo para la bandeja y para la extensión de GNOME).
+fn resolve_app_area(name: &str) -> Result<Rect, Failure> {
+    let screen = windows::x11_screen_size().ok_or_else(|| {
+        Failure::Runtime("No se pudo leer el tamaño de la pantalla (¿falta xwininfo?).".into())
+    })?;
+    windows::app_area(&windows::list_grouped(), name, screen).ok_or_else(|| {
+        Failure::Runtime(format!(
+            "«{name}» no tiene ventanas visibles dentro de la pantalla."
+        ))
+    })
+}
+
 fn record(opts: &RecordOpts) -> Result<(), Failure> {
     let output = match &opts.output {
         Some(out) if out.exists() => {
@@ -67,11 +81,21 @@ fn record(opts: &RecordOpts) -> Result<(), Failure> {
         // El nombre usa la hora local (UTC si no se puede resolver la zona).
         None => recordings_dir().join(recording_file_name(Timestamp::now_local())),
     };
-    let os = host_os()?;
+    let wants_area = opts.app.is_some() || opts.app_area.is_some();
+    let os = match host_os() {
+        Err(_) if wants_area => {
+            return Err(Failure::Invalid(
+                RecordError::AppAreaUnsupported.to_string(),
+            ))
+        }
+        other => other?,
+    };
     let settings = Settings::load(&settings_path()?);
-    let target = match &opts.window {
-        Some(id) => Target::Window(id.clone()),
-        None => Target::Screen,
+    let target = match (&opts.window, opts.app_area, &opts.app) {
+        (Some(id), _, _) => Target::Window(id.clone()),
+        (None, Some(area), _) => Target::AppArea(area),
+        (None, None, Some(name)) => Target::AppArea(resolve_app_area(name)?),
+        _ => Target::Screen,
     };
     let req = RecordRequest::new(target, settings, output.clone());
     let plan = build_record_plan(&req, os).map_err(|e| Failure::Invalid(e.to_string()))?;

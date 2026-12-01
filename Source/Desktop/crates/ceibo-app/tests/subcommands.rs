@@ -96,6 +96,14 @@ mod stubs {
         (dir, path)
     }
 
+    /// Como `with_stub`, pero deja el ejecutable en el `bin` ya creado de `dir`.
+    fn with_stub_in(dir: &tempfile::TempDir, name: &str, script: &str, path: &str) -> ((), String) {
+        let f = dir.path().join("bin").join(name);
+        std::fs::write(&f, script).expect("script");
+        std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        ((), path.to_string())
+    }
+
     fn record_with_fake(script: &str, existing_output: bool) -> (Output, usize) {
         let (o, ticks, _) = record_with_fake_target(script, existing_output);
         (o, ticks)
@@ -189,6 +197,101 @@ mod stubs {
             .expect("-window_id");
         assert_eq!(args[at + 1], "0x1a00003");
         assert_eq!(args[at + 2], "-i");
+    }
+
+    #[test]
+    fn record_app_area_grabs_the_rectangle_with_x11grab() {
+        let (o, args) = record_args(&["--app-area", "100,50,800,600"]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        let at = args
+            .iter()
+            .position(|a| a == "-video_size")
+            .expect("-video_size");
+        assert_eq!(args[at + 1], "800x600");
+        assert_eq!(args[at + 2], "-i");
+        assert_eq!(args[at + 3], ":0.0+100,50");
+        assert!(!args.iter().any(|a| a == "-window_id"));
+    }
+
+    /// `record --app` con `xprop`/`xwininfo` falsos (ver `FAKE_XPROP`); devuelve salida y args de ffmpeg.
+    fn record_app(name: &str, root: &str) -> (Output, Vec<String>) {
+        let script = "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$0.args\"\nSTOP=\"$0.stop\"\nexec 3<&0\n( read l <&3; : > \"$STOP\" ) &\nwhile [ ! -e \"$STOP\" ]; do sleep 0.1; done\nexit 0\n";
+        let (dir, path) = with_stub("ffmpeg", script);
+        let xwininfo = format!(
+            "#!/bin/sh\nif [ \"$1\" = \"-root\" ]; then\n{root}\nexit 0\nfi\n{}",
+            FAKE_XWININFO.trim_start_matches("#!/bin/sh\n")
+        );
+        let (_k1, path) = with_stub_in(&dir, "xwininfo", &xwininfo, &path);
+        let (_k2, path) = with_stub_in(&dir, "xprop", FAKE_XPROP, &path);
+        let target = dir.path().join("out").join("a.mp4");
+        let o = app()
+            .env("CEIBO_SETTINGS_PATH", dir.path().join("s.json"))
+            .env("CEIBO_TEST_OS", "linux")
+            .env("DISPLAY", ":0")
+            .env_remove("XDG_SESSION_TYPE")
+            .env_remove("WAYLAND_DISPLAY")
+            .env("PATH", path)
+            .stdin(Stdio::null())
+            .args(["record", "--seconds", "1", "--output"])
+            .arg(&target)
+            .args(["--app", name])
+            .output()
+            .expect("run ceibo-app");
+        let args = std::fs::read_to_string(dir.path().join("bin/ffmpeg.args"))
+            .map(|t| t.lines().map(String::from).collect())
+            .unwrap_or_default();
+        (o, args)
+    }
+
+    const ROOT_1920: &str = "printf '%s\\n' '  Absolute upper-left X:  0' '  Absolute upper-left Y:  0' '  Width: 1920' '  Height: 1080' '  Map State: IsViewable'";
+
+    #[test]
+    fn record_app_resolves_the_area_of_the_apps_windows() {
+        // Firefox: (100,50,800,600) y (-20,200,801,600) → recortada a x≥0: 0,50 → 900x750
+        let (o, args) = record_app("firefox", ROOT_1920);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        let at = args
+            .iter()
+            .position(|a| a == "-video_size")
+            .expect("-video_size");
+        assert_eq!(args[at + 1], "900x750");
+        assert_eq!(args[at + 3], ":0.0+0,50");
+    }
+
+    #[test]
+    fn record_app_without_visible_windows_exits_1_and_records_nothing() {
+        // XTerm está sin mapear: no tiene geometría.
+        let (o, args) = record_app("XTerm", ROOT_1920);
+        assert_eq!(o.status.code(), Some(1));
+        assert!(
+            err(&o).contains("«XTerm» no tiene ventanas visibles"),
+            "{}",
+            err(&o)
+        );
+        assert!(args.is_empty(), "ffmpeg no debía arrancar");
+        let (o, _) = record_app("Nada", ROOT_1920);
+        assert_eq!(o.status.code(), Some(1));
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    #[test]
+    fn record_app_area_is_rejected_outside_linux() {
+        let dir = tempfile::tempdir().expect("tmp");
+        for flags in [
+            &["--app-area", "0,0,100,100"][..],
+            &["--app", "Firefox"][..],
+        ] {
+            let mut a = vec!["record"];
+            a.extend_from_slice(flags);
+            let o = run(&dir.path().join("s.json"), &a);
+            assert_eq!(o.status.code(), Some(2));
+            assert!(
+                err(&o).contains("solo está disponible en Linux"),
+                "{}",
+                err(&o)
+            );
+            assert!(out(&o).is_empty());
+        }
     }
 
     #[test]

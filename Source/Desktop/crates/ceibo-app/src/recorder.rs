@@ -71,6 +71,8 @@ fn last_target_to_persist(current: &str, target: &Target) -> Option<String> {
     let new = match target {
         Target::Screen => "screen",
         Target::Window(id) => id.as_str(),
+        // El nombre de la app lo conoce quien arranca (ver `start_app_area`).
+        Target::AppArea(_) => return None,
     };
     (new != current).then(|| new.to_string())
 }
