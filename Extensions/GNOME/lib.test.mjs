@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, shortcutLabel, acceleratorNeedsUpdate, parseWindowList, recordArgv, lastTargetForApp, NO_WINDOWS_LABEL, ALL_WINDOWS_LABEL} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, shortcutLabel, acceleratorNeedsUpdate, parseWindowList, recordArgv, lastTargetForApp, lastTargetToArgs, appIsLastTarget, alertsToRaise, LOW_DISK_THRESHOLD_BYTES, NO_WINDOWS_LABEL, ALL_WINDOWS_LABEL} from './lib.js';
 
 test('formatElapsed', () => {
     assert.equal(formatElapsed(0), '00:00');
@@ -41,9 +41,9 @@ test('parseCeiboSettings: contrato JSON de `ceibo-app settings`', () => {
 });
 
 test('notifyFlags: valores por defecto si falla la lectura', () => {
-    assert.deepEqual(notifyFlags(null), {notifyStart: false, notifySaved: true});
-    assert.deepEqual(notifyFlags({notifyStart: true, notifySaved: false}), {notifyStart: true, notifySaved: false});
-    assert.deepEqual(notifyFlags({}), {notifyStart: false, notifySaved: true});
+    assert.deepEqual(notifyFlags(null), {notifyStart: false, notifySaved: true, notifyBig: true, notifyBigGb: 5, notifyDisk: true, revealOnStop: true});
+    assert.deepEqual(notifyFlags({notifyStart: true, notifySaved: false}), {notifyStart: true, notifySaved: false, notifyBig: true, notifyBigGb: 5, notifyDisk: true, revealOnStop: true});
+    assert.deepEqual(notifyFlags({}), {notifyStart: false, notifySaved: true, notifyBig: true, notifyBigGb: 5, notifyDisk: true, revealOnStop: true});
 });
 
 test('parseUpdateInfo returns the new version only when one is available', () => {
@@ -108,7 +108,7 @@ test('contrato settings: salida completa por defecto', () => {
         lastTarget: 'screen', notifySaved: true, notifyStart: false, notifyDisk: true, notifyBig: true,
         notifyBigGb: 5, launchAtLogin: false, appearance: 'auto', autoUpdate: false, revealOnStop: true, shortcut: 'Ctrl+Alt+R', notifiedVersion: '',
     });
-    assert.deepEqual(notifyFlags(s), {notifyStart: false, notifySaved: true});
+    assert.deepEqual(notifyFlags(s), {notifyStart: false, notifySaved: true, notifyBig: true, notifyBigGb: 5, notifyDisk: true, revealOnStop: true});
 });
 
 test('contrato update --json: disponible, sin novedades y salida inválida', () => {
@@ -248,4 +248,44 @@ test('extension.js wires the app/window list (source-level contract)', () => {
     // no menu objects before enable(): the constructor does not touch them
     const ctor = src.slice(src.indexOf('constructor(metadata)'), src.indexOf('    enable() {'));
     assert.doesNotMatch(ctor, /PopupMenu|_fillWindows/);
+});
+
+test('lastTargetToArgs: ventana, app, pantalla y valores malformados', () => {
+    assert.deepEqual(lastTargetToArgs('0x1a00003'), {windowId: '0x1a00003', appName: null});
+    assert.deepEqual(lastTargetToArgs('app:Google Chrome'), {windowId: null, appName: 'Google Chrome'});
+    for (const v of ['screen', '', 'app:', 'app:  ', 'app:--x', 'zzz', '0xZZ', undefined, null, 5])
+        assert.deepEqual(lastTargetToArgs(v), {windowId: null, appName: null}, String(v));
+});
+
+test('lastTargetToArgs + recordArgv repite el último destino', () => {
+    const a = lastTargetToArgs('app:Firefox');
+    assert.deepEqual(recordArgv('c', a.windowId, a.appName), ['c', 'record', '--app', 'Firefox']);
+    const w = lastTargetToArgs('0x10');
+    assert.deepEqual(recordArgv('c', w.windowId, w.appName), ['c', 'record', '--window', '0x10']);
+});
+
+test('appIsLastTarget: la app o cualquiera de sus ventanas', () => {
+    assert.equal(appIsLastTarget('app:Chrome', 'Chrome', ['0x1']), true);
+    assert.equal(appIsLastTarget('0x2', 'Chrome', ['0x1', '0x2']), true);
+    assert.equal(appIsLastTarget('screen', 'Chrome', ['0x1']), false);
+    assert.equal(appIsLastTarget('app:Firefox', 'Chrome', ['0x1']), false);
+});
+
+test('notifyFlags: revealOnStop y alertas, con defaults del contrato', () => {
+    const d = notifyFlags(null);
+    assert.deepEqual([d.revealOnStop, d.notifyDisk, d.notifyBig, d.notifyBigGb], [true, true, true, 5]);
+    const o = notifyFlags({revealOnStop: false, notifyDisk: false, notifyBig: false, notifyBigGb: 2});
+    assert.deepEqual([o.revealOnStop, o.notifyDisk, o.notifyBig, o.notifyBigGb], [false, false, false, 2]);
+    assert.equal(notifyFlags({notifyBigGb: 'x'}).notifyBigGb, 5);
+});
+
+test('alertsToRaise: umbrales, una vez por grabación y flags', () => {
+    const f = notifyFlags(null);
+    const none = {disk: false, big: false};
+    assert.equal(LOW_DISK_THRESHOLD_BYTES, JSON.parse(readFileSync(new URL('../../Source/contract/ceibo-contract.json', import.meta.url))).alerts.lowDiskBytes);
+    assert.deepEqual(alertsToRaise(f, LOW_DISK_THRESHOLD_BYTES, 4_999_999_999, none), none);
+    assert.deepEqual(alertsToRaise(f, LOW_DISK_THRESHOLD_BYTES - 1, 5_000_000_000, none), {disk: true, big: true});
+    assert.deepEqual(alertsToRaise(f, 0, 9e12, {disk: true, big: true}), none);
+    assert.deepEqual(alertsToRaise({...f, notifyDisk: false, notifyBig: false}, 0, 9e12, none), none);
+    assert.deepEqual(alertsToRaise(f, null, null, none), none);
 });

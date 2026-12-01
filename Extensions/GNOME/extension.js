@@ -15,7 +15,7 @@ import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, acceleratorNeedsUpdate, shortcutLabel, parseWindowList, recordArgv, lastTargetForApp, NO_WINDOWS_LABEL, ALL_WINDOWS_LABEL} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, acceleratorNeedsUpdate, shortcutLabel, parseWindowList, recordArgv, lastTargetForApp, lastTargetToArgs, appIsLastTarget, alertsToRaise, NO_WINDOWS_LABEL, ALL_WINDOWS_LABEL} from './lib.js';
 
 const STOP_TIMEOUT_SECONDS = 10;
 // Tras disable(): ventana máxima antes de forzar la salida de la CLI.
@@ -121,6 +121,7 @@ export default class CeiboExtension extends Extension {
         this._label = null;
         this._items = {};
         this._windowItems = [];
+        this._appItems = [];
         this._listingWindows = false;
         this._shortcutLabels = [];
         this._source = null;
@@ -194,6 +195,7 @@ export default class CeiboExtension extends Extension {
         this._label = null;
         this._items = {};
         this._windowItems = [];
+        this._appItems = [];
         this._listingWindows = false;
         this._shortcutLabels = [];
         this._gsettings = null;
@@ -306,6 +308,8 @@ export default class CeiboExtension extends Extension {
         const last = this._gsettings.get_string('last-target');
         for (const {id, item} of this._windowItems ?? [])
             item.setOrnament(id === last ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
+        for (const {app, ids, item} of this._appItems ?? [])
+            item.setOrnament(appIsLastTarget(last, app, ids) ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
     }
 
     // «Grabar una app»: cada app una vez; con una sola ventana graba directo; con varias es un
@@ -323,6 +327,7 @@ export default class CeiboExtension extends Extension {
             sub.addMenuItem(none);
             return;
         }
+        this._appItems = [];
         const pick = (id, appName = null) => {
             this._gsettings?.set_string('last-target', id);
             this._start(appName === null ? id : null, appName);
@@ -344,6 +349,7 @@ export default class CeiboExtension extends Extension {
             add(nested.menu, ALL_WINDOWS_LABEL, lastTargetForApp(app.app), app.app);
             for (const w of app.windows)
                 add(nested.menu, w.title, w.id);
+            this._appItems.push({app: app.app, ids: app.windows.map(w => w.id), item: nested});
         }
         this._refreshMenu();
     }
@@ -532,8 +538,11 @@ export default class CeiboExtension extends Extension {
     _toggle() {
         if (this._proc)
             this._stop(false);
-        else
-            this._start();
+        else {
+            // Repite el último destino (ventana, app o pantalla), como macOS y Tauri.
+            const {windowId, appName} = lastTargetToArgs(this._gsettings?.get_string('last-target'));
+            this._start(windowId, appName);
+        }
     }
 
     async _start(windowId = null, appName = null) {
