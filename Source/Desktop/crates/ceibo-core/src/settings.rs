@@ -396,7 +396,10 @@ mod tests {
             assert_eq!(Settings::load(&path).save_dir, want, "{json}");
         }
         std::fs::write(&path, r#"{"saveDir":7,"mic":true}"#).expect("write");
-        assert!(Settings::load(&path).mic, "un saveDir inválido no afecta a los demás");
+        assert!(
+            Settings::load(&path).mic,
+            "un saveDir inválido no afecta a los demás"
+        );
     }
 
     #[test]
