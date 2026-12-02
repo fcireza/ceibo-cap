@@ -40,7 +40,7 @@ private func withFreshPrefs<R>(_ body: (UserDefaults) throws -> R) throws -> R {
         // A new key under settings must get an assertion below; this fails until it does.
         let known: Set<String> = ["resolution", "fps", "codec", "audio", "systemAudio", "mic", "lastTarget",
                                   "notifySaved", "notifyStart", "notifyDisk", "notifyBig", "notifyBigGb",
-                                  "launchAtLogin", "appearance", "autoUpdate", "revealOnStop", "shortcut"]
+                                  "launchAtLogin", "appearance", "autoUpdate", "revealOnStop", "shortcut", "saveDir"]
         #expect(Set(try settings().keys) == known)
     }
 
@@ -68,6 +68,7 @@ private func withFreshPrefs<R>(_ body: (UserDefaults) throws -> R) throws -> R {
             #expect(Prefs.appearance.rawValue == (try def("appearance") as String), "appearance")
             #expect(Prefs.autoUpdate == (try def("autoUpdate") as Bool), "autoUpdate")
             #expect(Prefs.revealOnStop == (try def("revealOnStop") as Bool), "revealOnStop (S1, S6)")
+            #expect(Prefs.recordingsPath == (try def("saveDir") as String), "saveDir (Prefs.recordingsPath)")
             let byOs = try #require(s["shortcut"]?["defaultByOs"] as? [String: String])
             #expect(Prefs.shortcut.formatted == byOs["macos"], "shortcut macOS default")
         }
@@ -94,6 +95,8 @@ private func withFreshPrefs<R>(_ body: (UserDefaults) throws -> R) throws -> R {
     @Test func swiftKeyOverridesMatchPrefsKeys() throws {
         // Prefs persists notifyBigGB under that exact key; the contract names it notifyBigGb.
         #expect(try settings()["notifyBigGb"]?["swiftKey"] as? String == "notifyBigGB")
+        // «Guardar en»: macOS guarda la carpeta en `recordingsPath`; Windows y Linux en `saveDir`.
+        #expect(try settings()["saveDir"]?["swiftKey"] as? String == "recordingsPath")
     }
 
     @Test func fpsValuesMatchThePrefsChoices() throws {

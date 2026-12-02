@@ -10,7 +10,7 @@ const presets = [
 const base = {
   resolution: 'original', fps: 30, codec: 'h264', audio: 'high', systemAudio: true, mic: false,
   notifySaved: true, notifyStart: false, notifyDisk: true, notifyBig: true, notifyBigGb: 5,
-  launchAtLogin: false, revealOnStop: true, lastTarget: 'screen',
+  launchAtLogin: false, revealOnStop: true, lastTarget: 'screen', saveDir: '',
 };
 
 assert.strictEqual(L.matchPreset(base, presets), 'high');
@@ -64,6 +64,12 @@ assert.strictEqual(contract.settings.revealOnStop.default, true);
 assert.ok(L.EDITABLE_KEYS.includes('revealOnStop'));
 assert.strictEqual(base.revealOnStop, contract.settings.revealOnStop.default);
 assert.strictEqual(L.isDirty({ ...base, revealOnStop: false }, base), true);
+// «Guardar en»: `saveDir` vacío = carpeta por defecto (contrato); elegir otra cuenta como cambio sin guardar.
+assert.strictEqual(contract.settings.saveDir.default, '');
+assert.strictEqual(contract.settings.saveDir.swiftKey, 'recordingsPath');
+assert.ok(L.EDITABLE_KEYS.includes('saveDir'));
+assert.strictEqual(L.isDirty({ ...base, saveDir: '/media/a' }, base), true);
+assert.strictEqual(L.isDirty({ ...base, saveDir: '' }, base), false);
 // Las opciones de «Calidad de audio» del HTML usan los textos del contrato (sin deriva entre sistemas).
 const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 Object.entries(contract.audioQualities).forEach(([id, q]) => {

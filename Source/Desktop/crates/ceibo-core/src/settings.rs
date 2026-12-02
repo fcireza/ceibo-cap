@@ -82,6 +82,11 @@ pub struct Settings {
     /// Atajo global en palabras («Ctrl+Alt+R»); inválido cae al predeterminado.
     #[serde(deserialize_with = "lenient_shortcut")]
     pub shortcut: String,
+    /// Carpeta de las grabaciones elegida en «Guardar en»; vacía = la carpeta por defecto
+    /// (`paths::recordings_dir`). Se resuelve al usarla con `paths::resolve_save_dir`: si no está
+    /// disponible se usa la por defecto y se avisa. Un valor que no es texto cae a vacía.
+    #[serde(deserialize_with = "lenient")]
+    pub save_dir: String,
     /// Última versión nueva ya avisada, para no repetir el aviso.
     #[serde(deserialize_with = "lenient")]
     pub notified_version: String,
@@ -144,6 +149,7 @@ impl Default for Settings {
             auto_update: false,
             reveal_on_stop: true,
             shortcut: DEFAULT_SHORTCUT.into(),
+            save_dir: String::new(),
             notified_version: String::new(),
         }
     }
@@ -232,6 +238,7 @@ mod tests {
             "launchAtLogin",
             "revealOnStop",
             "shortcut",
+            "saveDir",
         ] {
             assert!(json.contains(k), "falta {k}: {json}");
         }
@@ -372,6 +379,83 @@ mod tests {
         assert!(!s.auto_update);
         assert_eq!(s.notified_version, "");
         assert!(s.mic);
+    }
+
+    #[test]
+    fn save_dir_defaults_to_empty_and_is_lenient() {
+        assert_eq!(Settings::default().save_dir, "");
+        let d = tmp();
+        let path = d.path().join("s.json");
+        for (json, want) in [
+            (r#"{"saveDir":"/media/a/Videos"}"#, "/media/a/Videos"),
+            (r#"{"saveDir":""}"#, ""),
+            (r#"{"saveDir":7,"mic":true}"#, ""),
+            (r#"{"saveDir":null}"#, ""),
+        ] {
+            std::fs::write(&path, json).expect("write");
+            assert_eq!(Settings::load(&path).save_dir, want, "{json}");
+        }
+        std::fs::write(&path, r#"{"saveDir":7,"mic":true}"#).expect("write");
+        assert!(Settings::load(&path).mic, "un saveDir inválido no afecta a los demás");
+    }
+
+    #[test]
+    fn an_old_file_without_save_dir_loads_exactly_as_before() {
+        // El archivo que escribía la versión anterior (sin `saveDir`) y otro con una clave
+        // desconocida: cargan igual que antes, con la carpeta por defecto.
+        let d = tmp();
+        let path = d.path().join("s.json");
+        let old = r#"{
+  "resolution": "p1080",
+  "fps": 60,
+  "codec": "hevc",
+  "audio": "low",
+  "systemAudio": false,
+  "mic": true,
+  "lastTarget": "0x1",
+  "notifySaved": false,
+  "notifyStart": true,
+  "notifyDisk": false,
+  "notifyBig": false,
+  "notifyBigGb": 10,
+  "launchAtLogin": true,
+  "appearance": "dark",
+  "autoUpdate": true,
+  "revealOnStop": false,
+  "shortcut": "Ctrl+Shift+K",
+  "notifiedVersion": "1.2.3",
+  "claveFutura": 1
+}"#;
+        std::fs::write(&path, old).expect("write");
+        let s = Settings::load(&path);
+        let want = Settings {
+            resolution: VideoResolution::P1080,
+            fps: 60,
+            codec: VideoCodec::Hevc,
+            audio: AudioQuality::Low,
+            system_audio: false,
+            mic: true,
+            last_target: "0x1".into(),
+            notify_saved: false,
+            notify_start: true,
+            notify_disk: false,
+            notify_big: false,
+            notify_big_gb: 10,
+            launch_at_login: true,
+            appearance: Appearance::Dark,
+            auto_update: true,
+            reveal_on_stop: false,
+            shortcut: "Ctrl+Shift+K".into(),
+            save_dir: String::new(),
+            notified_version: "1.2.3".into(),
+        };
+        assert_eq!(s, want);
+        // Guardar de nuevo agrega `saveDir` vacío y vuelve a cargar lo mismo.
+        s.save(&path).expect("save");
+        assert!(std::fs::read_to_string(&path)
+            .expect("read")
+            .contains("\"saveDir\": \"\""));
+        assert_eq!(Settings::load(&path), want);
     }
 
     #[test]

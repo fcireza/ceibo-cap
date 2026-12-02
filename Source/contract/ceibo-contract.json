@@ -67,6 +67,7 @@
     "appearance": { "default": "auto" },
     "autoUpdate": { "default": false },
     "revealOnStop": { "default": true },
+    "saveDir": { "default": "", "swiftKey": "recordingsPath" },
     "shortcut": { "defaultByOs": { "macos": "⌥⌘R", "windows": "Ctrl+Alt+R", "linux": "Ctrl+Alt+R" } }
   }
 }
