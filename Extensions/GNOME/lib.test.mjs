@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, shortcutLabel, acceleratorNeedsUpdate, parseWindowList, recordArgv, lastTargetForApp, lastTargetToArgs, resolveLastTarget, TARGET_GONE_MESSAGE, appIsLastTarget, alertsToRaise, LOW_DISK_THRESHOLD_BYTES, NO_WINDOWS_LABEL, ALL_WINDOWS_LABEL} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, shortcutLabel, acceleratorNeedsUpdate, parseWindowList, recordArgv, lastTargetForApp, lastTargetToArgs, resolveLastTarget, TARGET_GONE_MESSAGE, appIsLastTarget, alertsToRaise, LOW_DISK_THRESHOLD_BYTES, NO_WINDOWS_LABEL, ALL_WINDOWS_LABEL, parseRequirements, emptyWindowsLabel, MISSING_XPROP_LABEL} from './lib.js';
 
 test('formatElapsed', () => {
     assert.equal(formatElapsed(0), '00:00');
@@ -363,4 +363,37 @@ test('gschema default shortcut equals the contract defaultByOs.linux', () => {
     // The schema writes <Control>, the helper <Primary>: GTK treats them the same.
     assert.equal(schemaDefault.replaceAll('<Control>', '<Primary>'), accel);
     assert.equal(acceleratorNeedsUpdate([schemaDefault], accel), false);
+});
+
+// --- «Faltan requisitos»: `ceibo-app requirements --json` (fixtures/requirements.json).
+test('parseRequirements: contrato JSON de `ceibo-app requirements --json` (fixture)', () => {
+    assert.deepEqual(parseRequirements(fixture('requirements.json')), [
+        {id: 'ffmpeg', title: 'ffmpeg', hint: 'Instalalo con winget install ffmpeg (Windows) o con tu gestor de paquetes (Linux)'},
+        {id: 'x11-utils', title: 'x11-utils', hint: 'Trae xprop y xwininfo; la lista de ventanas la necesita. sudo apt install x11-utils'},
+    ]);
+    assert.deepEqual(parseRequirements('{\n  "missing": []\n}\n'), []);
+});
+
+test('parseRequirements: lo que no tiene la forma esperada da []', () => {
+    for (const bad of ['', 'no json', '[]', 'null', '{"missing": 3}', '{}'])
+        assert.deepEqual(parseRequirements(bad), [], bad);
+    assert.deepEqual(parseRequirements('{"missing": [{"id": "x11"}, 5, {"id": "ffmpeg", "title": "ffmpeg", "hint": "h"}]}'),
+        [{id: 'ffmpeg', title: 'ffmpeg', hint: 'h'}]);
+});
+
+test('emptyWindowsLabel: la línea de la lista vacía (diseño 04)', () => {
+    assert.equal(MISSING_XPROP_LABEL, 'Falta xprop (paquete x11-utils)');
+    assert.equal(emptyWindowsLabel(parseRequirements(fixture('requirements.json'))), 'Falta xprop (paquete x11-utils)');
+    assert.equal(emptyWindowsLabel([{id: 'ffmpeg', title: 'ffmpeg', hint: 'h'}]), NO_WINDOWS_LABEL);
+    assert.equal(emptyWindowsLabel([]), NO_WINDOWS_LABEL);
+    assert.equal(emptyWindowsLabel(null), NO_WINDOWS_LABEL);
+});
+
+test('extension.js asks `requirements --json` only when the window list is empty (source-level contract)', () => {
+    const src = readFileSync(new URL('./extension.js', import.meta.url), 'utf8');
+    const load = src.slice(src.indexOf('async _loadWindows()'), src.indexOf('_addShortcutLabel(item)'));
+    assert.match(load, /if \(apps\.length === 0\)[\s\S]*runCapture\(\[ceibo, 'requirements', '--json'\], this\._cancellable, WINDOWS_TIMEOUT_SECONDS\)/);
+    // the generation is checked again after the second await
+    assert.equal(load.match(/gen !== this\._gen/g).length, 2);
+    assert.match(src, /new PopupMenu\.PopupMenuItem\(emptyLabel\)/);
 });

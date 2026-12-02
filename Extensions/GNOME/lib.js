@@ -164,6 +164,31 @@ export const lastTargetForApp = appName => `app:${appName}`;
 
 export const NO_WINDOWS_LABEL = 'No hay ventanas disponibles';
 export const ALL_WINDOWS_LABEL = 'Todas las ventanas';
+// Lista vacía porque falta x11-utils (diseño 04); el detalle está en Ajustes → «Faltan requisitos».
+export const MISSING_XPROP_LABEL = 'Falta xprop (paquete x11-utils)';
+
+// Salida de `ceibo-app requirements --json`: {"missing": [{id, title, hint}]} (ver
+// fixtures/requirements.json). Devuelve la lista; lo que no es JSON o no tiene esa forma da [], igual
+// que si no faltara nada (la línea vuelve a «No hay ventanas disponibles»).
+export function parseRequirements(text) {
+    let v;
+    try {
+        v = JSON.parse(String(text));
+    } catch {
+        return [];
+    }
+    if (!v || !Array.isArray(v.missing))
+        return [];
+    return v.missing
+        .filter(r => r && ['id', 'title', 'hint'].every(k => typeof r[k] === 'string'))
+        .map(r => ({id: r.id, title: r.title, hint: r.hint}));
+}
+
+// La única línea deshabilitada de «Grabar una app» con la lista vacía: si falta x11-utils lo dice;
+// si no, «No hay ventanas disponibles». (La extensión solo corre en Linux.)
+export function emptyWindowsLabel(missing) {
+    return Array.isArray(missing) && missing.some(r => r?.id === 'x11-utils') ? MISSING_XPROP_LABEL : NO_WINDOWS_LABEL;
+}
 
 // Valor de `last-target` → {windowId, appName} para `recordArgv`: `0x…` es una ventana, `app:<nombre>`
 // es «Todas las ventanas»; vacío, `screen` o malformado → pantalla completa (ambos null).
