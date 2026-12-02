@@ -6,13 +6,16 @@
 //! - `missing` es puro: recibe el sistema, la sesión y un `finder` («¿este programa está en el
 //!   PATH?») para probarlo con uno falso.
 //! - La app lanza `ffmpeg`, `xprop` y `xwininfo` por nombre (`Command::new`, ver
-//!   `process::spawn_ffmpeg` y `windows.rs`), así que se buscan igual: en el `PATH` (`on_path`).
+//!   `process::spawn_ffmpeg` y `windows.rs`), así que se buscan donde los busca `Command::new`
+//!   (`is_installed`): en Linux, el `PATH`; en Windows, además y antes, la carpeta de
+//!   `ceibo-app.exe`, `%SystemRoot%\System32` y `%SystemRoot%` (Rust no busca en la carpeta actual).
 //!
 //! Forma del JSON de `ceibo-app requirements --json` (ver `missing_json`; lo lee la extensión de
 //! GNOME, `Extensions/GNOME/lib.js`, y lo fija `Extensions/GNOME/fixtures/requirements.json`):
 //! `{"missing": [{"id": "ffmpeg", "title": "ffmpeg", "hint": "…"}]}` — `missing` vacío si no falta nada.
 
 use serde::Serialize;
+use std::path::{Path, PathBuf};
 
 /// Sistema para el que se calculan los requisitos.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -135,12 +138,62 @@ pub fn session_from_env() -> Session {
     }
 }
 
-/// ¿`name` está en el `PATH`? (En Windows, también con las extensiones de `PATHEXT`, como `.exe`.)
-pub fn on_path(name: &str) -> bool {
-    let Some(path) = std::env::var_os("PATH") else {
-        return false;
-    };
-    let exts: Vec<String> = if cfg!(windows) {
+/// Carpetas donde `Command::new(name)` busca un programa, en orden. Pura: todo viene de afuera.
+/// Windows (como `std::process::Command`): la carpeta del ejecutable que corre (`exe_dir`), la del
+/// sistema (`%SystemRoot%\System32`), la de Windows (`%SystemRoot%`) y después el `PATH`. Los
+/// demás sistemas: solo el `PATH`.
+pub fn search_dirs(
+    os: Os,
+    exe_dir: Option<&Path>,
+    system_root: Option<&Path>,
+    path: &[PathBuf],
+) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    if os == Os::Windows {
+        out.extend(exe_dir.map(Path::to_path_buf));
+        if let Some(root) = system_root {
+            out.push(root.join("System32"));
+            out.push(root.to_path_buf());
+        }
+    }
+    out.extend(path.iter().cloned());
+    out
+}
+
+/// ¿Hay un `name` ejecutable en alguna de `dirs`? Con `exts` (Windows: `PATHEXT`) también prueba
+/// `name` + extensión, como `ffmpeg.exe`. `is_exec` decide qué cuenta como ejecutable.
+pub fn find_in_dirs(
+    name: &str,
+    dirs: &[PathBuf],
+    exts: &[String],
+    is_exec: impl Fn(&Path) -> bool,
+) -> bool {
+    dirs.iter().any(|dir| {
+        is_exec(&dir.join(name))
+            || exts
+                .iter()
+                .any(|e| is_exec(&dir.join(format!("{name}{e}"))))
+    })
+}
+
+/// Las carpetas reales de este proceso (lee el entorno y `current_exe`).
+fn host_search_dirs() -> Vec<PathBuf> {
+    let path: Vec<PathBuf> = std::env::var_os("PATH")
+        .map(|p| std::env::split_paths(&p).collect())
+        .unwrap_or_default();
+    if cfg!(windows) {
+        let exe = std::env::current_exe().ok();
+        let exe_dir = exe.as_deref().and_then(Path::parent);
+        let root = std::env::var_os("SystemRoot").map(PathBuf::from);
+        search_dirs(Os::Windows, exe_dir, root.as_deref(), &path)
+    } else {
+        path
+    }
+}
+
+/// Extensiones de `PATHEXT` en Windows (como `.EXE`); ninguna en los demás sistemas.
+fn host_exts() -> Vec<String> {
+    if cfg!(windows) {
         std::env::var("PATHEXT")
             .unwrap_or_else(|_| ".EXE;.CMD;.BAT;.COM".into())
             .split(';')
@@ -149,30 +202,30 @@ pub fn on_path(name: &str) -> bool {
             .collect()
     } else {
         Vec::new()
-    };
-    std::env::split_paths(&path).any(|dir| {
-        is_executable(&dir.join(name))
-            || exts
-                .iter()
-                .any(|e| is_executable(&dir.join(format!("{name}{e}"))))
-    })
+    }
+}
+
+/// ¿`Command::new(name)` encontraría `name`? En Linux, en el `PATH`; en Windows también junto a
+/// `ceibo-app.exe` y en las carpetas del sistema, con las extensiones de `PATHEXT`.
+pub fn is_installed(name: &str) -> bool {
+    find_in_dirs(name, &host_search_dirs(), &host_exts(), is_executable)
 }
 
 #[cfg(unix)]
-fn is_executable(p: &std::path::Path) -> bool {
+fn is_executable(p: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
     std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
 #[cfg(not(unix))]
-fn is_executable(p: &std::path::Path) -> bool {
+fn is_executable(p: &Path) -> bool {
     p.is_file()
 }
 
 /// Lo que falta ahora en este sistema (lee el entorno y el disco: llamarlo fuera del hilo de la
 /// interfaz).
 pub fn current() -> Vec<Requirement> {
-    missing(host_os(), session_from_env(), on_path)
+    missing(host_os(), session_from_env(), is_installed)
 }
 
 #[cfg(test)]
@@ -289,9 +342,81 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn on_path_finds_only_executables() {
+    fn is_installed_finds_only_executables() {
         // Lee el PATH real: solo comprueba algo que existe en todo Unix.
-        assert!(on_path("sh"));
-        assert!(!on_path("ceibo-no-existe-este-programa"));
+        assert!(is_installed("sh"));
+        assert!(!is_installed("ceibo-no-existe-este-programa"));
+    }
+
+    #[test]
+    fn windows_searches_next_to_the_app_and_the_system_folders_before_path() {
+        let exe_dir = Path::new("C:\\Program Files\\Ceibo");
+        let root = Path::new("C:\\Windows");
+        let path = [PathBuf::from("C:\\tools")];
+        // Esperados armados con `join`, como el código (en Unix `\\` no separa, pero da igual).
+        assert_eq!(
+            search_dirs(Os::Windows, Some(exe_dir), Some(root), &path),
+            [
+                exe_dir.to_path_buf(),
+                root.join("System32"),
+                root.to_path_buf(),
+                PathBuf::from("C:\\tools"),
+            ]
+        );
+        assert_eq!(
+            search_dirs(Os::Windows, None, None, &path),
+            [PathBuf::from("C:\\tools")]
+        );
+    }
+
+    #[test]
+    fn linux_and_macos_search_only_path() {
+        let path = [PathBuf::from("/usr/bin")];
+        for os in [Os::Linux, Os::MacOs] {
+            assert_eq!(
+                search_dirs(
+                    os,
+                    Some(Path::new("/opt/ceibo")),
+                    Some(Path::new("/")),
+                    &path
+                ),
+                [PathBuf::from("/usr/bin")]
+            );
+        }
+    }
+
+    #[test]
+    fn an_ffmpeg_next_to_the_app_counts_as_installed_on_windows() {
+        let exe_dir = Path::new("/apps/ceibo");
+        let shipped = exe_dir.join("ffmpeg.exe");
+        let exts = [".EXE".to_string(), ".exe".to_string()];
+        let exec = |p: &Path| p == shipped.as_path();
+        let finder = |name: &str| {
+            let dirs = search_dirs(Os::Windows, Some(exe_dir), None, &[]);
+            find_in_dirs(name, &dirs, &exts, exec)
+        };
+        assert!(missing(Os::Windows, Session::X11, finder).is_empty());
+        // Solo en el PATH (sin la carpeta de la app) faltaría.
+        let path_only = |name: &str| {
+            let dirs = search_dirs(Os::Linux, Some(exe_dir), None, &[]);
+            find_in_dirs(name, &dirs, &exts, exec)
+        };
+        assert_eq!(
+            missing(Os::Windows, Session::X11, path_only)
+                .iter()
+                .map(|r| r.id)
+                .collect::<Vec<_>>(),
+            ["ffmpeg"]
+        );
+    }
+
+    #[test]
+    fn an_ffmpeg_in_system32_counts_as_installed_on_windows() {
+        let root = Path::new("/win");
+        let shipped = root.join("System32").join("ffmpeg.exe");
+        let exts = [".exe".to_string()];
+        let dirs = search_dirs(Os::Windows, None, Some(root), &[]);
+        assert!(find_in_dirs("ffmpeg", &dirs, &exts, |p: &Path| p == shipped.as_path()));
+        assert!(!find_in_dirs("xprop", &dirs, &exts, |p: &Path| p == shipped.as_path()));
     }
 }
