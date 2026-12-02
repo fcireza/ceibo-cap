@@ -242,3 +242,34 @@ export function alertsToRaise(flags, freeBytes, fileBytes, warned) {
         big: flags.notifyBig && !warned.big && typeof fileBytes === 'number' && fileBytes >= flags.notifyBigGb * BYTES_PER_GB,
     };
 }
+
+// «Guardar en»: título y cuerpo del aviso cuando la carpeta elegida no se puede usar (el mismo texto
+// que la app de macOS y que `ceibo-app`).
+export const SAVE_DIR_UNAVAILABLE_TITLE = 'Carpeta no disponible';
+
+// Quita los `/` finales sin tocar la raíz.
+function trimTrailingSlashes(path) {
+    let out = path;
+    while (out.length > 1 && out.endsWith('/'))
+        out = out.slice(0, -1);
+    return out;
+}
+
+// Carpeta de las grabaciones según el ajuste `saveDir` de `ceibo-app settings` (espejo de
+// `resolve_save_dir` en Source/Desktop/crates/ceibo-core/src/paths.rs): vacío o ausente → `defaultDir`;
+// `~` y `~/…` se expanden con `home`; una ruta relativa nunca se sigue. `isUsableDir(path)` dice si
+// existe, es una carpeta y se puede escribir. Devuelve {dir, notice}; `notice` es null o el cuerpo del aviso.
+export function resolveSaveDir(setting, defaultDir, home, isUsableDir) {
+    const raw = typeof setting === 'string' ? setting.trim() : '';
+    if (raw === '')
+        return {dir: defaultDir, notice: null};
+    const s = trimTrailingSlashes(raw);
+    let dir = null;
+    if (s === '~' || s.startsWith('~/'))
+        dir = home ? trimTrailingSlashes(home + s.slice(1)) : null;
+    else if (s.startsWith('/'))
+        dir = s;
+    if (dir !== null && isUsableDir(dir))
+        return {dir, notice: null};
+    return {dir: defaultDir, notice: `La carpeta elegida no está disponible; se usa ${defaultDir}.`};
+}

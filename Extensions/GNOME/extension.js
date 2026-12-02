@@ -15,7 +15,7 @@ import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, acceleratorNeedsUpdate, shortcutLabel, parseWindowList, recordArgv, lastTargetForApp, resolveLastTarget, TARGET_GONE_MESSAGE, appIsLastTarget, alertsToRaise, ALL_WINDOWS_LABEL, parseRequirements, emptyWindowsLabel} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, acceleratorNeedsUpdate, shortcutLabel, parseWindowList, recordArgv, lastTargetForApp, resolveLastTarget, TARGET_GONE_MESSAGE, appIsLastTarget, alertsToRaise, ALL_WINDOWS_LABEL, parseRequirements, emptyWindowsLabel, resolveSaveDir, SAVE_DIR_UNAVAILABLE_TITLE} from './lib.js';
 
 const STOP_TIMEOUT_SECONDS = 10;
 // Tras disable(): ventana máxima antes de forzar la salida de la CLI.
@@ -32,10 +32,23 @@ const UPDATE_INTERVAL_SECONDS = 24 * 3600;
 // `org.gnome.Shell.Screencast` (solo para el propio shell) o, de forma general, el
 // portal xdg-desktop-portal ScreenCast + PipeWire. No está implementado ni probado.
 
-function recordingsDir() {
+// Carpeta por defecto de las grabaciones (la misma que `ceibo-app`: <Videos>/Grabaciones).
+function defaultRecordingsDir() {
     const videos = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_VIDEOS) ??
         GLib.build_filenamev([GLib.get_home_dir(), 'Videos']);
     return GLib.build_filenamev([videos, 'Grabaciones']);
+}
+
+// ¿Existe, es una carpeta y se puede escribir? (consulta local y corta de Gio).
+function isUsableDir(path) {
+    try {
+        const info = Gio.File.new_for_path(path).query_info('standard::type,access::can-write',
+            Gio.FileQueryInfoFlags.NONE, null);
+        return info.get_file_type() === Gio.FileType.DIRECTORY &&
+            info.get_attribute_boolean('access::can-write');
+    } catch {
+        return false;
+    }
 }
 
 // Ejecuta un comando (argv, sin shell) y devuelve stdout; null si falla, si pasa el tiempo límite
@@ -138,6 +151,8 @@ export default class CeiboExtension extends Extension {
         this._polling = false;
         this._warned = {disk: false, big: false};
         this._flags = notifyFlags(null);
+        // Ajuste `saveDir` de `ceibo-app settings` («Guardar en»; vacío = carpeta por defecto).
+        this._saveDir = '';
         this._killId = 0;
         this._cancellable = null;
         this._proc = null;
@@ -270,7 +285,7 @@ export default class CeiboExtension extends Extension {
         menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
         const folder = new PopupMenu.PopupMenuItem('Abrir carpeta de grabaciones');
-        folder.connect('activate', () => this._openFolder());
+        folder.connect('activate', () => this._openFolder(true));
         menu.addMenuItem(folder);
         // Apariencia de la ventana de Ajustes: la guarda `ceibo-app settings set appearance`.
         it.appearance = new PopupMenu.PopupSubMenuMenuItem('Apariencia');
@@ -446,6 +461,7 @@ export default class CeiboExtension extends Extension {
             return;
         this._items.systemAudio.setToggleState(!!settings.systemAudio);
         this._items.mic.setToggleState(!!settings.mic);
+        this._saveDir = settings.saveDir;
         this._markAppearance(settings.appearance);
         this._applyShortcut(settings.shortcut);
         this._showShortcut(settings.shortcut);
@@ -558,8 +574,16 @@ export default class CeiboExtension extends Extension {
         }
     }
 
-    _openFolder() {
-        const dir = recordingsDir();
+    // La carpeta de «Guardar en» si está disponible; si no, la por defecto (`resolveSaveDir`).
+    _recordingsDir() {
+        return resolveSaveDir(this._saveDir, defaultRecordingsDir(), GLib.get_home_dir(), isUsableDir);
+    }
+
+    // `warn`: desde el menú se avisa si la carpeta elegida no está disponible (al grabar ya se avisó).
+    _openFolder(warn = false) {
+        const {dir, notice} = this._recordingsDir();
+        if (warn && notice)
+            this._notify(SAVE_DIR_UNAVAILABLE_TITLE, notice);
         GLib.mkdir_with_parents(dir, 0o755);
         try {
             Gio.AppInfo.launch_default_for_uri(Gio.File.new_for_path(dir).get_uri(), null);
@@ -667,6 +691,12 @@ export default class CeiboExtension extends Extension {
         this._notifySaved = flags.notifySaved;
         this._revealOnStop = flags.revealOnStop;
         this._flags = flags;
+        // `ceibo-app record` graba en la misma carpeta; el aviso se da una vez por inicio.
+        if (settings)
+            this._saveDir = settings.saveDir;
+        const saveNotice = this._recordingsDir().notice;
+        if (saveNotice)
+            this._notify(SAVE_DIR_UNAVAILABLE_TITLE, saveNotice);
 
         let proc;
         try {
@@ -870,7 +900,7 @@ export default class CeiboExtension extends Extension {
     async _newestRecording(sinceUnix) {
         const gen = this._gen;
         try {
-            const dirPath = recordingsDir();
+            const dirPath = this._outputPath ? GLib.path_get_dirname(this._outputPath) : this._recordingsDir().dir;
             const dir = Gio.File.new_for_path(dirPath);
             const en = await new Promise((resolve, reject) => {
                 dir.enumerate_children_async('standard::name,time::modified',
@@ -977,7 +1007,7 @@ export default class CeiboExtension extends Extension {
             return;
         this._polling = true;
         try {
-            const dir = this._outputPath ? GLib.path_get_dirname(this._outputPath) : recordingsDir();
+            const dir = this._outputPath ? GLib.path_get_dirname(this._outputPath) : this._recordingsDir().dir;
             const fsInfo = await this._queryInfo(Gio.File.new_for_path(dir), 'filesystem::free', true);
             const fileInfo = this._outputPath
                 ? await this._queryInfo(Gio.File.new_for_path(this._outputPath), 'standard::size', false)
