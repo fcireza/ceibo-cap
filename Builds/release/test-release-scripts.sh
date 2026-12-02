@@ -199,4 +199,192 @@ check_glibc "set, objdump missing" x MISSING 2.35 1 "objdump failed or is missin
 check_glibc "unset, objdump fails" x FAIL - 0 "Notice: objdump failed or is missing; GLIBC version not reported"
 check_glibc "unset, objdump missing" x MISSING - 0 "Notice: objdump failed or is missing; GLIBC version not reported"
 check_glibc "unset, symbol" x "$glibc_sample" - 0 "ceibo-app needs GLIBC_2.34 (baseline: not enforced)"
+# --- update-brew.sh: cask + formula update logic (no network, no git: `apply` edits a fixture tree) --
+ub="$here/update-brew.sh"
+for v in 1.2.3 10.0.0; do "$ub" validate-version "$v" || { echo "valid version $v refused" >&2; exit 1; }; done
+for v in v1.2.3 1.2 1.2.3-rc1 "" "1.2.3 "; do
+  if "$ub" validate-version "$v" 2>/dev/null; then echo "invalid version '$v' accepted" >&2; exit 1; fi
+done
+"$ub" is-newer 0.9.8 0.9.10 || { echo "0.9.10 should be newer than 0.9.8" >&2; exit 1; }
+for pair in "1.0.0 1.0.0" "1.0.0 0.9.9" "0.9.10 0.9.8"; do
+  if "$ub" is-newer $pair; then echo "is-newer $pair should refuse (never backwards)" >&2; exit 1; fi
+done
+h1=$(printf 'a%.0s' $(seq 64)); h2=$(printf 'b%.0s' $(seq 64)); h3=$(printf 'c%.0s' $(seq 64)); h0=$(printf '0%.0s' $(seq 64))
+sums="$tmp/SHA256SUMS"
+printf '%s  CeiboCap-2.0.0.dmg\n%s  ceibo-2.0.0-linux-x86_64.tar.gz\n%s  ceibo-2.0.0-gnome-extension.zip\n%s  xCeiboCap-2.0.0.dmg\n' "$h1" "$h2" "$h3" "$h0" > "$sums"
+[ "$("$ub" sha "$sums" CeiboCap-2.0.0.dmg)" = "$h1" ] || { echo "sha lookup failed" >&2; exit 1; }
+[ "$("$ub" sha "$sums" ceibo-2.0.0-gnome-extension.zip)" = "$h3" ] || { echo "sha lookup (zip) failed" >&2; exit 1; }
+if "$ub" sha "$sums" CeiboCap-9.9.9.dmg >/dev/null 2>&1; then echo "sha of a missing line should fail" >&2; exit 1; fi
+if "$ub" sha "$sums" 'CeiboCap-2.0.0.dm.' >/dev/null 2>&1; then echo "sha lookup must be literal, not a regex" >&2; exit 1; fi
+# brew_tree <dir> <cask version> <formula version|none>: a fixture checkout.
+brew_tree() {
+  mkdir -p "$1/Casks"
+  cp "$here/../../Casks/ceibo-cap.rb" "$1/Casks/ceibo-cap.rb"
+  sed -i.bak -E "s/^  version \".*\"$/  version \"$2\"/" "$1/Casks/ceibo-cap.rb"; rm -f "$1/Casks/ceibo-cap.rb.bak"
+  [ "$3" = none ] && return 0
+  mkdir -p "$1/Formula"
+  cat > "$1/Formula/ceibo-cap.rb" <<EOF
+class CeiboCap < Formula
+  desc "Screen recorder"
+  url "https://github.com/fcireza/ceibo-cap/releases/download/v$3/ceibo-$3-linux-x86_64.tar.gz"
+  sha256 "$h0"
+
+  resource "gnome-extension" do
+    url "https://github.com/fcireza/ceibo-cap/releases/download/v$3/ceibo-$3-gnome-extension.zip"
+    sha256 "$h0"
+  end
+end
+EOF
+}
+# apply_ok <label> <dir> <sums> <wanted stdout>
+apply_ok() {
+  set +e; out="$("$ub" apply 2.0.0 "$3" "$2" 2>&1)"; r=$?; set -e
+  [ "$r" = 0 ] || { echo "apply $1: exit $r ($out)" >&2; exit 1; }
+  case "$out" in *"$4"*) ;; *) echo "apply $1: wanted '$4', got '$out'" >&2; exit 1 ;; esac
+}
+b="$tmp/brew-both"; brew_tree "$b" 1.0.0 1.0.0
+apply_ok both "$b" "$sums" "updated: Casks/ceibo-cap.rb Formula/ceibo-cap.rb"
+grep -qx "  version \"2.0.0\"" "$b/Casks/ceibo-cap.rb" && grep -qx "  sha256 \"$h1\"" "$b/Casks/ceibo-cap.rb" || { echo "cask not updated" >&2; exit 1; }
+rel="https://github.com/fcireza/ceibo-cap/releases/download/v2.0.0"
+grep -qx "  url \"$rel/ceibo-2.0.0-linux-x86_64.tar.gz\"" "$b/Formula/ceibo-cap.rb" && grep -qx "  sha256 \"$h2\"" "$b/Formula/ceibo-cap.rb" \
+  && grep -qx "    url \"$rel/ceibo-2.0.0-gnome-extension.zip\"" "$b/Formula/ceibo-cap.rb" \
+  && grep -qx "    sha256 \"$h3\"" "$b/Formula/ceibo-cap.rb" || { echo "formula not updated: $(cat "$b/Formula/ceibo-cap.rb")" >&2; exit 1; }
+! grep -q '1\.0\.0\|version' "$b/Formula/ceibo-cap.rb" || { echo "formula kept an old version or gained a version line" >&2; exit 1; }
+apply_ok "nothing to do" "$b" "$sums" "nothing to do"
+cp "$b/Casks/ceibo-cap.rb" "$tmp/cask.snap"; cp "$b/Formula/ceibo-cap.rb" "$tmp/formula.snap"
+set +e; "$ub" apply 1.5.0 "$sums" "$b" >/dev/null 2>&1; set -e        # an older release never moves anything back
+cmp -s "$b/Casks/ceibo-cap.rb" "$tmp/cask.snap" && cmp -s "$b/Formula/ceibo-cap.rb" "$tmp/formula.snap" || { echo "apply moved backwards" >&2; exit 1; }
+lin="$tmp/SHA256SUMS.nolinux"; grep -v 'gnome-extension' "$sums" > "$lin"
+c="$tmp/brew-noassets"; brew_tree "$c" 1.0.0 1.0.0
+apply_ok "linux assets missing" "$c" "$lin" "updated: Casks/ceibo-cap.rb"
+grep -qx '  version "2.0.0"' "$c/Casks/ceibo-cap.rb" || { echo "cask not updated when linux assets missing" >&2; exit 1; }
+grep -q '/v1.0.0/ceibo-1.0.0-linux' "$c/Formula/ceibo-cap.rb" && ! grep -q "$h2" "$c/Formula/ceibo-cap.rb" || { echo "formula touched without linux assets" >&2; exit 1; }
+f="$tmp/brew-formula-behind"; brew_tree "$f" 2.0.0 1.0.0; cp "$f/Casks/ceibo-cap.rb" "$tmp/cask2.snap"
+apply_ok "formula only behind" "$f" "$sums" "updated: Formula/ceibo-cap.rb"
+cmp -s "$f/Casks/ceibo-cap.rb" "$tmp/cask2.snap" || { echo "current cask was edited" >&2; exit 1; }
+grep -q '/v2.0.0/ceibo-2.0.0-linux-x86_64.tar.gz"$' "$f/Formula/ceibo-cap.rb" || { echo "behind formula not updated" >&2; exit 1; }
+k="$tmp/brew-cask-only"; brew_tree "$k" 1.0.0 none
+apply_ok "no formula file" "$k" "$sums" "updated: Casks/ceibo-cap.rb"
+[ ! -e "$k/Formula" ] || { echo "formula created out of nothing" >&2; exit 1; }
+nodmg="$tmp/SHA256SUMS.nodmg"; grep -v 'CeiboCap-2' "$sums" > "$nodmg"
+m="$tmp/brew-nodmg"; brew_tree "$m" 1.0.0 1.0.0; cp "$m/Formula/ceibo-cap.rb" "$tmp/formula3.snap"
+set +e; out="$("$ub" apply 2.0.0 "$nodmg" "$m" 2>&1)"; r=$?; set -e
+[ "$r" != 0 ] || { echo "apply should fail when the cask is behind and the dmg has no sha" >&2; exit 1; }
+case "$out" in *"No SHA-256 for CeiboCap-2.0.0.dmg"*) ;; *) echo "wrong error: $out" >&2; exit 1 ;; esac
+cmp -s "$m/Formula/ceibo-cap.rb" "$tmp/formula3.snap" || { echo "formula edited before a failing cask lookup" >&2; exit 1; }
+# A formula that breaks the contract never blocks the cask: warning, formula skipped byte-identical, cask updated.
+bad_formula() { # <label> <sed expression> <wanted reason>
+  local x="$tmp/brew-bad-$1"; brew_tree "$x" 1.0.0 1.0.0
+  sed -i.bak -E "$2" "$x/Formula/ceibo-cap.rb"; rm -f "$x/Formula/ceibo-cap.rb.bak"
+  cp "$x/Formula/ceibo-cap.rb" "$tmp/bad.snap"
+  set +e; out="$("$ub" apply 2.0.0 "$sums" "$x" 2>&1)"; r=$?; set -e
+  [ "$r" = 0 ] || { echo "bad formula $1: exit $r ($out)" >&2; exit 1; }
+  case "$out" in *"::warning::"*"$3"*) ;; *) echo "bad formula $1: wanted warning '$3', got '$out'" >&2; exit 1 ;; esac
+  case "$out" in *"updated: Casks/ceibo-cap.rb"*"skipped: Formula/ceibo-cap.rb ("*"$3"*) ;; *) echo "bad formula $1: wanted cask updated + formula skipped, got '$out'" >&2; exit 1 ;; esac
+  grep -qx '  version "2.0.0"' "$x/Casks/ceibo-cap.rb" || { echo "bad formula $1: cask not updated" >&2; exit 1; }
+  cmp -s "$x/Formula/ceibo-cap.rb" "$tmp/bad.snap" || { echo "bad formula $1: formula edited" >&2; exit 1; }
+}
+bad_formula version-line 's/^  sha256 (.*)$/  version "1.0.0"\n  sha256 \1/' "unexpected version line"
+bad_formula interp-url 's|v1\.0\.0/ceibo-1\.0\.0-linux|v#{version}/ceibo-#{version}-linux|' "expected one class-level url"
+bad_formula no-res-sha 's/^    sha256 .*$//' "expected one sha256 line inside resource"
+bad_formula res-url-mismatch 's|v1\.0\.0/ceibo-1\.0\.0-gnome|v0.9.0/ceibo-0.9.0-gnome|' "expected one gnome-extension url"
+bad_formula short-sha 's/^  sha256 "0(0*)"$/  sha256 "\1"/' "expected one class-level sha256 line"
+bad_formula long-res-sha 's/^    sha256 "(0*)"$/    sha256 "\10"/' "expected one sha256 line inside resource"
+# Missing Linux assets also report the skip (it ends up in the PR body).
+case "$("$ub" apply 2.0.0 "$lin" "$(b2="$tmp/brew-noassets2"; brew_tree "$b2" 1.0.0 1.0.0; echo "$b2")" 2>&1)" in
+  *"::warning::"*"skipped: Formula/ceibo-cap.rb (Linux assets"*) ;; *) echo "missing linux assets: no warning/skip line" >&2; exit 1 ;; esac
+bad_formula res-url-near-miss 's|ceibo-1\.0\.0-gnome-extension\.zip|ceibo-1.0.0-gnome-extensionXzip|' "expected one gnome-extension url"
+# The cask is the macOS channel: off-contract is a hard error and nothing (cask nor formula) is edited.
+bad_cask() { # <label> <sed expression>
+  local x="$tmp/brew-badcask-$1"; brew_tree "$x" 1.0.0 1.0.0
+  sed -i.bak -E "$2" "$x/Casks/ceibo-cap.rb"; rm -f "$x/Casks/ceibo-cap.rb.bak"
+  cp "$x/Casks/ceibo-cap.rb" "$tmp/bc.snap"; cp "$x/Formula/ceibo-cap.rb" "$tmp/bf.snap"
+  set +e; out="$("$ub" apply 2.0.0 "$sums" "$x" 2>&1)"; r=$?; set -e
+  [ "$r" != 0 ] || { echo "bad cask $1 accepted: $out" >&2; exit 1; }
+  case "$out" in *"Casks/ceibo-cap.rb: expected"*) ;; *) echo "bad cask $1: wrong error '$out'" >&2; exit 1 ;; esac
+  cmp -s "$x/Casks/ceibo-cap.rb" "$tmp/bc.snap" && cmp -s "$x/Formula/ceibo-cap.rb" "$tmp/bf.snap" || { echo "bad cask $1: files edited" >&2; exit 1; }
+}
+bad_cask two-versions 's/^  version (.*)$/  version \1\n  version \1/'
+bad_cask short-sha 's/^  sha256 "[0-9a-f](.*)"$/  sha256 "\1"/'
+bad_cask no-sha 's/^  sha256 .*$//'
+bad_cask bad-version 's/^  version ".*"$/  version "1.0"/'
+
+# --- update-brew.sh run: stub gh and git on PATH record their arguments (offline) ---------------
+rs="$tmp/run-stub"; mkdir -p "$rs"
+cat > "$rs/gh" <<'EOF'
+#!/bin/bash
+printf 'gh %s\n' "$*" >> "$STUB_LOG"
+case "$*" in *"${STUB_GH_FAIL:-@never@}"*) echo "HTTP 502" >&2; exit 1 ;; esac
+case "$1 $2" in
+  "api repos/o/r/releases/latest") echo "v2.0.0" ;;
+  "release download") while [ $# -gt 0 ]; do [ "$1" = --output ] && cp "$STUB_SUMS" "$2"; shift; done ;;
+  "pr list") h=""; st=""; while [ $# -gt 0 ]; do case "$1" in --head) h="$2" ;; --state) st="$2" ;; esac; shift; done
+     case "$st" in open) list="$STUB_OPEN" ;; merged) list="$STUB_MERGED_PR" ;; *) echo "unexpected state $st" >&2; exit 9 ;; esac
+     for o in $list; do [ -z "$h" ] || [ "$o" = "$h" ] && echo "$o"; done ;;
+  "pr create") ;;
+  api\ repos/o/r/compare/*) b="${2#repos/o/r/compare/main...}"
+     case " $STUB_MERGED " in *" $b "*) echo behind ;; *) echo ahead ;; esac ;;
+  *) echo "unexpected gh $*" >&2; exit 9 ;;
+esac
+EOF
+cat > "$rs/git" <<'EOF'
+#!/bin/bash
+printf 'git %s\n' "$*" >> "$STUB_LOG"
+case "$1" in
+  ls-remote) b="${!#}"; case " $STUB_REMOTE " in *" $b "*) exit 0 ;; *) exit 2 ;; esac ;;
+  config|checkout|commit|push) ;;
+  *) echo "unexpected git $*" >&2; exit 9 ;;
+esac
+EOF
+chmod +x "$rs/gh" "$rs/git"
+# run_case <label> <cask v> <formula v|none> <sums> <open PR heads> <remote branches> <merged branches>
+run_case() {
+  local x="$tmp/run-$1"; brew_tree "$x" "$2" "$3"; log="$x.log"; : > "$log"
+  set +e
+  out="$(cd "$x" && PATH="$rs:$PATH" REPO=o/r STUB_LOG="$log" STUB_SUMS="$4" STUB_OPEN="$5" STUB_REMOTE="$6" STUB_MERGED="$7" "$ub" run 2>&1)"
+  r=$?; set -e
+  [ "$r" = 0 ] || { echo "run $1: exit $r ($out)" >&2; cat "$log" >&2; exit 1; }
+}
+want_log() { grep -qF -- "$2" "$log" || { echo "run $1: log lacks '$2': $(cat "$log")" >&2; exit 1; }; }
+nolog() { ! grep -qF -- "$2" "$log" || { echo "run $1: log has '$2': $(cat "$log")" >&2; exit 1; }; }
+run_case fresh 1.0.0 1.0.0 "$sums" "" "" ""
+want_log fresh "git checkout -b brew/ceibo-cap-2.0.0"
+want_log fresh "git commit -m chore(brew): ceibo-cap 2.0.0 -- Casks/ceibo-cap.rb Formula/ceibo-cap.rb"
+want_log fresh "git push origin brew/ceibo-cap-2.0.0"
+want_log fresh "gh pr create --base main --head brew/ceibo-cap-2.0.0 --title chore(brew): ceibo-cap 2.0.0 --body Points the Homebrew files (Casks/ceibo-cap.rb Formula/ceibo-cap.rb)"
+run_case skipped 1.0.0 1.0.0 "$lin" "" "" ""
+want_log skipped "git commit -m chore(brew): ceibo-cap 2.0.0 -- Casks/ceibo-cap.rb"
+nolog skipped "Formula/ceibo-cap.rb Formula"; nolog skipped "-- Casks/ceibo-cap.rb Formula"
+want_log skipped "Skipped: Formula/ceibo-cap.rb (Linux assets of 2.0.0 missing from SHA256SUMS)."
+run_case open-pr 1.0.0 1.0.0 "$sums" "brew/ceibo-cap-2.0.0" "brew/ceibo-cap-2.0.0" ""
+nolog open-pr "pr create"; nolog open-pr "git commit"
+run_case nothing 2.0.0 2.0.0 "$sums" "" "" ""
+nolog nothing "pr create"; nolog nothing "git commit"
+run_case retry 1.0.0 1.0.0 "$sums" "" "brew/ceibo-cap-2.0.0" ""
+want_log retry "gh pr create --base main --head brew/ceibo-cap-2.0.0 "; nolog retry "git commit"; nolog retry "git push"
+# Cask merged earlier for 2.0.0, formula follows: the merged branch is not reused.
+run_case follow-up 2.0.0 1.0.0 "$sums" "" "brew/ceibo-cap-2.0.0 brew/ceibo-cap-2.0.0-2" "brew/ceibo-cap-2.0.0 brew/ceibo-cap-2.0.0-2"
+want_log follow-up "git checkout -b brew/ceibo-cap-2.0.0-3"
+want_log follow-up "git commit -m chore(brew): ceibo-cap 2.0.0 -- Formula/ceibo-cap.rb"
+want_log follow-up "gh pr create --base main --head brew/ceibo-cap-2.0.0-3 "
+nolog follow-up "--base main --head brew/ceibo-cap-2.0.0 "
+run_case open-follow-up 2.0.0 1.0.0 "$sums" "brew/ceibo-cap-2.0.0-2" "brew/ceibo-cap-2.0.0 brew/ceibo-cap-2.0.0-2" "brew/ceibo-cap-2.0.0"
+nolog open-follow-up "pr create"
+# Squash merges: a merged bot branch compares `ahead`, yet its merged PR makes it spent -> follow-up on -2.
+STUB_MERGED_PR="brew/ceibo-cap-2.0.0" run_case squash 2.0.0 1.0.0 "$sums" "" "brew/ceibo-cap-2.0.0" ""
+want_log squash "git checkout -b brew/ceibo-cap-2.0.0-2"
+want_log squash "gh pr create --base main --head brew/ceibo-cap-2.0.0-2 "; nolog squash "--base main --head brew/ceibo-cap-2.0.0 "
+# A closed, unmerged PR (no open, no merged PR, compare ahead) is a leftover: retry on the branch.
+run_case closed 1.0.0 1.0.0 "$sums" "" "brew/ceibo-cap-2.0.0" ""
+want_log closed "gh pr create --base main --head brew/ceibo-cap-2.0.0 "; nolog closed "git push"
+# A failed lookup never falls through to the retry path: non-zero exit, no PR.
+for fail in "pr list --head brew/ceibo-cap-2.0.0 --state merged" "compare/main...brew/ceibo-cap-2.0.0"; do
+  x="$tmp/run-fail"; rm -rf "$x"; brew_tree "$x" 1.0.0 1.0.0; log="$x.log"; : > "$log"
+  set +e
+  out="$(cd "$x" && PATH="$rs:$PATH" REPO=o/r STUB_LOG="$log" STUB_SUMS="$sums" STUB_OPEN="" STUB_REMOTE="brew/ceibo-cap-2.0.0" STUB_MERGED="" STUB_GH_FAIL="$fail" "$ub" run 2>&1)"
+  r=$?; set -e
+  [ "$r" != 0 ] || { echo "run lookup failure ($fail): exit 0" >&2; exit 1; }
+  case "$out" in *"Could not check whether brew/ceibo-cap-2.0.0 was merged"*) ;; *) echo "run lookup failure ($fail): wrong message '$out'" >&2; exit 1 ;; esac
+  nolog lookup-failure "pr create"
+done
 echo "release scripts: ok"

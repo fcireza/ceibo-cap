@@ -1,6 +1,6 @@
 name: Update cask
 
-# After every successful Release run, points Casks/ceibo-cap.rb at the newest stable release by
+# After every successful Release run, points Casks/ceibo-cap.rb (and Formula/ceibo-cap.rb, Linux) at the newest stable release by
 # opening a pull request (main is protected: merge it with your admin bypass). It can also be run
 # by hand. Homebrew users install with:
 #   brew tap fcireza/ceibo-cap https://github.com/fcireza/ceibo-cap
@@ -32,36 +32,11 @@ jobs:
         with:
           ref: main
           persist-credentials: true
-      - name: Open a PR when the cask is behind the latest release
+      - name: Open a PR when the cask or the formula is behind the latest release
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          tag=$(gh api "repos/$REPO/releases/latest" --jq '.tag_name')   # newest published, non-prerelease
-          version="${tag#v}"
-          printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "Unexpected tag: $tag" >&2; exit 1; }
-          current=$(sed -n 's/^  version "\(.*\)"$/\1/p' Casks/ceibo-cap.rb)
-          if [ "$version" = "$current" ]; then echo "Cask already at $version."; exit 0; fi
-          # Never move the cask backwards (for example after a release was rolled back).
-          [ "$(printf '%s\n%s\n' "$current" "$version" | sort -V | tail -n 1)" = "$version" ] || { echo "Latest release $version is older than the cask ($current): nothing to do."; exit 0; }
-          dmg="CeiboCap-$version.dmg"
-          sums=$(gh release download "$tag" --repo "$REPO" --pattern SHA256SUMS --output -)
-          sha=$(printf '%s\n' "$sums" | awk -v n="$dmg" 'substr($0, 67) == n { print substr($0, 1, 64) }')
-          printf '%s' "$sha" | grep -Eq '^[0-9a-f]{64}$' || { echo "No SHA-256 for $dmg in SHA256SUMS" >&2; exit 1; }
-          branch="cask/ceibo-cap-$version"
-          title="chore(cask): ceibo-cap $version"
-          body="Points the Homebrew cask at $tag (SHA-256 from the release's SHA256SUMS). Checks do not run on bot PRs: merge with your admin bypass."
-          # Retry-safe: the branch may exist from a run whose PR creation failed; only an open PR ends the job.
-          if [ -n "$(gh pr list --head "$branch" --state open --json number --jq '.[].number')" ]; then echo "A PR for $branch is already open."; exit 0; fi
-          if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
-            gh pr create --base main --head "$branch" --title "$title" --body "$body"
-            exit 0
-          fi
-          sed -i -E "s/^  version \".*\"$/  version \"$version\"/; s/^  sha256 \".*\"$/  sha256 \"$sha\"/" Casks/ceibo-cap.rb
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -b "$branch"
-          git commit -am "$title"
-          git push origin "$branch"
-          gh pr create --base main --head "$branch" --title "$title" --body "$body"
+        # One PR (branch brew/ceibo-cap-<v>, title "chore(brew): ceibo-cap <v>") updates Casks/ceibo-cap.rb and,
+        # when it exists and the Linux assets are in SHA256SUMS, Formula/ceibo-cap.rb. Logic and tests:
+        # Builds/release/update-brew.sh, Builds/release/test-release-scripts.sh.
+        run: ./Builds/release/update-brew.sh run
