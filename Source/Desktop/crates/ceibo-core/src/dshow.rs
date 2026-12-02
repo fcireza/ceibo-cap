@@ -181,9 +181,14 @@ dummy: Immediate exit requested
     fn choose_mic_without_devices_records_without_mic_and_warns() {
         let got = choose_mic(None, String::new);
         assert_eq!(got.device, None);
+        assert_eq!(got.warning, Some(NO_MIC_WARNING));
+    }
+
+    #[test]
+    fn no_mic_warning_wording_is_pinned() {
         assert_eq!(
-            got.warning,
-            Some("No se encontró ningún micrófono (define CEIBO_MIC_DEVICE para elegir uno); se graba sin micrófono.")
+            NO_MIC_WARNING,
+            "No se encontró ningún micrófono (define CEIBO_MIC_DEVICE para elegir uno); se graba sin micrófono."
         );
     }
 }

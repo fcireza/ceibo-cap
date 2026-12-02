@@ -83,7 +83,7 @@ One window with the same sections on every system and an explicit **Save** (and 
 | **Video** | Resolution, frames per second and codec. |
 | **Sound** | System audio, microphone and audio quality. |
 | **Notices** | Recording saved, recording started, low disk space, very large file, missing permission. |
-| **General** | Shortcut, open at login and destination folder (macOS). |
+| **General** | Shortcut, open at login and destination folder. |
 
 <p align="center"><img src="docs/images/design-macos.png" alt="Ceibo Cap on macOS: menu bar, menu with the shortcut and «Grabar una app» expanded, and Settings with «Faltan permisos»" width="860"><br><sub>macOS: menu with the shortcut and «Grabar una app» expanded (Chrome with two windows, with «Todas las ventanas»), and Settings with the «Faltan permisos» notice; while those permissions are missing, the menu hides «Audio del sistema» and «Micrófono».</sub></p>
 
@@ -91,7 +91,7 @@ One window with the same sections on every system and an explicit **Save** (and 
 
 <p align="center"><img src="docs/images/design-linux.png" alt="Ceibo Cap on Linux: GNOME panel, menu with «Grabar una app» showing «Falta xprop (paquete x11-utils)», and Settings with «Faltan requisitos»" width="860"><br><sub>Linux (GNOME): extension with an indicator in the top panel. Without x11-utils (simulated), «Grabar una app» shows «Falta xprop (paquete x11-utils)» and Settings shows «Faltan requisitos» (ffmpeg and x11-utils); with x11-utils, the menu lists one entry per window, plus «Todas las ventanas» (the area covering all the app's windows, on X11).</sub></p>
 
-> These images come from the **design**: working demos that simulate the bar or tray, the menu and Settings in a browser (with simulated sizes and disk). They are not screenshots of the running apps (the «Faltan permisos» notice exists only on macOS); the macOS app uses the same layout with native controls.
+> These images come from the **design**: working demos that simulate the bar or tray, the menu and Settings in a browser (with simulated sizes and disk). They are not screenshots of the running apps (the «Faltan permisos» notice exists only on macOS); the macOS app uses the same layout with native controls. Everything they show is in the apps (since v0.9.3–v0.9.6): «Actualizar a X ●», the macOS menu without «Audio del sistema» and «Micrófono» while permissions are missing, «Faltan requisitos», the destination folder and «Todas las ventanas»; on Windows, Linux and GNOME it is not yet tried on a real machine (see below).
 
 ## Status per system
 

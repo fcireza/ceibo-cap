@@ -36,6 +36,21 @@ enum UpdateNotice: Equatable {
         isNewer(found: version, than: running) ? .pending(version: version) : .none
     }
 
+    /// Sparkle found a valid update: pending only if it is newer than the running build.
+    static func afterFound(version: String, running: String) -> UpdateNotice {
+        found(version, running: running)
+    }
+
+    /// Sparkle found nothing: clear.
+    static func afterNotFound() -> UpdateNotice { .none }
+
+    /// End of a Sparkle cycle. A failed cycle (offline, feed error) keeps what was found before;
+    /// a finished one drops the pending version once it is no longer newer than the running build.
+    static func afterCycle(current: UpdateNotice, running: String, failed: Bool) -> UpdateNotice {
+        guard !failed, case .pending(let v) = current, !isNewer(found: v, than: running) else { return current }
+        return .none
+    }
+
     /// Version to show in the menu, or nil (no update, the running build already has it, or while recording).
     func menuVersion(running: String, isRecording: Bool) -> String? {
         guard !isRecording, case .pending(let v) = self, UpdateNotice.isNewer(found: v, than: running) else { return nil }
