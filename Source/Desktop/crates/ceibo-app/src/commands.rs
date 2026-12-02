@@ -177,10 +177,12 @@ pub fn save_settings(
     settings.shortcut = ceibo_core::shortcut::parse_shortcut(&settings.shortcut)
         .map_err(|e| format!("Atajo inválido: {e}"))?
         .to_string();
-    settings.save_dir = folder_picker::validate_save_dir(&settings.save_dir)?;
+    let stored = Settings::load(&state.settings_path);
+    // Solo se valida «Guardar en» si cambió: un valor viejo inválido no impide guardar lo demás.
+    settings.save_dir = folder_picker::save_dir_to_store(&settings.save_dir, &stored.save_dir)?;
     let new_shortcut = settings.shortcut.clone();
     let mut registered = state.registered_shortcut.lock().expect("shortcut");
-    let edited = new_shortcut != Settings::load(&state.settings_path).shortcut;
+    let edited = new_shortcut != stored.shortcut;
     let previous = registered.clone();
     let action = shortcut_action(state.owns_shortcut, edited, registered.is_some());
     let rebind = action == ShortcutAction::Rebind;

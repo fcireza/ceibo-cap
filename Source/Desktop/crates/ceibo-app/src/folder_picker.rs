@@ -232,6 +232,16 @@ pub fn validate_save_dir(value: &str) -> Result<String, String> {
     }
 }
 
+/// `saveDir` a guardar: si no cambió respecto de lo guardado (`stored`) se conserva tal cual, aunque
+/// sea inválido (al grabar cae a la carpeta por defecto con el aviso); si cambió, se valida.
+pub fn save_dir_to_store(incoming: &str, stored: &str) -> Result<String, String> {
+    if incoming == stored {
+        Ok(stored.to_string())
+    } else {
+        validate_save_dir(incoming)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -351,6 +361,34 @@ mod tests {
         let r = pick_result(Outcome::Unavailable, Path::new(DEF), |_| true);
         assert_eq!(r.kind, "unavailable");
         assert_eq!(r.notice.as_deref(), Some(NO_PICKER_MESSAGE));
+    }
+
+    #[test]
+    fn an_unchanged_invalid_save_dir_never_blocks_saving() {
+        // Otro ajuste cambia y el `saveDir` guardado (relativo, editado a mano) queda intacto.
+        assert_eq!(
+            save_dir_to_store("Videos", "Videos").as_deref(),
+            Ok("Videos")
+        );
+        assert_eq!(save_dir_to_store(" a/b ", " a/b ").as_deref(), Ok(" a/b "));
+    }
+
+    #[test]
+    fn a_changed_save_dir_is_validated() {
+        assert!(matches!(
+            save_dir_to_store("Videos", "/media/a"),
+            Err(e) if e.starts_with("«Guardar en» necesita una ruta completa")
+        ));
+        assert!(save_dir_to_store("otra", "Videos").is_err());
+        assert_eq!(
+            save_dir_to_store("/media/b/", "Videos").as_deref(),
+            Ok("/media/b/")
+        );
+        assert_eq!(
+            save_dir_to_store(" D:\\Videos ", "").as_deref(),
+            Ok("D:\\Videos")
+        );
+        assert_eq!(save_dir_to_store("", "/media/a").as_deref(), Ok(""));
     }
 
     #[test]
