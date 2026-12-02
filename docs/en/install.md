@@ -69,6 +69,28 @@ System audio is captured with WASAPI loopback (if it cannot open, it records wit
 
 Requirements: `ffmpeg`, Rust and, for the tray app, `libwebkit2gtk-4.1` and `libayatana-appindicator`, plus `x11-utils` (provides `xprop` and `xwininfo`, which the window list needs). You need an **X11** session: on Wayland the app says so and does not record (not supported yet).
 
+### With Homebrew
+
+There is a `ceibo-cap` formula (same tap as the macOS cask) for Linux x86_64 with **X11**. It is new and has not been tested on a real Linux machine, GNOME or Homebrew yet: the first real test is pending.
+
+```sh
+brew tap fcireza/ceibo-cap https://github.com/fcireza/ceibo-cap
+brew trust fcireza/ceibo-cap     # Homebrew 7+
+brew install ceibo-cap           # no --cask: on Linux it is a formula
+```
+
+It installs `ceibo-app` and the `ceibo-gnome-extension` helper. The system libraries do not come with Homebrew: install `ffmpeg`, `libwebkit2gtk-4.1`, `libayatana-appindicator` and `x11-utils` with your distribution's package manager. Update with `brew upgrade ceibo-cap`; remove with `brew uninstall ceibo-cap`.
+
+On GNOME, Homebrew never writes into your home folder: you install (or update, after each `brew upgrade`) the extension yourself by running
+
+```sh
+ceibo-gnome-extension
+```
+
+On X11 reload GNOME with Alt+F2 → `r`; on Wayland you have to log out and back in (and Wayland does not record anyway).
+
+### From source
+
 ```sh
 cd Source/Desktop
 cargo build --release -p ceibo-app
@@ -89,8 +111,8 @@ On Wayland you have to log out and back in. It needs `ceibo-app` on the `PATH` (
 ## Update
 
 - **macOS:** **Buscar actualizaciones…** (Sparkle) in the menu, `brew upgrade --cask ceibo-cap`, or download the new `.dmg` from [Releases](https://github.com/fcireza/ceibo-cap/releases/latest). With a stable signing identity the permissions are kept.
-- **Windows and Linux:** the **Actualizar a X** tray item (see [Usage](usage.md)), or download the new `.zip` (Windows) or `.tar.gz` (Linux) from [Releases](https://github.com/fcireza/ceibo-cap/releases/latest), or rebuild from source.
-- **GNOME:** install the new `ceibo-<version>-gnome-extension.zip` again; the extension does not update itself.
+- **Windows and Linux:** the **Actualizar a X** tray item (see [Usage](usage.md)), or download the new `.zip` (Windows) or `.tar.gz` (Linux) from [Releases](https://github.com/fcireza/ceibo-cap/releases/latest), or rebuild from source. With Homebrew on Linux: `brew upgrade ceibo-cap`.
+- **GNOME:** install the new `ceibo-<version>-gnome-extension.zip` again; the extension does not update itself. With the Homebrew formula: `ceibo-gnome-extension` after `brew upgrade ceibo-cap`.
 
 ## Remove
 

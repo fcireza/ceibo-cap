@@ -69,6 +69,28 @@ El audio del sistema se captura con WASAPI loopback (si no se puede abrir, se gr
 
 Requisitos: `ffmpeg`, Rust y, para la app de bandeja, `libwebkit2gtk-4.1` y `libayatana-appindicator`, además de `x11-utils` (trae `xprop` y `xwininfo`, que necesita la lista de ventanas). Necesitás una sesión de **X11**: en Wayland la app avisa y no graba (todavía no está soportado).
 
+### Con Homebrew
+
+Hay una fórmula `ceibo-cap` (el mismo tap que el cask de macOS) para Linux x86_64 con **X11**. Es nueva y todavía no se probó en una máquina Linux, un GNOME ni un Homebrew reales: la primera prueba real está pendiente.
+
+```sh
+brew tap fcireza/ceibo-cap https://github.com/fcireza/ceibo-cap
+brew trust fcireza/ceibo-cap     # Homebrew 7 o posterior
+brew install ceibo-cap           # sin --cask: en Linux es una fórmula
+```
+
+Instala `ceibo-app` y el ayudante `ceibo-gnome-extension`. Las bibliotecas del sistema no vienen con Homebrew: instalá `ffmpeg`, `libwebkit2gtk-4.1`, `libayatana-appindicator` y `x11-utils` con el gestor de paquetes de tu distribución. Se actualiza con `brew upgrade ceibo-cap` y se quita con `brew uninstall ceibo-cap`.
+
+En GNOME, Homebrew no escribe en tu carpeta personal: la extensión la instalás (o actualizás, después de cada `brew upgrade`) vos corriendo
+
+```sh
+ceibo-gnome-extension
+```
+
+En X11 recargá GNOME con Alt+F2 → `r`; en Wayland hay que cerrar sesión y volver a entrar (y en Wayland no se graba).
+
+### Desde el código
+
 ```sh
 cd Source/Desktop
 cargo build --release -p ceibo-app
@@ -89,8 +111,8 @@ En Wayland hay que cerrar sesión y volver a entrar. Necesita `ceibo-app` en el 
 ## Actualizar
 
 - **macOS:** **Buscar actualizaciones…** (Sparkle) en el menú, `brew upgrade --cask ceibo-cap`, o bajá el `.dmg` nuevo de [Releases](https://github.com/fcireza/ceibo-cap/releases/latest). Con la firma estable los permisos se conservan.
-- **Windows y Linux:** el ítem **Actualizar a X** de la bandeja (ver [Uso](usage.md)), o bajá el `.zip` (Windows) o `.tar.gz` (Linux) nuevo de [Releases](https://github.com/fcireza/ceibo-cap/releases/latest), o recompilá desde el código.
-- **GNOME:** volvé a instalar el `ceibo-<versión>-gnome-extension.zip` nuevo; la extensión no se actualiza sola.
+- **Windows y Linux:** el ítem **Actualizar a X** de la bandeja (ver [Uso](usage.md)), o bajá el `.zip` (Windows) o `.tar.gz` (Linux) nuevo de [Releases](https://github.com/fcireza/ceibo-cap/releases/latest), o recompilá desde el código. Con Homebrew en Linux: `brew upgrade ceibo-cap`.
+- **GNOME:** volvé a instalar el `ceibo-<versión>-gnome-extension.zip` nuevo; la extensión no se actualiza sola. Con la fórmula de Homebrew: `ceibo-gnome-extension` después de `brew upgrade ceibo-cap`.
 
 ## Quitar
 
