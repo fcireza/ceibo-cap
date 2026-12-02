@@ -192,8 +192,9 @@ jobs:
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3 ffmpeg x11-utils
       - name: brew test
         run: brew test ceibo/local/ceibo-cap
-      - name: brew linkage
-        run: brew linkage --test ceibo/local/ceibo-cap
+      - name: brew linkage (report; host libraries are expected)
+        # No --test: ceibo-app links distro libraries (GTK, WebKitGTK, D-Bus) by design, per the formula caveats.
+        run: brew linkage ceibo/local/ceibo-cap
 
   workflows-lint:
     name: workflows-lint
