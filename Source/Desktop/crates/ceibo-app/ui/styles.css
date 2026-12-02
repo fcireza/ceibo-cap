@@ -69,3 +69,5 @@ details.sec>summary h2{margin:0}
 .perms .card{border-color:#f0a35e}
 .perms .card{border-color:color-mix(in srgb,#f08a1c 55%,var(--line))}
 .perms code{font:11px ui-monospace,Consolas,monospace}
+/* «Guardar en» sin selector de carpetas: la ruta se escribe a mano. */
+.path{display:block;width:100%;box-sizing:border-box;margin-top:4px;font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:4px 8px}

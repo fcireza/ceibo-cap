@@ -120,6 +120,32 @@
     scField.dispatchEvent(new Event('change', { bubbles: true }));
   });
 
+  // «Guardar en»: texto de la carpeta, «Cambiar…» (selector del sistema) y, si no hay selector,
+  // un campo para escribir la ruta (data-key="saveDir", entra en Guardar/Cancelar como los demás).
+  const dirText = document.getElementById('dir');
+  const dirInput = document.getElementById('dir-input');
+  const choose = document.getElementById('choose');
+  let defaultDir = '';
+  choose.addEventListener('click', async () => {
+    if (!draft) return;
+    choose.disabled = true;
+    try {
+      const r = L.applyPick(draft.saveDir, await invoke('pick_save_dir', { current: draft.saveDir || '' }));
+      if (r.manual) dirInput.hidden = false;
+      draft.saveDir = r.draft;
+      justSaved = false;
+      render();
+      if (r.notice) msg.textContent = r.notice;
+      if (r.manual) dirInput.focus();
+    } catch (err) {
+      msg.textContent = String(err);
+    } finally {
+      choose.disabled = false;
+    }
+  });
+  // Enter en el campo de la ruta no envía el formulario (recargaría la ventana).
+  f.addEventListener('submit', (e) => e.preventDefault());
+
   let presets = [];
   let saved = null; // lo guardado en disco
   let draft = null; // lo que muestran los controles
@@ -133,6 +159,7 @@
       if (c.type === 'checkbox') c.checked = !!v; else c.value = String(v);
     });
     scShow();
+    dirText.textContent = L.saveDirLabel(draft.saveDir, defaultDir);
     const preset = L.matchPreset(draft, presets);
     radios.forEach((r) => { r.checked = r.value === preset; });
     hint.textContent = L.hintFor(preset);
@@ -199,7 +226,7 @@
     scDefault = L.defaultShortcut(os);
     await showVersion();
     showRequirements().catch(() => {});
-    document.getElementById('dir').textContent = dir;
+    defaultDir = dir;
     await load();
   })().catch((err) => { msg.textContent = String(err); });
 })();

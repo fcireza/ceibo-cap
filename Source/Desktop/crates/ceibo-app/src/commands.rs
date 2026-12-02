@@ -1,8 +1,11 @@
 //! Capa de comandos de Ajustes: funciones puras sobre un archivo (probadas) y
 //! los comandos de Tauri que las envuelven.
 
+use crate::folder_picker::{self, pick_result, Outcome, PickResult, PickerOs};
 use crate::AppState;
-use ceibo_core::paths::recordings_dir;
+use ceibo_core::paths::{
+    effective_save_dir, is_writable_dir, recordings_dir, SAVE_DIR_UNAVAILABLE_TITLE,
+};
 use ceibo_core::quality::QualityPreset;
 use ceibo_core::settings::Settings;
 use serde::Serialize;
@@ -116,9 +119,31 @@ pub fn get_presets() -> Vec<PresetInfo> {
     preset_infos()
 }
 
+/// La carpeta por defecto (la que se usa con `saveDir` vacío).
 #[tauri::command]
 pub fn get_recordings_dir() -> String {
     recordings_dir().display().to_string()
+}
+
+/// «Cambiar…» de «Guardar en»: abre el selector de carpetas del sistema empezando en la carpeta
+/// del borrador (`current`) y devuelve el nuevo borrador. No guarda nada: eso lo hace Guardar.
+#[tauri::command]
+pub async fn pick_save_dir(app: AppHandle, current: String) -> PickResult {
+    let default_dir = recordings_dir();
+    let Some(os) = PickerOs::current() else {
+        return pick_result(Outcome::Unavailable, &default_dir, is_writable_dir);
+    };
+    let start = effective_save_dir(&current).dir;
+    let outcome = tauri::async_runtime::spawn_blocking(move || folder_picker::pick(os, &start))
+        .await
+        .unwrap_or(Outcome::Unavailable);
+    let result = pick_result(outcome, &default_dir, is_writable_dir);
+    if result.kind == "picked" {
+        if let Some(notice) = &result.notice {
+            crate::notify::info(&app, SAVE_DIR_UNAVAILABLE_TITLE, notice);
+        }
+    }
+    result
 }
 
 /// Qué hacer con el atajo global al guardar. Solo un atajo editado y que no se puede registrar impide
@@ -152,6 +177,7 @@ pub fn save_settings(
     settings.shortcut = ceibo_core::shortcut::parse_shortcut(&settings.shortcut)
         .map_err(|e| format!("Atajo inválido: {e}"))?
         .to_string();
+    settings.save_dir = folder_picker::validate_save_dir(&settings.save_dir)?;
     let new_shortcut = settings.shortcut.clone();
     let mut registered = state.registered_shortcut.lock().expect("shortcut");
     let edited = new_shortcut != Settings::load(&state.settings_path).shortcut;
@@ -271,6 +297,19 @@ mod tests {
         let stored = store_settings(&path, edited).expect("store");
         assert_eq!(stored.last_target, "0xabc");
         assert!(Settings::load(&path).mic);
+    }
+
+    #[test]
+    fn saving_stores_the_chosen_save_dir() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let path = dir.path().join("settings.json");
+        let edited = Settings {
+            save_dir: "/media/a/Videos".into(),
+            ..Settings::default()
+        };
+        let stored = store_settings(&path, edited).expect("store");
+        assert_eq!(stored.save_dir, "/media/a/Videos");
+        assert_eq!(Settings::load(&path).save_dir, "/media/a/Videos");
     }
 
     #[test]

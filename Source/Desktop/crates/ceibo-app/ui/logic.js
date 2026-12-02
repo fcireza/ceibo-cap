@@ -99,7 +99,23 @@
     return { hidden: rows.length === 0, rows };
   }
 
-  const api = { requirementsView, hintParts, DEFAULT_SHORTCUT_BY_OS, defaultShortcut, shortcutMods, shortcutMainKey, captureShortcut, EDITABLE_KEYS, QUALITY_KEYS, matchPreset, applyPreset, isDirty, hintFor, statusFor };
+  // «Guardar en»: la carpeta del borrador o, si está vacía, la carpeta por defecto.
+  function saveDirLabel(saveDir, defaultDir) {
+    const v = typeof saveDir === 'string' ? saveDir.trim() : '';
+    return v || String(defaultDir || '');
+  }
+
+  // Respuesta de `pick_save_dir` ({ kind, path, notice }) → { draft, notice, manual }: el nuevo
+  // borrador de `saveDir` (sin cambios si se canceló), el aviso a mostrar y si hay que ofrecer el
+  // campo para escribir la ruta (no hay selector de carpetas).
+  function applyPick(saveDir, result) {
+    const r = result || {};
+    if (r.kind === 'picked') return { draft: String(r.path || ''), notice: r.notice || null, manual: false };
+    if (r.kind === 'unavailable') return { draft: saveDir, notice: r.notice || null, manual: true };
+    return { draft: saveDir, notice: null, manual: false };
+  }
+
+  const api = { saveDirLabel, applyPick, requirementsView, hintParts, DEFAULT_SHORTCUT_BY_OS, defaultShortcut, shortcutMods, shortcutMainKey, captureShortcut, EDITABLE_KEYS, QUALITY_KEYS, matchPreset, applyPreset, isDirty, hintFor, statusFor };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CeiboLogic = api;
 })(typeof window !== 'undefined' ? window : globalThis);
