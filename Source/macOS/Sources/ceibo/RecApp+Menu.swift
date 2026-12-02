@@ -97,11 +97,7 @@ extension RecApp {
         // Design 04: «Actualizar a X ●» right after «Ajustes…», only when Sparkle found a newer version, never while recording.
         if let version = updateNotice.menuVersion(running: Updates.currentVersion, isRecording: isRecording) {
             let up = add(menu, UpdateNotice.title(version), #selector(checkForUpdates))
-            let styled = NSMutableAttributedString(string: UpdateNotice.title(version) + " ",
-                                                   attributes: [.font: NSFont.menuFont(ofSize: 0)])
-            styled.append(NSAttributedString(string: "●", attributes: [.font: NSFont.menuFont(ofSize: 0),
-                                                                     .foregroundColor: Updates.dotColor]))
-            up.attributedTitle = styled
+            up.attributedTitle = Updates.menuTitle(version: version)
             up.setAccessibilityLabel(UpdateNotice.accessibilityLabel(version))
         }
         let check = add(menu, "Buscar actualizaciones…", #selector(checkForUpdates))

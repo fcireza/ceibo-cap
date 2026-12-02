@@ -9,6 +9,15 @@ enum Updates {
     /// Orange of the «●» next to «Actualizar a X» (design 04, `#f08a1c`).
     static let dotColor = NSColor(srgbRed: 0xf0 / 255, green: 0x8a / 255, blue: 0x1c / 255, alpha: 1)
 
+    /// «Actualizar a X ●»: the title plus the orange dot, built once with the menu font.
+    /// Spanish-only like every menu label: the app's own UI is Spanish; only Sparkle's dialog follows the system language.
+    static func menuTitle(version: String) -> NSAttributedString {
+        let font = NSFont.menuFont(ofSize: 0)
+        let styled = NSMutableAttributedString(string: UpdateNotice.title(version) + " ", attributes: [.font: font])
+        styled.append(NSAttributedString(string: "●", attributes: [.font: font, .foregroundColor: dotColor]))
+        return styled
+    }
+
     /// Version of this build, from the app bundle (stamped by the release workflow).
     static var currentVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"
