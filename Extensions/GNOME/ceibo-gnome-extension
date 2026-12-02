@@ -3,9 +3,15 @@
 # Run it as the user, not as root: it writes only to the user's GNOME profile, via `gnome-extensions`.
 # Zip lookup: $CEIBO_GNOME_EXTENSION_ZIP, then <prefix>/share/ceibo-cap/ceibo-gnome-extension.zip
 # (Homebrew), then a ceibo-*-gnome-extension.zip next to this script.
+# Afterwards (every run) it points the extension at ceibo-app by setting the GSettings key `ceibo-path`
+# (schema org.gnome.shell.extensions.ceibo, from the installed extension's schemas dir), ONLY if the key is
+# empty: ceibo-app next to this script as invoked (Homebrew's stable <prefix>/bin link), then next to the
+# resolved script, then `command -v ceibo-app`. Never overwrites a user value; if gsettings is missing or
+# fails it prints the manual command and still exits 0.
 set -euo pipefail
 UUID="ceibo@fcireza.github.io"
 # Follow symlinks to the real script (Homebrew links bin/ceibo-gnome-extension into the Cellar).
+invoked_dir="$(cd "$(dirname "$0")" && pwd)"
 self="$0"
 while [ -L "$self" ]; do
   target="$(readlink "$self")"
@@ -44,4 +50,44 @@ if [ "${XDG_SESSION_TYPE:-}" = wayland ]; then
   echo "Wayland: log out and back in so GNOME Shell loads the new version (note: Ceibo Cap records on X11 only)."
 else
   echo "X11: restart GNOME Shell (Alt+F2, type r, Enter) so it loads the new version."
+fi
+
+# Tell the extension where ceibo-app lives (GNOME Shell's PATH may lack the Homebrew bin dir).
+app=""
+for c in "$invoked_dir/ceibo-app" "$here/ceibo-app"; do
+  [ -x "$c" ] && { app="$c"; break; }
+done
+if [ -z "$app" ] && c="$(command -v ceibo-app 2>/dev/null)"; then
+  app="$(cd "$(dirname "$c")" && pwd)/ceibo-app"
+fi
+if [ -z "$app" ]; then
+  echo "Note: ceibo-app not found next to this script or on PATH; the extension's ceibo-path setting was left unchanged."
+  exit 0
+fi
+schemadir="$HOME/.local/share/gnome-shell/extensions/$UUID/schemas"
+schema="org.gnome.shell.extensions.ceibo"
+manual="gsettings --schemadir \"$schemadir\" set $schema ceibo-path \"$app\""
+# Zips packed without gnome-extensions lack gschemas.compiled; compile it when possible.
+if [ -d "$schemadir" ] && [ ! -f "$schemadir/gschemas.compiled" ] && command -v glib-compile-schemas >/dev/null 2>&1; then
+  glib-compile-schemas "$schemadir" >/dev/null 2>&1 || true
+fi
+if ! command -v gsettings >/dev/null 2>&1; then
+  echo "Note: 'gsettings' was not found; to let the extension find ceibo-app, run:"
+  echo "  $manual"
+  exit 0
+fi
+current="$(gsettings --schemadir "$schemadir" get "$schema" ceibo-path 2>/dev/null)" || current="__unreadable__"
+case "$current" in
+  "''"|"") ;;
+  __unreadable__)
+    echo "Note: could not read the extension's ceibo-path setting (schema not ready yet?); if it is empty, run:"
+    echo "  $manual"
+    exit 0 ;;
+  *) exit 0 ;;  # the user already chose a path; never overwrite it
+esac
+if gsettings --schemadir "$schemadir" set "$schema" ceibo-path "$app" 2>/dev/null; then
+  echo "Extension setting ceibo-path set to $app"
+else
+  echo "Note: could not set the extension's ceibo-path setting; to let the extension find ceibo-app, run:"
+  echo "  $manual"
 fi
