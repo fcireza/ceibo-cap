@@ -255,21 +255,28 @@ function trimTrailingSlashes(path) {
     return out;
 }
 
-// Carpeta de las grabaciones según el ajuste `saveDir` de `ceibo-app settings` (espejo de
-// `resolve_save_dir` en Source/Desktop/crates/ceibo-core/src/paths.rs): vacío o ausente → `defaultDir`;
-// `~` y `~/…` se expanden con `home`; una ruta relativa nunca se sigue. `isUsableDir(path)` dice si
-// existe, es una carpeta y se puede escribir. Devuelve {dir, notice}; `notice` es null o el cuerpo del aviso.
-export function resolveSaveDir(setting, defaultDir, home, isUsableDir) {
+// Ruta absoluta a comprobar para el ajuste `saveDir` de `ceibo-app settings`: {empty: true} si está
+// vacío o ausente (carpeta por defecto, sin comprobar nada); si no, {empty: false, path} con `~` y
+// `~/…` expandidos con `home`, o path null si es relativa (nunca se sigue) o falta `home`.
+export function saveDirCandidate(setting, home) {
     const raw = typeof setting === 'string' ? setting.trim() : '';
     if (raw === '')
-        return {dir: defaultDir, notice: null};
+        return {empty: true, path: null};
     const s = trimTrailingSlashes(raw);
-    let dir = null;
     if (s === '~' || s.startsWith('~/'))
-        dir = home ? trimTrailingSlashes(home + s.slice(1)) : null;
-    else if (s.startsWith('/'))
-        dir = s;
-    if (dir !== null && isUsableDir(dir))
-        return {dir, notice: null};
+        return {empty: false, path: home ? trimTrailingSlashes(home + s.slice(1)) : null};
+    return {empty: false, path: s.startsWith('/') ? s : null};
+}
+
+// Decisión pura (espejo de `resolve_save_dir` en Source/Desktop/crates/ceibo-core/src/paths.rs):
+// `probe` es el resultado de comprobar `saveDirCandidate(...).path`: true (existe, es una carpeta y se
+// puede escribir), false (no, o error) o 'timeout' (no contestó a tiempo: montaje inalcanzable).
+// Solo true usa la carpeta elegida. Devuelve {dir, notice}; `notice` es null o el cuerpo del aviso.
+export function resolveSaveDir(setting, defaultDir, home, probe) {
+    const {empty, path} = saveDirCandidate(setting, home);
+    if (empty)
+        return {dir: defaultDir, notice: null};
+    if (path !== null && probe === true)
+        return {dir: path, notice: null};
     return {dir: defaultDir, notice: `La carpeta elegida no está disponible; se usa ${defaultDir}.`};
 }

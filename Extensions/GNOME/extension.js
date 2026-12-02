@@ -15,13 +15,16 @@ import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, acceleratorNeedsUpdate, shortcutLabel, parseWindowList, recordArgv, lastTargetForApp, resolveLastTarget, TARGET_GONE_MESSAGE, appIsLastTarget, alertsToRaise, ALL_WINDOWS_LABEL, parseRequirements, emptyWindowsLabel, resolveSaveDir, SAVE_DIR_UNAVAILABLE_TITLE} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, acceleratorNeedsUpdate, shortcutLabel, parseWindowList, recordArgv, lastTargetForApp, resolveLastTarget, TARGET_GONE_MESSAGE, appIsLastTarget, alertsToRaise, ALL_WINDOWS_LABEL, parseRequirements, emptyWindowsLabel, resolveSaveDir, saveDirCandidate, SAVE_DIR_UNAVAILABLE_TITLE} from './lib.js';
 
 const STOP_TIMEOUT_SECONDS = 10;
 // Tras disable(): ventana máxima antes de forzar la salida de la CLI.
 const DETACH_TIMEOUT_SECONDS = 5;
 const SETTINGS_TIMEOUT_SECONDS = 5;
 const WINDOWS_TIMEOUT_SECONDS = 10;
+// Plazo de la comprobación de la carpeta de «Guardar en» (igual que ceibo-app): un montaje
+// inalcanzable cuenta como no disponible.
+const SAVE_DIR_PROBE_SECONDS = 2;
 // Sondeo de avisos de poco espacio / archivo grande durante la grabación.
 const ALERT_POLL_SECONDS = 30;
 // Comprobación de actualizaciones: a los ~10 s de habilitar y luego una vez al día.
@@ -39,17 +42,6 @@ function defaultRecordingsDir() {
     return GLib.build_filenamev([videos, 'Grabaciones']);
 }
 
-// ¿Existe, es una carpeta y se puede escribir? (consulta local y corta de Gio).
-function isUsableDir(path) {
-    try {
-        const info = Gio.File.new_for_path(path).query_info('standard::type,access::can-write',
-            Gio.FileQueryInfoFlags.NONE, null);
-        return info.get_file_type() === Gio.FileType.DIRECTORY &&
-            info.get_attribute_boolean('access::can-write');
-    } catch {
-        return false;
-    }
-}
 
 // Ejecuta un comando (argv, sin shell) y devuelve stdout; null si falla, si pasa el tiempo límite
 // (se fuerza la salida) o si se cancela. El temporizador se quita siempre al terminar.
@@ -153,6 +145,10 @@ export default class CeiboExtension extends Extension {
         this._flags = notifyFlags(null);
         // Ajuste `saveDir` de `ceibo-app settings` («Guardar en»; vacío = carpeta por defecto).
         this._saveDir = '';
+        // Última carpeta resuelta ({dir, notice}; la usa el sondeo de disco sin esperar) y las
+        // comprobaciones en curso ({timerId, cancellable}), que disable() cancela.
+        this._lastSaveDir = null;
+        this._saveDirProbes = new Set();
         this._killId = 0;
         this._cancellable = null;
         this._proc = null;
@@ -228,6 +224,13 @@ export default class CeiboExtension extends Extension {
             GLib.Source.remove(this._killId);
             this._killId = 0;
         }
+        for (const probe of this._saveDirProbes) {
+            if (probe.timerId)
+                GLib.Source.remove(probe.timerId);
+            probe.timerId = 0;
+            probe.cancellable.cancel();
+        }
+        this._saveDirProbes.clear();
         this._cancellable?.cancel();
         this._cancellable = null;
         this._source?.destroy();
@@ -574,14 +577,61 @@ export default class CeiboExtension extends Extension {
         }
     }
 
+    // ¿Existe, es una carpeta y se puede escribir? Asíncrono, nunca bloquea el hilo del Shell:
+    // true, false (no o error) o 'timeout' si no contesta en SAVE_DIR_PROBE_SECONDS (se cancela).
+    _probeDir(path) {
+        return new Promise(resolve => {
+            const probe = {timerId: 0, cancellable: new Gio.Cancellable()};
+            let settled = false;
+            const finish = value => {
+                if (settled)
+                    return;
+                settled = true;
+                if (probe.timerId)
+                    GLib.Source.remove(probe.timerId);
+                probe.timerId = 0;
+                this._saveDirProbes.delete(probe);
+                resolve(value);
+            };
+            this._saveDirProbes.add(probe);
+            probe.timerId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, SAVE_DIR_PROBE_SECONDS, () => {
+                probe.timerId = 0;
+                probe.cancellable.cancel();
+                finish('timeout');
+                return GLib.SOURCE_REMOVE;
+            });
+            Gio.File.new_for_path(path).query_info_async('standard::type,access::can-write',
+                Gio.FileQueryInfoFlags.NONE, GLib.PRIORITY_DEFAULT, probe.cancellable, (f, r) => {
+                    try {
+                        const info = f.query_info_finish(r);
+                        finish(info.get_file_type() === Gio.FileType.DIRECTORY &&
+                            info.get_attribute_boolean('access::can-write'));
+                    } catch {
+                        finish(false);
+                    }
+                });
+        });
+    }
+
     // La carpeta de «Guardar en» si está disponible; si no, la por defecto (`resolveSaveDir`).
-    _recordingsDir() {
-        return resolveSaveDir(this._saveDir, defaultRecordingsDir(), GLib.get_home_dir(), isUsableDir);
+    // Comprueba de forma asíncrona y guarda el resultado en `_lastSaveDir`; null si cambió la generación.
+    async _recordingsDir() {
+        const gen = this._gen;
+        const home = GLib.get_home_dir();
+        const {path} = saveDirCandidate(this._saveDir, home);
+        const probe = path === null ? false : await this._probeDir(path);
+        if (gen !== this._gen)
+            return null;
+        this._lastSaveDir = resolveSaveDir(this._saveDir, defaultRecordingsDir(), home, probe);
+        return this._lastSaveDir;
     }
 
     // `warn`: desde el menú se avisa si la carpeta elegida no está disponible (al grabar ya se avisó).
-    _openFolder(warn = false) {
-        const {dir, notice} = this._recordingsDir();
+    async _openFolder(warn = false) {
+        const resolved = await this._recordingsDir();
+        if (!resolved)
+            return;
+        const {dir, notice} = resolved;
         if (warn && notice)
             this._notify(SAVE_DIR_UNAVAILABLE_TITLE, notice);
         GLib.mkdir_with_parents(dir, 0o755);
@@ -691,12 +741,14 @@ export default class CeiboExtension extends Extension {
         this._notifySaved = flags.notifySaved;
         this._revealOnStop = flags.revealOnStop;
         this._flags = flags;
-        // `ceibo-app record` graba en la misma carpeta; el aviso se da una vez por inicio.
+        // `ceibo-app record` graba en la misma carpeta; el aviso se da una vez por inicio, sin demorar
+        // el arranque: la comprobación es asíncrona.
         if (settings)
             this._saveDir = settings.saveDir;
-        const saveNotice = this._recordingsDir().notice;
-        if (saveNotice)
-            this._notify(SAVE_DIR_UNAVAILABLE_TITLE, saveNotice);
+        this._recordingsDir().then(r => {
+            if (r?.notice && gen === this._gen)
+                this._notify(SAVE_DIR_UNAVAILABLE_TITLE, r.notice);
+        });
 
         let proc;
         try {
@@ -900,7 +952,10 @@ export default class CeiboExtension extends Extension {
     async _newestRecording(sinceUnix) {
         const gen = this._gen;
         try {
-            const dirPath = this._outputPath ? GLib.path_get_dirname(this._outputPath) : this._recordingsDir().dir;
+            const resolved = this._outputPath ? null : await this._recordingsDir();
+            if (!this._outputPath && !resolved)
+                return null;
+            const dirPath = this._outputPath ? GLib.path_get_dirname(this._outputPath) : resolved.dir;
             const dir = Gio.File.new_for_path(dirPath);
             const en = await new Promise((resolve, reject) => {
                 dir.enumerate_children_async('standard::name,time::modified',
@@ -1007,7 +1062,11 @@ export default class CeiboExtension extends Extension {
             return;
         this._polling = true;
         try {
-            const dir = this._outputPath ? GLib.path_get_dirname(this._outputPath) : this._recordingsDir().dir;
+            // Sin bloquear: la última carpeta conocida, y se refresca en segundo plano para la próxima vuelta.
+            if (!this._outputPath)
+                this._recordingsDir().catch(() => {});
+            const dir = this._outputPath ? GLib.path_get_dirname(this._outputPath)
+                : this._lastSaveDir?.dir ?? defaultRecordingsDir();
             const fsInfo = await this._queryInfo(Gio.File.new_for_path(dir), 'filesystem::free', true);
             const fileInfo = this._outputPath
                 ? await this._queryInfo(Gio.File.new_for_path(this._outputPath), 'standard::size', false)
