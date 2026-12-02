@@ -314,11 +314,13 @@ rs="$tmp/run-stub"; mkdir -p "$rs"
 cat > "$rs/gh" <<'EOF'
 #!/bin/bash
 printf 'gh %s\n' "$*" >> "$STUB_LOG"
+case "$*" in *"${STUB_GH_FAIL:-@never@}"*) echo "HTTP 502" >&2; exit 1 ;; esac
 case "$1 $2" in
   "api repos/o/r/releases/latest") echo "v2.0.0" ;;
   "release download") while [ $# -gt 0 ]; do [ "$1" = --output ] && cp "$STUB_SUMS" "$2"; shift; done ;;
-  "pr list") h=""; while [ $# -gt 0 ]; do [ "$1" = --head ] && h="$2"; shift; done
-     for o in $STUB_OPEN; do [ -z "$h" ] || [ "$o" = "$h" ] && echo "$o"; done ;;
+  "pr list") h=""; st=""; while [ $# -gt 0 ]; do case "$1" in --head) h="$2" ;; --state) st="$2" ;; esac; shift; done
+     case "$st" in open) list="$STUB_OPEN" ;; merged) list="$STUB_MERGED_PR" ;; *) echo "unexpected state $st" >&2; exit 9 ;; esac
+     for o in $list; do [ -z "$h" ] || [ "$o" = "$h" ] && echo "$o"; done ;;
   "pr create") ;;
   api\ repos/o/r/compare/*) b="${2#repos/o/r/compare/main...}"
      case " $STUB_MERGED " in *" $b "*) echo behind ;; *) echo ahead ;; esac ;;
@@ -365,7 +367,24 @@ run_case follow-up 2.0.0 1.0.0 "$sums" "" "brew/ceibo-cap-2.0.0 brew/ceibo-cap-2
 want_log follow-up "git checkout -b brew/ceibo-cap-2.0.0-3"
 want_log follow-up "git commit -m chore(brew): ceibo-cap 2.0.0 -- Formula/ceibo-cap.rb"
 want_log follow-up "gh pr create --base main --head brew/ceibo-cap-2.0.0-3 "
-nolog follow-up "--head brew/ceibo-cap-2.0.0 "
+nolog follow-up "--base main --head brew/ceibo-cap-2.0.0 "
 run_case open-follow-up 2.0.0 1.0.0 "$sums" "brew/ceibo-cap-2.0.0-2" "brew/ceibo-cap-2.0.0 brew/ceibo-cap-2.0.0-2" "brew/ceibo-cap-2.0.0"
 nolog open-follow-up "pr create"
+# Squash merges: a merged bot branch compares `ahead`, yet its merged PR makes it spent -> follow-up on -2.
+STUB_MERGED_PR="brew/ceibo-cap-2.0.0" run_case squash 2.0.0 1.0.0 "$sums" "" "brew/ceibo-cap-2.0.0" ""
+want_log squash "git checkout -b brew/ceibo-cap-2.0.0-2"
+want_log squash "gh pr create --base main --head brew/ceibo-cap-2.0.0-2 "; nolog squash "--base main --head brew/ceibo-cap-2.0.0 "
+# A closed, unmerged PR (no open, no merged PR, compare ahead) is a leftover: retry on the branch.
+run_case closed 1.0.0 1.0.0 "$sums" "" "brew/ceibo-cap-2.0.0" ""
+want_log closed "gh pr create --base main --head brew/ceibo-cap-2.0.0 "; nolog closed "git push"
+# A failed lookup never falls through to the retry path: non-zero exit, no PR.
+for fail in "pr list --head brew/ceibo-cap-2.0.0 --state merged" "compare/main...brew/ceibo-cap-2.0.0"; do
+  x="$tmp/run-fail"; rm -rf "$x"; brew_tree "$x" 1.0.0 1.0.0; log="$x.log"; : > "$log"
+  set +e
+  out="$(cd "$x" && PATH="$rs:$PATH" REPO=o/r STUB_LOG="$log" STUB_SUMS="$sums" STUB_OPEN="" STUB_REMOTE="brew/ceibo-cap-2.0.0" STUB_MERGED="" STUB_GH_FAIL="$fail" "$ub" run 2>&1)"
+  r=$?; set -e
+  [ "$r" != 0 ] || { echo "run lookup failure ($fail): exit 0" >&2; exit 1; }
+  case "$out" in *"Could not check whether brew/ceibo-cap-2.0.0 was merged"*) ;; *) echo "run lookup failure ($fail): wrong message '$out'" >&2; exit 1 ;; esac
+  nolog lookup-failure "pr create"
+done
 echo "release scripts: ok"

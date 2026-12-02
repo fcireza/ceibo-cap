@@ -157,9 +157,17 @@ apply() {
   [ -z "$skipped" ] || echo "skipped: $formula_file ($skipped)"
 }
 
-# merged <branch>: the branch tip is already in main (GitHub compare, no local history needed).
-merged() {
-  case "$(gh api "repos/$REPO/compare/main...$1" --jq '.status')" in behind|identical) return 0 ;; *) return 1 ;; esac
+# spent <branch>: exit 0 if the branch was already used, 1 if it is a leftover of a failed run. main is
+# squash-only, so ancestry cannot tell: a merged PR from that head is the signal; GitHub compare
+# (`behind`/`identical`) is only a secondary one. A failed lookup is a hard error, never "not merged".
+spent() {
+  local prs st
+  prs="$(gh pr list --head "$1" --state merged --json number --jq '.[].number')" \
+    || die "Could not check whether $1 was merged (gh pr list failed): stopping."
+  [ -z "$prs" ] || return 0
+  st="$(gh api "repos/$REPO/compare/main...$1" --jq '.status')" \
+    || die "Could not check whether $1 was merged (gh api compare failed): stopping."
+  case "$st" in behind|identical) return 0 ;; *) return 1 ;; esac
 }
 
 run() {
@@ -184,11 +192,11 @@ run() {
   [ -n "$files" ] || exit 0
   skip="$(printf '%s\n' "$out" | sed -n 's/^skipped: //p')"
   body="Points the Homebrew files ($files) at $tag (SHA-256 from the release's SHA256SUMS).${skip:+ Skipped: $skip.} Checks do not run on bot PRs: merge with your admin bypass."
-  # A branch already merged into main is spent: the follow-up uses <base>-2, -3, ... A branch that exists,
-  # is not merged and has no open PR is a run whose PR creation failed (retry-safe): open its PR.
+  # A spent branch (merged PR, see spent()) is skipped: the follow-up uses <base>-2, -3, ... A branch that
+  # exists with no open and no merged PR is a run whose PR creation failed (retry-safe): open its PR.
   branch="$base"; n=1
   while git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; do
-    if ! merged "$branch"; then
+    if ! spent "$branch"; then
       gh pr create --base main --head "$branch" --title "$title" --body "$body"
       exit 0
     fi

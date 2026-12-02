@@ -79,10 +79,12 @@ The cask must have exactly one `version "X.Y.Z"` and one 64-hex `sha256` line at
 run fails and edits nothing (it is the macOS channel).
 
 While a PR for the version is open (`brew/ceibo-cap-<v>` or a follow-up), the run does nothing: the formula
-follows on a later run once that PR is merged. If the version's branch already exists and is merged into
-main (for example the cask went first and the Linux assets landed later), the follow-up goes on a fresh
-branch `brew/ceibo-cap-<v>-2` (then `-3`, ...). A branch that exists, is not merged and has no open PR is a
-run whose PR creation failed: the run opens its PR. Re-run the workflow by hand
+follows on a later run once that PR is merged. If the version's branch already exists and was merged (main is squash-only, so this
+is decided by the branch having a merged PR, with GitHub's compare `behind`/`identical` as a secondary
+signal; for example the cask went first and the Linux assets landed later), the follow-up goes on a fresh
+branch `brew/ceibo-cap-<v>-2` (then `-3`, ...). A branch that exists with no open and no merged PR (none, or
+only closed unmerged ones) is a run whose PR creation failed: the run opens its PR. If GitHub cannot answer
+those lookups the run fails instead of guessing. Re-run the workflow by hand
 (`gh workflow run "Update cask"`) to pick up a skipped formula.
 
 Each file is updated only when it is behind; neither is ever moved backwards, and nothing happens when
