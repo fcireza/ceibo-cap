@@ -160,4 +160,43 @@ for pair in "2.35 2.35 0" "2.34 2.35 0" "2.36 2.35 1" "2.10 2.9 1" "2.9 2.10 0";
   if "$here/../linux/build.sh" --glibc-above "$1" "$2"; then r=1; else r=0; fi
   [ "$r" = "$3" ] || { echo "--glibc-above $1 $2: wanted $3, got $r" >&2; exit 1; }
 done
+# --glibc-above with a missing argument: usage on stderr, exit 2.
+for args in "" "2.35"; do
+  set +e; err="$("$here/../linux/build.sh" --glibc-above $args 2>&1 >/dev/null)"; r=$?; set -e
+  [ "$r" = 2 ] || { echo "--glibc-above '$args': wanted exit 2, got $r" >&2; exit 1; }
+  case "$err" in *"usage: build.sh --glibc-above"*) ;; *) echo "--glibc-above '$args': no usage, got '$err'" >&2; exit 1 ;; esac
+done
+# --- Linux glibc gate: build.sh --check-glibc <binary> runs `objdump -T` from PATH (stubbed) --
+# A `cargo` stub that fails guards against a hook falling through to a real build.
+stub="$tmp/glibc-stub"; mkdir -p "$stub"
+printf '#!/bin/sh\necho "cargo must not run" >&2; exit 99\n' > "$stub/cargo"
+# Minimal PATH without objdump nor cargo, for the "objdump missing" cases.
+bare="$tmp/glibc-bare"; mkdir -p "$bare"
+for t in bash env grep sed sort tail dirname; do ln -sf "$(command -v "$t")" "$bare/$t"; done
+chmod +x "$stub/cargo"
+# check_glibc <label> <path> <objdump output|FAIL|MISSING> <max|-> <wanted exit> <wanted text>
+check_glibc() {
+  local p="$stub:$PATH"
+  case "$3" in
+    FAIL) printf '#!/bin/sh\necho boom >&2; exit 3\n' > "$stub/objdump" ;;
+    MISSING) p="$bare" ;;
+    *) printf '#!/bin/sh\ncat <<EOF\n%s\nEOF\n' "$3" > "$stub/objdump" ;;
+  esac
+  [ ! -f "$stub/objdump" ] || chmod +x "$stub/objdump"
+  set +e
+  if [ "$4" = - ]; then out="$(env -u CEIBO_GLIBC_MAX PATH="$p" "$here/../linux/build.sh" --check-glibc /x/ceibo-app 2>&1)"
+  else out="$(CEIBO_GLIBC_MAX="$4" PATH="$p" "$here/../linux/build.sh" --check-glibc /x/ceibo-app 2>&1)"; fi
+  r=$?; set -e
+  [ "$r" = "$5" ] || { echo "check-glibc $1: wanted exit $5, got $r ($out)" >&2; exit 1; }
+  case "$out" in *"$6"*) ;; *) echo "check-glibc $1: wanted '$6', got '$out'" >&2; exit 1 ;; esac
+}
+check_glibc "above baseline" x "$glibc_sample" 2.33 1 "ceibo-app needs GLIBC_2.34, above the baseline 2.33"
+check_glibc "at baseline" x "$glibc_sample" 2.34 0 "ceibo-app needs GLIBC_2.34 (baseline: 2.34)"
+check_glibc "below baseline" x "$glibc_sample" 2.35 0 "ceibo-app needs GLIBC_2.34 (baseline: 2.35)"
+check_glibc "set, no symbol" x "no versions here" 2.35 1 "No GLIBC_x.y symbol found in ceibo-app"
+check_glibc "set, objdump fails" x FAIL 2.35 1 "objdump failed or is missing; cannot enforce the GLIBC baseline 2.35"
+check_glibc "set, objdump missing" x MISSING 2.35 1 "objdump failed or is missing; cannot enforce the GLIBC baseline 2.35"
+check_glibc "unset, objdump fails" x FAIL - 0 "Notice: objdump failed or is missing; GLIBC version not reported"
+check_glibc "unset, objdump missing" x MISSING - 0 "Notice: objdump failed or is missing; GLIBC version not reported"
+check_glibc "unset, symbol" x "$glibc_sample" - 0 "ceibo-app needs GLIBC_2.34 (baseline: not enforced)"
 echo "release scripts: ok"
