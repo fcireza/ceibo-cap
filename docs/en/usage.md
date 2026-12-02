@@ -31,9 +31,11 @@ While recording, the menu shows **Detener grabación mm:ss** (Stop recording; th
 
 | System | Default folder |
 | --- | --- |
-| macOS | `~/Movies/Grabaciones` (can be changed in Settings → General → Save to) |
+| macOS | `~/Movies/Grabaciones` |
 | Windows | `Videos\Grabaciones` |
 | Linux | the XDG Videos folder, inside `Grabaciones` |
+
+On all three systems it can be changed in Settings → General → Save to (**Cambiar…**). **Abrir carpeta de grabaciones** opens that folder; when it is not available, the default one with a notice.
 
 Files are named `ceibo-YYYY-MM-DD_HH-mm-ss.mp4`.
 

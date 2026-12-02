@@ -30,12 +30,12 @@ Si cambiás a mano un valor de Video o Sonido, la calidad pasa a **Personalizada
 | General | Atajo | editable; ⌥⌘R en macOS, Ctrl+Alt+R en Windows y Linux. **macOS:** clic en la tecla, presioná la combinación nueva (hace falta ⌘, ⌥ o ⌃; Esc cancela) y **Guardar**; ⌘Q, ⌘W, ⌘H y ⌘M están reservados por el sistema. **Windows y Linux:** clic en la tecla y pulsá la combinación (al menos Ctrl, Alt o Super; Esc cancela), o `ceibo-app settings set shortcut "Ctrl+Shift+K"` (modificadores Ctrl, Alt, Shift, Super y una letra, un dígito o F1–F12; si no es válido sale con código 2). En GNOME la extensión lo sigue. **Restablecer** vuelve al predeterminado | ⌥⌘R (macOS), Ctrl+Alt+R (Windows y Linux) |
 | General | Abrir al iniciar sesión | sí / no | no |
 | General | Actualizaciones (automáticas: se instalan al cerrar la app) | sí / no | no |
-| General | Guardar en | carpeta de destino (solo macOS) | `~/Movies/Grabaciones` |
+| General | Guardar en | carpeta de destino: **Cambiar…** abre el selector de carpetas del sistema (macOS: Finder; Windows: el diálogo de carpetas; Linux: `zenity` o, si no está, `kdialog`; sin ninguno, la ventana ofrece escribir la ruta completa). Como los demás ajustes, se aplica con **Guardar** y **Cancelar** lo deshace. Se guarda como `recordingsPath` (macOS) o `saveDir` (Windows y Linux; vacío = la carpeta por defecto) | `~/Movies/Grabaciones` (macOS), `Videos\Grabaciones` (Windows), la carpeta de Videos de XDG + `Grabaciones` (Linux) |
 | General | Mostrar la carpeta al detener | al guardar la grabación abre su carpeta: Finder con el archivo seleccionado (macOS), el Explorador con el archivo seleccionado (Windows) o el gestor de archivos en la carpeta (Linux). `ceibo-app settings set reveal-on-stop on\|off` | activado |
 
-La extensión de GNOME sigue estos mismos ajustes: también muestra la carpeta al detener y avisa de poco espacio en disco y de archivos muy grandes.
+La extensión de GNOME sigue estos mismos ajustes: también muestra la carpeta al detener, abre y vigila (poco espacio en disco) la carpeta de **Guardar en** y avisa de poco espacio en disco y de archivos muy grandes.
 
-Si la carpeta elegida en macOS se borra o se desmonta, Ceibo Cap vuelve a la carpeta por defecto y lo avisa una vez.
+Si la carpeta elegida se borra, se desmonta o no se puede escribir, Ceibo Cap graba en la carpeta por defecto y avisa «Carpeta no disponible · La carpeta elegida no está disponible; se usa <carpeta por defecto>.»: macOS una vez por apertura de la app; Windows, Linux y la extensión de GNOME en cada grabación que empieza (`ceibo-app record` lo escribe en stderr como `Aviso: …`). El ajuste no se borra: cuando la carpeta vuelve, se usa otra vez. En Windows y Linux una carpeta que no existe no se crea (macOS sí la crea si puede).
 
 Los interruptores **Audio del sistema** y **Micrófono** del menú son atajos a los mismos ajustes.
 
