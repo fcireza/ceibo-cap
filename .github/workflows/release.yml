@@ -153,7 +153,8 @@ jobs:
   build-linux:
     if: ${{ needs.prepare.outputs.release == 'true' && vars.BUILD_LINUX == 'true' }}
     needs: prepare
-    runs-on: ubuntu-latest
+    # Older glibc baseline (22.04 = glibc 2.35) so the binary runs on current mainstream distros, not only the newest.
+    runs-on: ubuntu-22.04
     timeout-minutes: 30
     permissions:
       contents: read
@@ -170,6 +171,7 @@ jobs:
       - name: Build (expects ./Builds/linux/build.sh to write the packages into ./Builds/out/dist)
         env:
           CEIBO_VERSION: ${{ needs.prepare.outputs.version }}
+          CEIBO_GLIBC_MAX: "2.35"
         run: ./Builds/linux/build.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
