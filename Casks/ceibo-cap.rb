@@ -1,6 +1,6 @@
 cask "ceibo-cap" do
-  version "0.9.3"
-  sha256 "3d804131970e4de95a4122fcedc64d71155adbe1ba1500d5f6236362ea26f2e3"
+  version "0.9.4"
+  sha256 "b1fed3c231cf583bfd50d0920ca3b3b8bdb7f62303d1c78ff7c345a075d52ed1"
 
   url "https://github.com/fcireza/ceibo-cap/releases/download/v#{version}/CeiboCap-#{version}.dmg"
   name "Ceibo Cap"

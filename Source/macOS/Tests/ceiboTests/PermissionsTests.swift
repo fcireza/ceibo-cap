@@ -129,3 +129,40 @@ import Testing
         #expect(shouldAcceptToggle(now: t.addingTimeInterval(2), last: t, window: 0.4))
     }
 }
+
+@Suite struct HiddenMenuItemsTests {
+    private static let mics: [MicrophoneAccess] = [.authorized, .denied, .notDetermined, .restricted]
+
+    /// Every combination: «Audio del sistema» hides exactly when screen recording is missing, «Micrófono» exactly when
+    /// the microphone is not authorized (not determined counts as missing).
+    @Test func everyCombination() {
+        for screen in [true, false] {
+            for mic in Self.mics {
+                let h = hiddenMenuItems(screenRecording: screen, microphone: mic)
+                #expect(h.contains(.systemAudio) == !screen)
+                #expect(h.contains(.microphone) == (mic != .authorized))
+            }
+        }
+    }
+
+    /// One rule for both places: a menu item hides exactly when its Settings counterpart hides.
+    @Test func followsTheSettingsRule() {
+        for screen in [true, false] {
+            for mic in Self.mics {
+                for n in [NotificationAccess.authorized, .denied, .notDetermined, .other] {
+                    let s = hiddenSettings(screenRecording: screen, microphone: mic, notifications: n)
+                    let m = hiddenMenuItems(screenRecording: screen, microphone: mic)
+                    #expect(m.contains(.systemAudio) == s.contains(.sound))
+                    #expect(m.contains(.microphone) == s.contains(.microphoneRow))
+                }
+            }
+        }
+    }
+
+    @Test func extremes() {
+        #expect(hiddenMenuItems(screenRecording: true, microphone: .authorized).isEmpty)
+        #expect(hiddenMenuItems(screenRecording: false, microphone: .notDetermined) == [.systemAudio, .microphone])
+        #expect(hiddenMenuItems(screenRecording: false, microphone: .authorized) == [.systemAudio])
+        #expect(hiddenMenuItems(screenRecording: true, microphone: .denied) == [.microphone])
+    }
+}
