@@ -199,4 +199,98 @@ check_glibc "set, objdump missing" x MISSING 2.35 1 "objdump failed or is missin
 check_glibc "unset, objdump fails" x FAIL - 0 "Notice: objdump failed or is missing; GLIBC version not reported"
 check_glibc "unset, objdump missing" x MISSING - 0 "Notice: objdump failed or is missing; GLIBC version not reported"
 check_glibc "unset, symbol" x "$glibc_sample" - 0 "ceibo-app needs GLIBC_2.34 (baseline: not enforced)"
+# --- update-brew.sh: cask + formula update logic (no network, no git: `apply` edits a fixture tree) --
+ub="$here/update-brew.sh"
+for v in 1.2.3 10.0.0; do "$ub" validate-version "$v" || { echo "valid version $v refused" >&2; exit 1; }; done
+for v in v1.2.3 1.2 1.2.3-rc1 "" "1.2.3 "; do
+  if "$ub" validate-version "$v" 2>/dev/null; then echo "invalid version '$v' accepted" >&2; exit 1; fi
+done
+"$ub" is-newer 0.9.8 0.9.10 || { echo "0.9.10 should be newer than 0.9.8" >&2; exit 1; }
+for pair in "1.0.0 1.0.0" "1.0.0 0.9.9" "0.9.10 0.9.8"; do
+  if "$ub" is-newer $pair; then echo "is-newer $pair should refuse (never backwards)" >&2; exit 1; fi
+done
+h1=$(printf 'a%.0s' $(seq 64)); h2=$(printf 'b%.0s' $(seq 64)); h3=$(printf 'c%.0s' $(seq 64)); h0=$(printf '0%.0s' $(seq 64))
+sums="$tmp/SHA256SUMS"
+printf '%s  CeiboCap-2.0.0.dmg\n%s  ceibo-2.0.0-linux-x86_64.tar.gz\n%s  ceibo-2.0.0-gnome-extension.zip\n%s  xCeiboCap-2.0.0.dmg\n' "$h1" "$h2" "$h3" "$h0" > "$sums"
+[ "$("$ub" sha "$sums" CeiboCap-2.0.0.dmg)" = "$h1" ] || { echo "sha lookup failed" >&2; exit 1; }
+[ "$("$ub" sha "$sums" ceibo-2.0.0-gnome-extension.zip)" = "$h3" ] || { echo "sha lookup (zip) failed" >&2; exit 1; }
+if "$ub" sha "$sums" CeiboCap-9.9.9.dmg >/dev/null 2>&1; then echo "sha of a missing line should fail" >&2; exit 1; fi
+if "$ub" sha "$sums" 'CeiboCap-2.0.0.dm.' >/dev/null 2>&1; then echo "sha lookup must be literal, not a regex" >&2; exit 1; fi
+# brew_tree <dir> <cask version> <formula version|none>: a fixture checkout.
+brew_tree() {
+  mkdir -p "$1/Casks"
+  cp "$here/../../Casks/ceibo-cap.rb" "$1/Casks/ceibo-cap.rb"
+  sed -i.bak -E "s/^  version \".*\"$/  version \"$2\"/" "$1/Casks/ceibo-cap.rb"; rm -f "$1/Casks/ceibo-cap.rb.bak"
+  [ "$3" = none ] && return 0
+  mkdir -p "$1/Formula"
+  cat > "$1/Formula/ceibo-cap.rb" <<EOF
+class CeiboCap < Formula
+  desc "Screen recorder"
+  url "https://github.com/fcireza/ceibo-cap/releases/download/v$3/ceibo-$3-linux-x86_64.tar.gz"
+  sha256 "$h0"
+
+  resource "gnome-extension" do
+    url "https://github.com/fcireza/ceibo-cap/releases/download/v$3/ceibo-$3-gnome-extension.zip"
+    sha256 "$h0"
+  end
+end
+EOF
+}
+# apply_ok <label> <dir> <sums> <wanted stdout>
+apply_ok() {
+  set +e; out="$("$ub" apply 2.0.0 "$3" "$2" 2>&1)"; r=$?; set -e
+  [ "$r" = 0 ] || { echo "apply $1: exit $r ($out)" >&2; exit 1; }
+  case "$out" in *"$4"*) ;; *) echo "apply $1: wanted '$4', got '$out'" >&2; exit 1 ;; esac
+}
+b="$tmp/brew-both"; brew_tree "$b" 1.0.0 1.0.0
+apply_ok both "$b" "$sums" "updated: Casks/ceibo-cap.rb Formula/ceibo-cap.rb"
+grep -qx "  version \"2.0.0\"" "$b/Casks/ceibo-cap.rb" && grep -qx "  sha256 \"$h1\"" "$b/Casks/ceibo-cap.rb" || { echo "cask not updated" >&2; exit 1; }
+rel="https://github.com/fcireza/ceibo-cap/releases/download/v2.0.0"
+grep -qx "  url \"$rel/ceibo-2.0.0-linux-x86_64.tar.gz\"" "$b/Formula/ceibo-cap.rb" && grep -qx "  sha256 \"$h2\"" "$b/Formula/ceibo-cap.rb" \
+  && grep -qx "    url \"$rel/ceibo-2.0.0-gnome-extension.zip\"" "$b/Formula/ceibo-cap.rb" \
+  && grep -qx "    sha256 \"$h3\"" "$b/Formula/ceibo-cap.rb" || { echo "formula not updated: $(cat "$b/Formula/ceibo-cap.rb")" >&2; exit 1; }
+! grep -q '1\.0\.0\|version' "$b/Formula/ceibo-cap.rb" || { echo "formula kept an old version or gained a version line" >&2; exit 1; }
+apply_ok "nothing to do" "$b" "$sums" "nothing to do"
+cp "$b/Casks/ceibo-cap.rb" "$tmp/cask.snap"; cp "$b/Formula/ceibo-cap.rb" "$tmp/formula.snap"
+set +e; "$ub" apply 1.5.0 "$sums" "$b" >/dev/null 2>&1; set -e        # an older release never moves anything back
+cmp -s "$b/Casks/ceibo-cap.rb" "$tmp/cask.snap" && cmp -s "$b/Formula/ceibo-cap.rb" "$tmp/formula.snap" || { echo "apply moved backwards" >&2; exit 1; }
+lin="$tmp/SHA256SUMS.nolinux"; grep -v 'gnome-extension' "$sums" > "$lin"
+c="$tmp/brew-noassets"; brew_tree "$c" 1.0.0 1.0.0
+apply_ok "linux assets missing" "$c" "$lin" "updated: Casks/ceibo-cap.rb"
+grep -qx '  version "2.0.0"' "$c/Casks/ceibo-cap.rb" || { echo "cask not updated when linux assets missing" >&2; exit 1; }
+grep -q '/v1.0.0/ceibo-1.0.0-linux' "$c/Formula/ceibo-cap.rb" && ! grep -q "$h2" "$c/Formula/ceibo-cap.rb" || { echo "formula touched without linux assets" >&2; exit 1; }
+f="$tmp/brew-formula-behind"; brew_tree "$f" 2.0.0 1.0.0; cp "$f/Casks/ceibo-cap.rb" "$tmp/cask2.snap"
+apply_ok "formula only behind" "$f" "$sums" "updated: Formula/ceibo-cap.rb"
+cmp -s "$f/Casks/ceibo-cap.rb" "$tmp/cask2.snap" || { echo "current cask was edited" >&2; exit 1; }
+grep -q '/v2.0.0/ceibo-2.0.0-linux-x86_64.tar.gz"$' "$f/Formula/ceibo-cap.rb" || { echo "behind formula not updated" >&2; exit 1; }
+k="$tmp/brew-cask-only"; brew_tree "$k" 1.0.0 none
+apply_ok "no formula file" "$k" "$sums" "updated: Casks/ceibo-cap.rb"
+[ ! -e "$k/Formula" ] || { echo "formula created out of nothing" >&2; exit 1; }
+nodmg="$tmp/SHA256SUMS.nodmg"; grep -v 'CeiboCap-2' "$sums" > "$nodmg"
+m="$tmp/brew-nodmg"; brew_tree "$m" 1.0.0 1.0.0; cp "$m/Formula/ceibo-cap.rb" "$tmp/formula3.snap"
+set +e; out="$("$ub" apply 2.0.0 "$nodmg" "$m" 2>&1)"; r=$?; set -e
+[ "$r" != 0 ] || { echo "apply should fail when the cask is behind and the dmg has no sha" >&2; exit 1; }
+case "$out" in *"No SHA-256 for CeiboCap-2.0.0.dmg"*) ;; *) echo "wrong error: $out" >&2; exit 1 ;; esac
+cmp -s "$m/Formula/ceibo-cap.rb" "$tmp/formula3.snap" || { echo "formula edited before a failing cask lookup" >&2; exit 1; }
+# A formula that breaks the contract never blocks the cask: warning, formula skipped byte-identical, cask updated.
+bad_formula() { # <label> <sed expression> <wanted reason>
+  local x="$tmp/brew-bad-$1"; brew_tree "$x" 1.0.0 1.0.0
+  sed -i.bak -E "$2" "$x/Formula/ceibo-cap.rb"; rm -f "$x/Formula/ceibo-cap.rb.bak"
+  cp "$x/Formula/ceibo-cap.rb" "$tmp/bad.snap"
+  set +e; out="$("$ub" apply 2.0.0 "$sums" "$x" 2>&1)"; r=$?; set -e
+  [ "$r" = 0 ] || { echo "bad formula $1: exit $r ($out)" >&2; exit 1; }
+  case "$out" in *"::warning::"*"$3"*) ;; *) echo "bad formula $1: wanted warning '$3', got '$out'" >&2; exit 1 ;; esac
+  case "$out" in *"updated: Casks/ceibo-cap.rb"*"skipped: Formula/ceibo-cap.rb ("*"$3"*) ;; *) echo "bad formula $1: wanted cask updated + formula skipped, got '$out'" >&2; exit 1 ;; esac
+  grep -qx '  version "2.0.0"' "$x/Casks/ceibo-cap.rb" || { echo "bad formula $1: cask not updated" >&2; exit 1; }
+  cmp -s "$x/Formula/ceibo-cap.rb" "$tmp/bad.snap" || { echo "bad formula $1: formula edited" >&2; exit 1; }
+}
+bad_formula version-line 's/^  sha256 (.*)$/  version "1.0.0"\n  sha256 \1/' "unexpected version line"
+bad_formula interp-url 's|v1\.0\.0/ceibo-1\.0\.0-linux|v#{version}/ceibo-#{version}-linux|' "expected one class-level url"
+bad_formula no-res-sha 's/^    sha256 .*$//' "expected one sha256 line inside resource"
+bad_formula res-url-mismatch 's|v1\.0\.0/ceibo-1\.0\.0-gnome|v0.9.0/ceibo-0.9.0-gnome|' "expected one gnome-extension url"
+bad_formula short-sha 's/^  sha256 "0(0*)"$/  sha256 "\1"/' "expected one class-level sha256 line"
+bad_formula long-res-sha 's/^    sha256 "(0*)"$/    sha256 "\10"/' "expected one sha256 line inside resource"
+# Missing Linux assets also report the skip (it ends up in the PR body).
+case "$("$ub" apply 2.0.0 "$lin" "$(b2="$tmp/brew-noassets2"; brew_tree "$b2" 1.0.0 1.0.0; echo "$b2")" 2>&1)" in
+  *"::warning::"*"skipped: Formula/ceibo-cap.rb (Linux assets"*) ;; *) echo "missing linux assets: no warning/skip line" >&2; exit 1 ;; esac
 echo "release scripts: ok"

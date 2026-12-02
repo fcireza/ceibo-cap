@@ -61,6 +61,25 @@ gh api "repos/fcireza/ceibo-cap/actions/runs/<run-id>/attempts/<attempt>/jobs?pe
   | RUN_ATTEMPT=<attempt> ./Builds/release/should-rerun-failed.sh
 ```
 
+## Homebrew cask and formula update
+
+After every successful Release run (or by hand: `gh workflow run "Update cask"`), the **Update cask**
+workflow runs `Builds/release/update-brew.sh run`. It reads the latest stable release and opens one bot
+PR, branch `brew/ceibo-cap-<v>`, title `chore(brew): ceibo-cap <v>`, that updates:
+
+- `Casks/ceibo-cap.rb` (macOS): version and the SHA-256 of `CeiboCap-<v>.dmg`;
+- `Formula/ceibo-cap.rb` (Linux), only when the file exists: the url and SHA-256 of
+  `ceibo-<v>-linux-x86_64.tar.gz` and, in the `gnome-extension` resource, of `ceibo-<v>-gnome-extension.zip`.
+  The formula has no `version` line: its version is read from the class-level url (`/v<v>/ceibo-<v>-…`), and a
+  formula that does not follow that shape (both urls on the same literal version, one 64-hex sha256 each), or
+  whose Linux assets are not in the release's `SHA256SUMS`, is left untouched and skipped with a `::warning::`;
+  the cask still updates and the PR body says the formula was skipped and why. macOS never waits on the formula.
+
+Each file is updated only when it is behind; neither is ever moved backwards, and nothing happens when
+both are current. Checksums come from `SHA256SUMS`. Checks do not run on bot PRs: merge with your admin
+bypass. To preview offline: `./Builds/release/update-brew.sh apply <v> <SHA256SUMS file> <checkout>`
+(it edits the files under `<checkout>`).
+
 ## Keeping macOS permissions across updates
 
 macOS identifies an app by its code signature. An ad-hoc signature changes with every build, so the
