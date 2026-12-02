@@ -37,9 +37,16 @@ sha_of() {
   printf '%s\n' "$s"
 }
 
-# The class-level `  version "X"` of the cask (2-space indent).
-current_version() {
-  sed -n 's/^  version "\(.*\)"$/\1/p' "$1"
+# cask_version <file>: checks the cask contract (one `  version "X.Y.Z"`, one `  sha256 "<64 hex>"`, no
+# other line starting with those words at that indent) and prints X.Y.Z; dies otherwise (hard error).
+cask_version() {
+  local f="$1" v
+  [ "$(grep -c '^  version ' "$f" || true)" = 1 ] \
+    && v="$(sed -n -E 's/^  version "([0-9]+[.][0-9]+[.][0-9]+)"$/\1/p' "$f")" && [ -n "$v" ] \
+    || die "$f: expected one class-level version \"X.Y.Z\" line"
+  [ "$(grep -c '^  sha256 ' "$f" || true)" = 1 ] && grep -Eq '^  sha256 "[0-9a-f]{64}"$' "$f" \
+    || die "$f: expected one class-level sha256 line with 64 hex characters"
+  echo "$v"
 }
 
 # replace_in <file> <awk program> [awk -v args...]: rewrite through a temp file next to the target.
@@ -71,6 +78,15 @@ formula_count() {
     END { print c + 0 }' "$1"
 }
 
+# formula_eq <file> <class|res> <line>: lines equal to <line> (literal: no regex, no backslash escapes).
+formula_eq() {
+  awk -v where="$2" -v want="$3" '
+    /^  resource "gnome-extension" do$/ { r = 1; next }
+    r && /^  end$/ { r = 0; next }
+    ((where == "res") == (r == 1)) && $0 == want { c++ }
+    END { print c + 0 }' "$1"
+}
+
 # formula_version <file>: checks the contract and prints X.Y.Z; otherwise prints what is wrong and returns 1.
 formula_version() {
   local f="$1" n v ve
@@ -89,7 +105,7 @@ formula_version() {
   [ "$n" = 1 ] && [ "$(formula_count "$f" res '^    sha256 "[0-9a-f]+"$' 77)" = 1 ] \
     || { echo "expected one sha256 line inside resource \"gnome-extension\" with 64 hex characters"; return 1; }
   n="$(formula_count "$f" res '^    url "')"
-  [ "$n" = 1 ] && [ "$(formula_count "$f" res "^    url \"$rel_base/v$ve/ceibo-$ve-gnome-extension\\.zip\"\$")" = 1 ] \
+  [ "$n" = 1 ] && [ "$(formula_eq "$f" res "    url \"$rel_base/v$ve/ceibo-$ve-gnome-extension.zip\"")" = 1 ] \
     || { echo "expected one gnome-extension url \"$rel_base/v$ve/ceibo-$ve-gnome-extension.zip\" inside resource \"gnome-extension\""; return 1; }
   echo "$ve"
 }
@@ -110,7 +126,7 @@ apply() {
   local version="$1" sums="$2" root="$3" cur cask_sha="" tar_sha="" zip_sha="" updated=""
   local do_cask=0 do_formula=0 skipped=""
   validate_version "$version" || die "Unexpected version: $version"
-  cur="$(current_version "$root/$cask_file")"
+  cur="$(cask_version "$root/$cask_file")" || exit 1
   if is_newer "$cur" "$version"; then
     cask_sha="$(sha_of "$sums" "CeiboCap-$version.dmg")" || die "No SHA-256 for CeiboCap-$version.dmg in SHA256SUMS"
     do_cask=1
@@ -141,30 +157,43 @@ apply() {
   [ -z "$skipped" ] || echo "skipped: $formula_file ($skipped)"
 }
 
+# merged <branch>: the branch tip is already in main (GitHub compare, no local history needed).
+merged() {
+  case "$(gh api "repos/$REPO/compare/main...$1" --jq '.status')" in behind|identical) return 0 ;; *) return 1 ;; esac
+}
+
 run() {
   : "${REPO:?REPO is required}"
-  local tag version sums out files skip branch title body
+  local tag version sums out files skip base branch n open title body
   tag="$(gh api "repos/$REPO/releases/latest" --jq '.tag_name')"   # newest published, non-prerelease
   version="${tag#v}"
   validate_version "$version" || die "Unexpected tag: $tag"
   sums="$(mktemp)"
   gh release download "$tag" --repo "$REPO" --pattern SHA256SUMS --output "$sums" --clobber
-  branch="brew/ceibo-cap-$version"
+  base="brew/ceibo-cap-$version"
   title="chore(brew): ceibo-cap $version"
-  # Retry-safe: the branch may exist from a run whose PR creation failed; only an open PR ends the job.
-  if [ -n "$(gh pr list --head "$branch" --state open --json number --jq '.[].number')" ]; then
-    echo "A PR for $branch is already open."; exit 0
-  fi
+  # Any open PR for this version (brew/ceibo-cap-<v> or a follow-up -<n>) ends the job: a later run, after it
+  # is merged, opens the follow-up (for example the formula once the Linux assets land).
+  open="$(gh pr list --state open --json headRefName --jq '.[].headRefName')"
+  for b in $open; do
+    case "$b" in "$base"|"$base"-[0-9]*) echo "A PR for $b is already open."; exit 0 ;; esac
+  done
   out="$(apply "$version" "$sums" .)"
   echo "$out"
   files="$(printf '%s\n' "$out" | sed -n 's/^updated: //p')"
   [ -n "$files" ] || exit 0
   skip="$(printf '%s\n' "$out" | sed -n 's/^skipped: //p')"
   body="Points the Homebrew files ($files) at $tag (SHA-256 from the release's SHA256SUMS).${skip:+ Skipped: $skip.} Checks do not run on bot PRs: merge with your admin bypass."
-  if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
-    gh pr create --base main --head "$branch" --title "$title" --body "$body"
-    exit 0
-  fi
+  # A branch already merged into main is spent: the follow-up uses <base>-2, -3, ... A branch that exists,
+  # is not merged and has no open PR is a run whose PR creation failed (retry-safe): open its PR.
+  branch="$base"; n=1
+  while git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; do
+    if ! merged "$branch"; then
+      gh pr create --base main --head "$branch" --title "$title" --body "$body"
+      exit 0
+    fi
+    n=$((n + 1)); branch="$base-$n"
+  done
   git config user.name "github-actions[bot]"
   git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
   git checkout -b "$branch"
