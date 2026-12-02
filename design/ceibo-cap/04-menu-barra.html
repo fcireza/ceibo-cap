@@ -30,6 +30,9 @@ kbd{font:12px ui-monospace,Menlo,monospace}
 .menu .submenu{display:none;position:absolute;right:calc(100% + 4px);top:-6px;min-width:170px;background:var(--menu);border:1px solid var(--line);border-radius:10px;padding:5px;list-style:none;margin:0;box-shadow:0 14px 40px rgba(0,0,0,.4);z-index:5}
 .menu li.sub:hover>.submenu,.menu li.sub:focus-within>.submenu{display:block}
 .menu .submenu{color:var(--text)}/* el padre resaltado pone el texto blanco: sin esto los ítems del submenú se ven blancos sobre claro */
+.menu li.sub.open>.submenu{display:block}
+.menu li[aria-disabled=true]{color:var(--muted)}.menu li[aria-disabled=true]:hover{background:none;color:var(--muted)}
+.os{font-weight:500;font-size:11px;opacity:.85}
 .menu .submenu li{padding-left:24px}.menu .submenu li svg{width:15px;height:15px;margin-left:auto;opacity:.8}
 </style></head><body>
 <figure aria-label="Menú sin grabar">
@@ -53,6 +56,37 @@ kbd{font:12px ui-monospace,Menlo,monospace}
  </ul>
  <p class="note"><b>Grabar una app</b> lista cada app una sola vez; si tiene más de una ventana (por ejemplo dos de Chrome), se despliega con una entrada por ventana, por su título (en un navegador, el de la pestaña activa). <b>Todas las ventanas</b> existe en macOS, Windows y Linux (en Windows y Linux X11 graba el área de pantalla que cubre todas las ventanas visibles de la app, así que también sale lo que haya dentro de esa área). Una app con una sola ventana se graba directo.</p>
  <p class="note"><b>El mismo menú en macOS, Windows y Linux/GNOME</b> (cambian los atajos: ⌘ en Mac, Ctrl en los otros; y «Todas las ventanas» graba un área en Windows y Linux, y la app en macOS). <strong>Grabar</strong> y <strong>Detener</strong> muestran el atajo guardado en Ajustes (editable), para que se sepa que existe. Clic izquierdo en el ícono: graba lo último elegido (en Linux sin extensión el clic abre el menú y el primer ítem graba). Clic derecho: este menú. Calidad, General, Sonido, Video y Notificaciones viven en <b>Ajustes…</b>. El último archivo se abre desde el aviso «Grabación guardada» o desde la carpeta. <b>«Actualizar a 0.2.0 ●»</b> aparece solo cuando hay una versión nueva (con un punto naranja) y no se muestra mientras grabás; un clic abre la descarga.</p>
+</figure>
+<figure aria-label="Menú en macOS con permisos faltantes">
+ <figcaption>macOS · faltan permisos</figcaption>
+ <div class="bar" aria-hidden="true"><span class="badge"></span><span>vie 13:02</span></div>
+ <ul class="menu" role="menu" aria-label="Rec sin permisos">
+  <li role="menuitem" tabindex="0" class="on head">Grabar pantalla completa<span class="k">⌥⌘R</span></li>
+  <li role="menuitem" aria-haspopup="menu" tabindex="0" class="sub">Grabar una app<ul class="submenu" role="menu" aria-label="Grabar una app"><li role="menuitem" tabindex="0">Zoom</li><li role="menuitem" tabindex="0">Terminal</li></ul></li>
+  <hr>
+  <li role="menuitem" tabindex="0">Abrir carpeta de grabaciones</li>
+  <li role="menuitem" tabindex="0">Ajustes…<span class="k">⌘,</span></li>
+  <hr>
+  <li role="menuitem" tabindex="0">Salir<span class="k">⌘Q</span></li>
+ </ul>
+ <p class="note"><b>Solo macOS.</b> Mientras falta un permiso, el menú no muestra la opción que depende de él (igual que Ajustes oculta los ajustes dependientes): <b>Audio del sistema</b> no aparece hasta que se da el permiso de <b>Grabación de pantalla</b>, y <b>Micrófono</b> no aparece hasta que se da el del <b>micrófono</b>. Sin ninguno de los dos, el grupo entero y su separador desaparecen (como acá). Al dar el permiso desde «Faltan permisos» → Abrir Ajustes, la opción vuelve la próxima vez que se abre el menú. En Windows y Linux nunca se ocultan.</p>
+</figure>
+<figure aria-label="Grabar una app sin lista de ventanas">
+ <figcaption>Windows y Linux · falta una herramienta</figcaption>
+ <div class="bar" aria-hidden="true"><span class="badge"></span><span>vie 13:02</span></div>
+ <ul class="menu" role="menu" aria-label="Rec sin lista de ventanas" style="margin-top:60px">
+  <li role="menuitem" tabindex="0" class="on head">Grabar pantalla completa<span class="k">Ctrl+Alt+R</span></li>
+  <li role="menuitem" aria-haspopup="menu" tabindex="0" class="sub open">Grabar una app<ul class="submenu" role="menu" aria-label="Grabar una app" style="min-width:230px;right:0;top:-58px">
+   <li role="menuitem" aria-disabled="true" tabindex="-1">Falta xprop (paquete x11-utils)<span class="k os">Linux</span></li>
+   <li role="menuitem" aria-disabled="true" tabindex="-1">No se pudo listar ventanas<span class="k os">Windows</span></li></ul></li>
+  <hr>
+  <li role="menuitem" tabindex="0" class="on">Audio del sistema</li>
+  <li role="menuitem" tabindex="0">Micrófono</li>
+  <hr>
+  <li role="menuitem" tabindex="0">Ajustes…</li>
+  <li role="menuitem" tabindex="0">Salir</li>
+ </ul>
+ <p class="note">Cuando la lista de ventanas sale vacía porque falta una herramienta, <b>Grabar una app</b> muestra <b>una sola línea deshabilitada</b> en lugar de «No hay ventanas disponibles»: en Linux <b>«Falta xprop (paquete x11-utils)»</b>; en Windows <b>«No se pudo listar ventanas»</b> (cada sistema ve solo su línea; acá están las dos). El detalle para instalarla está en Ajustes → <b>Faltan requisitos</b>. «No hay ventanas disponibles» queda para cuando de verdad no hay ninguna ventana.</p>
 </figure>
 <figure aria-label="Menú grabando">
  <figcaption>Grabando</figcaption>

@@ -6,7 +6,7 @@ Each demo is one self-contained HTML file: top bar or taskbar with the Ceibo Cap
 a working menu (right click or the caret), a recording timer, notifications and the
 Settings window (design 02) with working Guardar / Cancelar.
 """
-import re, sys, pathlib
+import json, re, sys, pathlib
 
 here = pathlib.Path(__file__).resolve().parent
 src = (here / "02-una-pagina.html").read_text()
@@ -38,6 +38,13 @@ OS = {
    font='"Segoe UI Variable","Segoe UI",system-ui,sans-serif'),
  "linux": dict(label="Linux · GNOME", short="el equipo", kbd="Ctrl+Alt+R", folder="/home/federico/Videos/Grabaciones", prefs="", quit="",
    font='Cantarell,"Adwaita Sans",system-ui,sans-serif'),
+}
+
+# «Cambiar…» sample folders (simulated picker): the default first; the last one simulates an unavailable folder.
+FOLDERS = {
+ "macos": [{"p": "~/Movies/Grabaciones"}, {"p": "~/Desktop/Clases"}, {"p": "/Volumes/USB/Grabaciones", "bad": True}],
+ "windows": [{"p": "C:\\Users\\federico\\Videos\\Grabaciones"}, {"p": "C:\\Users\\Ana\\Videos\\Grabaciones"}, {"p": "E:\\Grabaciones", "bad": True}],
+ "linux": [{"p": "/home/federico/Videos/Grabaciones"}, {"p": "~/Videos/Grabaciones"}, {"p": "/media/usb/Grabaciones", "bad": True}],
 }
 
 CSS = r"""
@@ -75,7 +82,7 @@ body{margin:0;overflow:hidden;font:13px/1.45 @@FONT@@;color:var(--text);backgrou
 .menu li.head{font-weight:700}.menu li .k{margin-left:auto;color:var(--muted)}.menu li:hover .k{color:inherit}
 .menu li.sub::after{content:"›";margin-left:auto;font-size:16px}
 .menu hr{border:0;border-top:1px solid var(--line);margin:5px 4px}
-.menu li[aria-disabled=true]{opacity:.5}
+.menu li[aria-disabled=true]{opacity:.5}.menu li[aria-disabled=true]:hover{background:none;color:inherit}
 .submenu{position:absolute;left:-190px;top:-4px;width:180px;background:var(--win);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:5px;box-shadow:0 14px 40px rgba(0,0,0,.45);display:none;list-style:none;margin:0}
 li.sub:hover>.submenu,li.sub:focus-within>.submenu,li.sub.open>.submenu{display:block}
 .submenu li{padding-left:24px}
@@ -146,6 +153,12 @@ SHELL = r"""<!doctype html><html lang="es"><head><meta charset="utf-8"><meta nam
 </div>
 <script>
 const OS='@@OS@@',KBD='@@KBD@@',FOLDER='@@FOLDER@@';
+/* «Cambiar…» (every system): the demo simulates the folder picker by cycling these folders; the one marked bad is unavailable */
+const FOLDERS=@@FOLDERS@@;
+/* macOS only: a menu option is hidden while the permission it depends on is missing (design 04) */
+const permMissing=k=>OS==='macos'&&!!document.querySelector('#perms [data-perm="'+k+'"]');
+/* Windows/Linux: the window list needs a tool; while it is missing «Grabar una app» shows one disabled line (design 04) */
+const reqMissing=k=>!!document.querySelector('#reqs [data-req="'+k+'"]');
 const HAS_ALL_WINDOWS=new Set(['macos','windows','linux']);   /* «Todas las ventanas» is offered on every system */
 const vis=e=>getComputedStyle(e).display!=='none';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
@@ -202,7 +215,8 @@ function buildMenu(){menu.innerHTML='';
      one entry per window title (every system has «Todas las ventanas»). A window target is `app::title` (WIN_SEP). */
   const WIN_SEP='::',pick=id=>()=>{target=id;persist();startRec()};
   const sub=item('Grabar una app',{});sub.classList.add('sub');const ul=document.createElement('ul');ul.className='submenu';
-  [{n:'Google Chrome',w:['Ceibo Cap · GitHub','Gmail — Bandeja de entrada']},{n:'Zoom'},{n:'Terminal'}].forEach(a=>{
+  if(OS==='linux'&&reqMissing('x11-utils')){const x=item('Falta xprop (paquete x11-utils)',{});x.tabIndex=-1;x.setAttribute('aria-disabled','true');ul.append(x)}
+  else [{n:'Google Chrome',w:['Ceibo Cap · GitHub','Gmail — Bandeja de entrada']},{n:'Zoom'},{n:'Terminal'}].forEach(a=>{
    if(!a.w){ul.append(item(a.n,{on:target===a.n,fn:pick(a.n)}));return}
    const mine=target===a.n||target.startsWith(a.n+WIN_SEP);   /* the parent shows the check when any of its windows is the target */
    const li=item(a.n,{on:mine});li.classList.add('sub');const wl=document.createElement('ul');wl.className='submenu';
@@ -210,7 +224,10 @@ function buildMenu(){menu.innerHTML='';
    a.w.forEach(t=>{const id=a.n+WIN_SEP+t;wl.append(item(t,{on:target===id,fn:pick(id)}))});
    li.append(wl);ul.append(li)});
   sub.append(ul);menu.append(sub);
-  menu.append(hr(),item('Audio del sistema',{on:S.sys,fn:()=>{S.sys=!S.sys;persist();syncForm();toast('Audio del sistema',S.sys?'Activado':'Desactivado')}}),item('Micrófono',{on:S.mic,fn:()=>{S.mic=!S.mic;persist();syncForm();toast('Micrófono',S.mic?'Activado':'Desactivado')}}))}
+  const av=[];
+  if(!permMissing('screen'))av.push(item('Audio del sistema',{on:S.sys,fn:()=>{S.sys=!S.sys;persist();syncForm();toast('Audio del sistema',S.sys?'Activado':'Desactivado')}}));
+  if(!permMissing('microphone'))av.push(item('Micrófono',{on:S.mic,fn:()=>{S.mic=!S.mic;persist();syncForm();toast('Micrófono',S.mic?'Activado':'Desactivado')}}));
+  if(av.length)menu.append(hr(),...av)}
  const look=item('Apariencia',{});look.classList.add('sub');const lul=document.createElement('ul');lul.className='submenu';
  [['light','Claro'],['auto','Auto'],['dark','Oscuro']].forEach(([v,l])=>lul.append(item(l,{on:theme===v,fn:()=>setTheme(v)})));look.append(lul);
  menu.append(hr(),item('Abrir carpeta de grabaciones',{fn:()=>toast('Abriendo carpeta',S.folder)}),look,item('Ajustes…',{k:'@@PREFS@@',fn:openWin}),...(rec?[]:[upd()]),hr(),item('Salir',{k:'@@QUIT@@',fn:()=>{if(rec)stopRec();quit=true;$('#gone').classList.add('on');$('#desktop').classList.add('quit')}}))}
@@ -250,7 +267,9 @@ sc.addEventListener('blur',()=>{if(sc.classList.contains('rec'))scStop()});
 scR.addEventListener('click',()=>{scIn.value=SC_DEF;scShow();scIn.dispatchEvent(new Event('change',{bubbles:true}))});
 save.onclick=()=>{S=Object.assign({},draft);persist();refresh(true)};
 cancel.onclick=()=>{draft=Object.assign({},S);writeForm(draft);refresh()};
-$('#choose').onclick=()=>{const v=prompt('Carpeta donde guardar las grabaciones',draft.folder);if(v){draft.folder=v;writeForm(draft);refresh()}};
+$('#choose').onclick=()=>{const i=FOLDERS.findIndex(x=>x.p===draft.folder),n=FOLDERS[(i+1)%FOLDERS.length];
+ if(n.bad){draft.folder=FOLDER;toast('Carpeta no disponible','La carpeta elegida no está disponible; se usa '+FOLDER+'.',{warn:1})}   /* same wording as the macOS app (RecApp+Capture.swift) */
+ else draft.folder=n.p;writeForm(draft);refresh()};
 @@WINBTNS@@
 $('#reset').onclick=()=>{localStorage.removeItem(KEY);localStorage.removeItem(KEY+'-t');location.reload()};
 /* ---------- OS specific ---------- */
@@ -267,7 +286,7 @@ if(hash==='recording-menu'){startRec();rec.skip=125;draw();openMenu()}
 if(hash==='showcase'){setTheme('light');document.querySelector('.panel').hidden=true;startRec();rec.skip=125;draw();openWin();openMenu()}
 /* README images: idle menu (Grabar una app only exists while not recording) with the app submenu and Chrome's windows expanded, plus Settings */
 if(hash==='showcase-apps'){setTheme('light');document.querySelector('.panel').hidden=true;openWin();if(OS==='macos'){win.style.top='150px';win.style.maxHeight='calc(100vh - 175px)'}/* lower, so the open submenus do not hide the «Faltan permisos» heading */openMenu();menu.querySelector('li').blur();
- const sub=[...menu.children].find(x=>x.textContent.startsWith('Grabar una app'));sub.classList.add('open');sub.querySelector('li.sub').classList.add('open')}
+ const sub=[...menu.children].find(x=>x.textContent.startsWith('Grabar una app'));sub.classList.add('open');sub.querySelector('li.sub')?.classList.add('open')}
 if(hash==='selftest'){(async()=>{const out=[],ok=(c,m)=>out.push((c?'ok ':'FAIL ')+m);
  try{ok(!vis(win)&&!vis(menu),'window and menu start hidden');tray.click();ok(!!rec,'click on the icon starts recording');ok(document.body.classList.contains('rec'),'icon turns red');
   rec.skip=3600*3;draw();ok(sizeGB()>1,'size grows with time');stopRec();ok(!rec,'click stops recording');
@@ -278,8 +297,25 @@ if(hash==='selftest'){(async()=>{const out=[],ok=(c,m)=>out.push((c?'ok ':'FAIL 
   /* «Grabar una app» (idle menu): the app with several windows lists one entry per window; «Todas las ventanas» exists on macOS, Windows and Linux */
   const appsLi=[...menu.children].find(x=>x.textContent.startsWith('Grabar una app')),chromeLi=appsLi&&[...appsLi.querySelectorAll('li.sub')].find(x=>x.firstChild.textContent==='Google Chrome');
   const winLabels=chromeLi?[...chromeLi.querySelectorAll(':scope > .submenu > li')].map(x=>x.textContent.trim()):[];
-  ok(winLabels.includes('Gmail — Bandeja de entrada')&&winLabels.includes('Ceibo Cap · GitHub'),'Chrome lists each window by title: '+winLabels.join(' | '));
-  ok(winLabels.includes('Todas las ventanas')===HAS_ALL_WINDOWS.has(OS),'«Todas las ventanas» present on macOS, Windows and Linux (here: '+OS+')');
+  if(OS!=='linux'){ok(winLabels.includes('Gmail — Bandeja de entrada')&&winLabels.includes('Ceibo Cap · GitHub'),'Chrome lists each window by title: '+winLabels.join(' | '));
+   ok(winLabels.includes('Todas las ventanas')===HAS_ALL_WINDOWS.has(OS),'«Todas las ventanas» present on macOS, Windows and Linux (here: '+OS+')')}
+  /* macOS: Audio del sistema and Micrófono stay out of the menu while their permission is missing; never hidden on Windows/Linux */
+  const menuHas=l=>{buildMenu();return [...menu.children].some(x=>x.tagName==='LI'&&x.firstChild.textContent.trim()===l)};
+  if(OS==='macos')ok(!menuHas('Audio del sistema')&&!menuHas('Micrófono'),'macOS: menu hides Audio del sistema and Micrófono while their permissions are missing');
+  else ok(menuHas('Audio del sistema')&&menuHas('Micrófono'),OS+': menu always shows Audio del sistema and Micrófono');
+  /* «Faltan requisitos» (Windows and Linux): no buttons, hides no setting; Linux without x11-utils shows one disabled line in «Grabar una app» */
+  const reqIds=$$('#reqs [data-req]').filter(r=>!r.hidden).map(r=>r.dataset.req);
+  if(OS==='macos')ok(!$('#reqs'),'no requirements block on macOS');
+  else{ok($('#reqs h2').textContent==='Faltan requisitos'&&reqIds.join()===(OS==='windows'?'ffmpeg':'ffmpeg,x11-utils')&&!$$('#reqs button').length,OS+': Faltan requisitos rows '+reqIds.join(', ')+', no buttons');
+   ok(!$$('[data-needs]').length,OS+': the requirements block hides no setting')}
+  if(OS==='linux'){const al=[...menu.children].find(x=>x.textContent.startsWith('Grabar una app'));
+   ok([...al.querySelectorAll('li')].map(x=>x.textContent+'|'+x.getAttribute('aria-disabled')).join()==='Falta xprop (paquete x11-utils)|true','Linux without x11-utils: one disabled line «Falta xprop (paquete x11-utils)»');
+   session='wayland';$('#sess').value='wayland';$('#sess').dispatchEvent(new Event('change'));ok(!$('#reqs [data-req=x11]').hidden,'Linux on Wayland: «Sesión X11» row appears');
+   $('#sess').value='x11';$('#sess').dispatchEvent(new Event('change'));
+   $('#instreq').click();ok($('#reqs').hidden,'Linux: block disappears when nothing is missing');
+   buildMenu();const al2=[...menu.children].find(x=>x.textContent.startsWith('Grabar una app'));ok([...al2.querySelectorAll('li.sub')].some(x=>x.firstChild.textContent==='Google Chrome'),'Linux with x11-utils: the window list is back')}
+  if(OS==='windows'){$('#instreq').click();ok($('#reqs').hidden,'Windows: block disappears when nothing is missing')}
+  closeMenu();
   [...menu.children].find(x=>x.textContent.startsWith('Ajustes')).click();ok(vis(win),'Ajustes… opens the window');
   ok(save.disabled,'Guardar disabled without changes');
   const r=f.querySelector('input[name=q][value=small]');r.checked=true;r.dispatchEvent(new Event('change',{bubbles:true}));
@@ -293,10 +329,17 @@ if(hash==='selftest'){(async()=>{const out=[],ok=(c,m)=>out.push((c?'ok ':'FAIL 
   if(OS==='macos'){ok(permRows.length===3&&$$('[data-needs]').length>0&&$$('[data-needs]').every(e=>e.hidden),'macOS: 3 missing permissions, dependent settings hidden');
    ok(['#h-s','#h-v','#h-q'].every(h=>!$(h).getClientRects().length),'macOS: Sonido, Video and Calidad hidden until the screen permission is granted');
    permRows.find(r=>r.dataset.perm==='screen').querySelector('button').click();
+   ok(menuHas('Audio del sistema')&&!menuHas('Micrófono'),'macOS: granting screen brings Audio del sistema back to the menu; Micrófono waits for its permission');
    ok(['#h-s','#h-v','#h-q'].every(h=>$(h).getClientRects().length>0)&&$('[data-needs=microphone]').hidden&&$('[name=mic]').closest('[data-needs]').hidden,'macOS: granting screen shows Sonido, Video and Calidad; Micrófono stays hidden until its own permission');
    permRows.forEach(r=>{if(r.isConnected)r.querySelector('button').click()});   /* the screen row was clicked above and removed from the DOM: skip it */
-   ok($$('#perms [data-perm]').length===0&&$('#perms').hidden&&$$('[data-needs]').every(e=>!e.hidden),'macOS: granting the permissions clears the block and shows the dependent settings')}
+   ok($$('#perms [data-perm]').length===0&&$('#perms').hidden&&$$('[data-needs]').every(e=>!e.hidden),'macOS: granting the permissions clears the block and shows the dependent settings');
+   ok(menuHas('Audio del sistema')&&menuHas('Micrófono'),'macOS: with every permission the menu shows Audio del sistema and Micrófono');closeMenu()}
   else ok(!$('#perms')&&permRows.length===0,'no permissions block on '+OS);
+  /* «Guardar en» + «Cambiar…» enabled on every system: cycles sample folders; the unavailable one falls back to the default with a notice */
+  const ch=$('#choose');ok(ch&&ch.tagName==='BUTTON'&&!ch.disabled,OS+': Cambiar… is an enabled button');
+  ch.click();ok($('#dir').textContent===FOLDERS[1].p&&!save.disabled,'Cambiar… picks the next folder: '+$('#dir').textContent);
+  ch.click();ok($('#dir').textContent===FOLDER&&$$('#toasts .toast').some(t=>t.textContent==='Carpeta no disponibleLa carpeta elegida no está disponible; se usa '+FOLDER+'.'),'unavailable folder: default folder and notice');
+  cancel.click();
   closeWin();ok(!vis(win),'window closes');
   if(OS==='windows'){tray.click();ok($$('#toasts .toast').some(t=>/No se pudo capturar el audio del sistema en Windows/.test(t.textContent)),'Windows warns about system audio');stopRec()}
   if(OS==='linux'){session='wayland';tray.click();ok(!rec&&$$('#toasts .toast').some(t=>/Wayland/.test(t.textContent)),'Wayland blocks recording with a clear message');session='x11'}
@@ -335,21 +378,35 @@ def build(os_id):
     f2 = f2.replace('<span>Audio del sistema<small>', '<span>Audio del sistema <em id="sysnote" hidden class="muted" style="font-style:normal">· No disponible todavía en Windows</em><small>') if os_id == 'windows' else f2.replace('<span>Audio del sistema<small>', '<span>Audio del sistema<em id="sysnote" hidden></em><small>')
     if os_id != "macos":
         f2 = f2.replace('<span>Falta un permiso<small>Siempre se avisa, con un botón para abrir Ajustes del Sistema</small></span>', '<span>Falta ffmpeg<small>Siempre se avisa, con las instrucciones para instalarlo</small></span>')
-        f2 = f2.replace('<button type="button" class="btn" id="choose">Cambiar…</button>', '<span id="choose"></span>')
+        # «Faltan requisitos» (simulated, like the macOS permissions): Windows misses ffmpeg; Linux misses ffmpeg and x11-utils;
+        # «Sesión X11» appears only when the demo session is switched to Wayland. The system tags of design 02 are dropped.
+        f2 = re.sub(r'<em class="os">[^<]*</em>', '', f2)
+        for k in (("x11-utils", "x11") if os_id == "windows" else ()):
+            f2, n = re.subn(r'\s*<div class="row" data-req="' + k + r'">.*?</div>', '', f2, flags=re.S)
+            assert n == 1, f'design 02 has no data-req="{k}" row'
+        if os_id == "linux":
+            f2 = f2.replace('<div class="row" data-req="x11">', '<div class="row" data-req="x11" hidden>')
+    else:
+        f2, n = re.subn(r'\s*<!-- Faltan requisitos.*?-->\s*<section class="perms reqs".*?</section>', '', f2, flags=re.S)
+        assert n == 1, 'design 02 has no «Faltan requisitos» block'
     f2 = f2.replace(' autocomplete="off"', ' autocomplete="off" onsubmit="return false"')
     f2 = f2.replace('onsubmit="return false">', 'onsubmit="return false"><p class="muted" style="text-align:center;margin:0;font-size:12px">Versión 0.1.0 · <span class="newv">0.2.0 disponible<i class="nw" role="img" aria-label="Versión nueva"></i></span></p>', 1)
     if os_id == "linux":
         session = '<label style="display:flex;gap:6px;align-items:center">Sesión <select id="sess"><option value="x11">X11</option><option value="wayland">Wayland</option></select></label>'
-        sessjs = "$('#sess').onchange=e=>{session=e.target.value;toast('Sesión',session==='wayland'?'Wayland: la captura todavía no está disponible':'X11: la captura funciona')};"
+        session += '<button id="instreq" type="button">Simular: requisitos instalados</button>'
+        sessjs = ("const syncReqs=()=>{const w=$('#reqs [data-req=\"x11\"]');if(w)w.hidden=session!=='wayland';$('#reqs').hidden=!$$('#reqs [data-req]').some(r=>!r.hidden)};"
+                  "$('#sess').onchange=e=>{session=e.target.value;syncReqs();toast('Sesión',session==='wayland'?'Wayland: la captura todavía no está disponible':'X11: la captura funciona')};"
+                  "$('#instreq').onclick=()=>{$$('#reqs [data-req=\"ffmpeg\"],#reqs [data-req=\"x11-utils\"]').forEach(r=>r.remove());syncReqs();if(!menu.hidden)buildMenu();toast('Demo','ffmpeg y x11-utils instalados (simulado)')};")
     elif os_id == "macos":
         # «Faltan permisos» (simulated, same as design 02): Abrir Ajustes grants the permission, its row goes away and the dependent settings appear.
         session = ""
         sessjs = "$$('#perms [data-perm]').forEach(r=>r.querySelector('button').addEventListener('click',()=>{const k=r.dataset.perm;r.remove();$$('[data-needs=\"'+k+'\"]').forEach(e=>e.hidden=false);if(!$('#perms [data-perm]'))$('#perms').hidden=true;toast('Ajustes del Sistema','Permiso dado (simulado)')}));"
     else:
-        session, sessjs = "", ""
+        session = '<button id="instreq" type="button">Simular: ffmpeg instalado</button>'
+        sessjs = "$('#instreq').onclick=()=>{$$('#reqs [data-req]').forEach(r=>r.remove());$('#reqs').hidden=true;toast('Demo','ffmpeg instalado (simulado)')};"
     html = SHELL
     for k, v in {"@@BASE@@": base_css, "@@CSS@@": CSS.replace("@@FONT@@", c["font"]), "@@OS@@": os_id, "@@LABEL@@": c["label"],
-                 "@@BAR@@": bar, "@@WM@@": wm, "@@CHROME@@": chrome, "@@FORM@@": f2, "@@KBD@@": c["kbd"], "@@FOLDER@@": c["folder"],
+                 "@@BAR@@": bar, "@@WM@@": wm, "@@CHROME@@": chrome, "@@FORM@@": f2, "@@KBD@@": c["kbd"], "@@FOLDER@@": c["folder"], "@@FOLDERS@@": json.dumps(FOLDERS[os_id], ensure_ascii=False),
                  "@@PREFS@@": c["prefs"], "@@QUIT@@": c["quit"], "@@SESSION@@": session, "@@SESSIONJS@@": sessjs, "@@WINBTNS@@": winbtns, "@@GRADDEFS@@": GRAD_DEFS}.items():
         html = html.replace(k, v)
     return html
