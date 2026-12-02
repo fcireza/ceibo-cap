@@ -21,7 +21,7 @@ Recording goes through `ceibo-app record`; "Ajustes…" runs `ceibo-app --settin
 Each app appears once; an app with one window records it directly, an app with several expands into a nested submenu
 with «Todas las ventanas» first and then one entry per window title (a browser window's title is its active tab). A click saves the id in
 the `last-target` key and records with `ceibo-app record --window <id>` (x11grab `-window_id`). `ceibo-app` lists windows with
-`xprop` and `xwininfo` (package `x11-utils`); without it, or on Wayland, the submenu says "No hay ventanas disponibles" (on Wayland the entry
+`xprop` and `xwininfo` (package `x11-utils`); when the list comes back empty the extension runs `ceibo-app requirements --json` (same async 10 s limit, dropped after `disable()`) and, if `x11-utils` is missing, the submenu says «Falta xprop (paquete x11-utils)» (design 04); otherwise, or on Wayland, it says "No hay ventanas disponibles" (on Wayland the entry
 stays disabled with the usual explanation). «Todas las ventanas» records the screen area that covers all the app's visible windows (their bounding rectangle clamped to the screen), so any other window inside that area is captured too: it runs `ceibo-app record --app <name>` and the rectangle is computed in Rust when the recording starts (the extension has no geometry logic) and saves `app:<name>` in `last-target`. ffmpeg cannot capture a whole app, so otherwise you pick one window. The shortcut and the left click repeat `last-target`: before replaying a window or an app the extension runs `ceibo-app windows --json` (same async 10 s limit) and, if that window or app is gone, records the full screen and notifies «La ventana o app que habías elegido ya no está: se graba la pantalla completa.» (decision in `resolveLastTarget` in `lib.js`, same wording as the Tauri tray); if the listing fails or comes back empty (for example without `xprop`) it trusts the saved target and `ceibo-app` reports any error. Windows has no «Todas las ventanas» yet (TODO).
 
 ## Requirements
@@ -61,6 +61,8 @@ The extension depends on these `ceibo-app` behaviours (parsed in `lib.js`, teste
 | `ceibo-app record` | Stops cleanly when a newline arrives on stdin; stdout prints `Archivo: <path>` or `Grabación guardada: <path>` |
 | `ceibo-app settings` | Prints JSON with `systemAudio`, `mic`, `notifyStart`, `notifySaved` |
 | `ceibo-app settings set <key> on\|off` | Saves the key (`system-audio`, `mic`); exit code 0 on success |
+| `ceibo-app windows --json` | The apps and windows, see `fixtures/windows.json` |
+| `ceibo-app requirements --json` | `{"missing": [{"id","title","hint"}]}` (ids `ffmpeg`, `x11-utils`, `x11`), see `fixtures/requirements.json`; asked only when the window list is empty |
 
 If stdout gives no path, the notification falls back to the newest file in the recordings folder
 modified since the recording started (only when save notifications are on).
@@ -123,5 +125,5 @@ Copyright © 2026 Federico Cireza. The extension in this folder is GPL-2.0-or-la
 - Capture uses the CLI (X11 `x11grab`). On Wayland sessions (default on current Ubuntu and Fedora)
   it cannot capture yet: the extension (via `Meta.is_wayland_compositor()`, decision in `recordingSupport` in `lib.js`) disables the items and does not record. Next step (not
   implemented): `org.gnome.Shell.Screencast` D-Bus API or the xdg-desktop-portal ScreenCast route.
-- "Grabar una app" needs X11 and `xprop`; the list is read when the menu opens, so a window opened afterwards appears the next time. A window that is covered by another one or minimised is captured as the screen shows it (x11grab).
+- "Grabar una app" needs X11 and `xprop`/`xwininfo` (a missing `x11-utils` is named in the submenu; a missing `ffmpeg` is the «Falta ffmpeg» notice when you try to record); the list is read when the menu opens, so a window opened afterwards appears the next time. A window that is covered by another one or minimised is captured as the screen shows it (x11grab).
 - Not yet tested on a real GNOME session.

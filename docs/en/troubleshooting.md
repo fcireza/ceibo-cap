@@ -22,6 +22,8 @@ The app's messages are in Spanish; they are quoted as shown, with their meaning 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
 | «No se encontró ffmpeg» (ffmpeg not found) | `ffmpeg` is not on the `PATH` | `winget install ffmpeg` and reopen the terminal or the app. |
+| Settings shows **Faltan requisitos → ffmpeg** | `ffmpeg` is not on the `PATH` | `winget install ffmpeg`; the row goes away when you come back to the Settings window (if not, reopen the app so it picks up the new `PATH`). |
+| «Grabar una app» says **No se pudo listar ventanas** (could not list windows) | The window listing (PowerShell) failed | Try again in a few seconds; if it persists, run `ceibo-app windows --json` in a terminal to check that PowerShell is available. |
 | The recording has no system audio | Windows: there was no default audio output, or the capture could not open | The app warns and records without it (system audio uses WASAPI loopback). Check that an audio output is active and record again. Windows audio has not been tried on a real machine yet. |
 | «En Windows hace falta indicar el micrófono.», or it records another microphone | The app picks the first `dshow` audio device that `ffmpeg` lists by itself; this message only appears when it found none | Plug in or enable a microphone, or set `CEIBO_MIC_DEVICE` to the exact `dshow` name of the device you want (also to pick one other than the first). List names with `ffmpeg -list_devices true -f dshow -i dummy`. |
 | The tray icon is not visible | Windows hides it under the ⌃ arrow | Drag it to the bar or pin it from the taskbar settings. |
@@ -32,6 +34,8 @@ The app's messages are in Spanish; they are quoted as shown, with their meaning 
 | --- | --- | --- |
 | It does not record and says Wayland is not available | Wayland capture is not supported yet (the tray app and the extension say so and do not record) | Log in with X11. |
 | «No se encontró ffmpeg» | `ffmpeg` is not installed | Install it with your distribution's package manager. |
+| Settings shows **Faltan requisitos** (missing requirements) | `ffmpeg` or `x11-utils` (`xprop`, `xwininfo`) is missing, or the session is Wayland | Install what each row says (`sudo apt install ffmpeg x11-utils`) or log in with X11; the row goes away when you come back to the window. See [Settings](settings.md#faltan-requisitos-windows-and-linux). |
+| «Grabar una app» says **Falta xprop (paquete x11-utils)** | `xprop` or `xwininfo` is missing | `sudo apt install x11-utils` and open the menu again. |
 | No icon in GNOME | GNOME does not show tray icons | Install the [GNOME extension](install.md#gnome-extension) or the «AppIndicator» extension. |
 | The Ctrl+Alt+R shortcut does nothing | On Wayland global shortcuts may not work | With the GNOME extension the shell itself registers the shortcut; otherwise use the menu. |
 | Saving a new shortcut says «No se pudo usar ese atajo: ya lo usa otra app o el sistema.» (that app or the system already uses it) | Another app or the system already owns that combination | Pick another one, or **Restablecer** (Reset) to go back to Ctrl+Alt+R. The previous shortcut stays active. |

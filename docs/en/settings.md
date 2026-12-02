@@ -43,6 +43,18 @@ The **System audio** and **Microphone** switches in the menu are shortcuts to th
 
 On first open Ceibo Cap asks for the permissions it needs, in sequence: **Screen Recording**, **Microphone** and **Notifications**. The screen prompt does not wait for your answer: Ceibo Cap waits up to 60 s (or until you grant it) before asking for the microphone, then notifications. A denied permission is not asked again (macOS ignores it). If one is missing, Settings shows a **Faltan permisos** (Missing permissions) block at the top, with just one row and an **Abrir Ajustes** (Open Settings) button per permission (no explanatory paragraph) that opens the matching System Settings pane. The microphone is only listed if the **Micrófono** option is on. The block refreshes when Settings opens and when you come back to the app, and disappears once everything is granted. While a permission is missing, the settings that depend on it are hidden: without **Screen Recording**, the **Quality**, **Sound** and **Video** sections (the Light/Auto/Dark switch is always visible); without the **Microphone** permission, the **Micrófono** row; without **Notifications**, that section. They come back once you grant it; hiding never changes the stored values. Windows and Linux do not ask for system permissions.
 
+## Faltan requisitos (Windows and Linux)
+
+Ceibo Cap cannot install the system tools it uses. If one is missing, Settings shows a **Faltan requisitos** (Missing requirements) block at the top, with one row per tool and how to install it, and no buttons:
+
+| Row | When it appears | How to clear it |
+| --- | --- | --- |
+| **ffmpeg** | Windows and Linux, when `ffmpeg` is not on the `PATH` | `winget install ffmpeg` (Windows) or your package manager (Linux, for example `sudo apt install ffmpeg`) |
+| **x11-utils** | Linux on X11, when `xprop` or `xwininfo` is missing (the «Grabar una app» window list needs them) | `sudo apt install x11-utils` |
+| **Sesión X11** (X11 session) | Linux in a Wayland session (capture does not work there yet) | Log out and log in with X11 |
+
+The block refreshes when Settings opens and whenever the window regains focus (install `ffmpeg`, come back to the window and the row goes away) and disappears when nothing is missing. Unlike the macOS **Faltan permisos** block, it hides no setting. While the window list is empty because a tool is missing, the menu's **Grabar una app** shows a single disabled line: **Falta xprop (paquete x11-utils)** on Linux, **No se pudo listar ventanas** (could not list windows) on Windows. `ceibo-app requirements --json` prints the same list.
+
 ## Where they are stored
 
 See [How it works](how-it-works.md#where-data-is-stored).

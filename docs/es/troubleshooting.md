@@ -20,6 +20,8 @@
 | Síntoma | Causa probable | Solución |
 | --- | --- | --- |
 | «No se encontró ffmpeg» | `ffmpeg` no está en el `PATH` | `winget install ffmpeg` y reabrí la terminal o la app. |
+| Ajustes muestra **Faltan requisitos → ffmpeg** | `ffmpeg` no está en el `PATH` | `winget install ffmpeg`; al volver a la ventana de Ajustes la fila desaparece (si no, reabrí la app para que tome el `PATH` nuevo). |
+| «Grabar una app» dice **No se pudo listar ventanas** | Falló el listado de ventanas (PowerShell) | Probá de nuevo en unos segundos; si sigue, ejecutá `ceibo-app windows --json` en una terminal para ver si PowerShell está disponible. |
 | La grabación no tiene el audio del sistema | Windows: no había una salida de audio predeterminada o no se pudo abrir la captura | La app avisa y graba sin él (el audio del sistema usa WASAPI loopback). Revisá que haya una salida de audio activa y volvé a grabar. El audio de Windows todavía no se probó en una máquina real. |
 | «En Windows hace falta indicar el micrófono.», o graba con otro micrófono | La app usa sola el primer dispositivo de audio `dshow` que lista `ffmpeg`; este aviso sale solo si no encontró ninguno | Conectá o activá un micrófono, o definí `CEIBO_MIC_DEVICE` con el nombre exacto del dispositivo `dshow` que querés (también sirve para elegir otro que no sea el primero). Ver los nombres con `ffmpeg -list_devices true -f dshow -i dummy`. |
 | El ícono no se ve en la bandeja | Windows lo esconde bajo la flecha ⌃ | Arrastralo a la barra o fijalo desde la configuración de la barra de tareas. |
@@ -30,6 +32,8 @@
 | --- | --- | --- |
 | No graba y dice que Wayland no está disponible | La captura en Wayland todavía no está soportada (la app de bandeja y la extensión lo avisan y no graban) | Iniciá sesión con X11. |
 | «No se encontró ffmpeg» | `ffmpeg` no está instalado | Instalalo con el gestor de paquetes de tu distribución. |
+| Ajustes muestra **Faltan requisitos** | Falta `ffmpeg`, `x11-utils` (`xprop`, `xwininfo`) o la sesión es Wayland | Instalá lo que dice cada fila (`sudo apt install ffmpeg x11-utils`) o entrá con X11; la fila se va al volver a la ventana. Ver [Ajustes](settings.md#faltan-requisitos-windows-y-linux). |
+| «Grabar una app» dice **Falta xprop (paquete x11-utils)** | No están `xprop` o `xwininfo` | `sudo apt install x11-utils` y volvé a abrir el menú. |
 | No se ve el ícono en GNOME | GNOME no muestra íconos de bandeja | Instalá la [extensión de GNOME](install.md#extensión-de-gnome) o la extensión «AppIndicator». |
 | El atajo Ctrl+Alt+R no hace nada | En Wayland los atajos globales pueden no funcionar | Con la extensión de GNOME el atajo lo registra el propio shell; si no, usá el menú. |
 | Al guardar un atajo nuevo dice «No se pudo usar ese atajo: ya lo usa otra app o el sistema.» | Otra app o el sistema ya tiene esa combinación | Elegí otra, o **Restablecer** para volver a Ctrl+Alt+R. Se mantiene el atajo anterior. |
