@@ -1,7 +1,21 @@
 #!/usr/bin/env bash
 # Builds the Linux app (Source/Desktop) and packages it into Builds/out/dist/ceibo-<version>-linux-<arch>.tar.gz.
 # CEIBO_VERSION sets the version in the file name (default: 0.0.0-dev).
+# CEIBO_GLIBC_MAX sets the glibc baseline: the build fails if ceibo-app needs a newer GLIBC_x.y symbol.
+# The release job sets it to its runner's glibc (ubuntu-22.04: 2.35); unset, the check only reports.
+# Test hooks (no build): `--max-glibc` prints the highest GLIBC_x.y in `objdump -T` text read on stdin;
+# `--glibc-above A B` exits 0 when version A is newer than B.
 set -euo pipefail
+max_glibc() {
+  grep -oE 'GLIBC_[0-9]+(\.[0-9]+)+' | sed 's/^GLIBC_//' | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1 || true
+}
+glibc_above() {
+  [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)" = "$1" ]
+}
+case "${1:-}" in
+  --max-glibc) max_glibc; exit 0 ;;
+  --glibc-above) glibc_above "$2" "$3"; exit ;;
+esac
 cd "$(dirname "$0")/../.."
 DIST=Builds/out/dist
 VERSION="${CEIBO_VERSION:-0.0.0-dev}"
@@ -10,6 +24,15 @@ ARCH="$(uname -m)"
 NAME="ceibo-${VERSION}-linux-${ARCH}"
 
 ( cd Source/Desktop && cargo build --release --locked -p ceibo-app )
+
+GLIBC_NEEDED="$(objdump -T Source/Desktop/target/release/ceibo-app | max_glibc)"
+if [ -n "${CEIBO_GLIBC_MAX:-}" ]; then
+  [ -n "$GLIBC_NEEDED" ] || { echo "No GLIBC_x.y symbol found in ceibo-app" >&2; exit 1; }
+  if glibc_above "$GLIBC_NEEDED" "$CEIBO_GLIBC_MAX"; then
+    echo "ceibo-app needs GLIBC_${GLIBC_NEEDED}, above the baseline ${CEIBO_GLIBC_MAX}" >&2; exit 1
+  fi
+fi
+echo "ceibo-app needs GLIBC_${GLIBC_NEEDED:-?} (baseline: ${CEIBO_GLIBC_MAX:-not enforced})"
 
 STAGE="$(mktemp -d)"; trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/$NAME" "$DIST"

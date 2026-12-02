@@ -140,4 +140,24 @@ expect_retry() {
 expect_retry "succeeds first time" 1 0 1 0
 expect_retry "fails once then succeeds" 2 0 2 1
 expect_retry "always fails (code 7)" 0 7 2 1
+# --- Linux glibc baseline: build.sh --max-glibc reads `objdump -T` text on stdin ------------
+glibc_sample='
+ceibo-app:     file format elf64-x86-64
+
+DYNAMIC SYMBOL TABLE:
+0000000000000000      DF *UND*	0000000000000000 (GLIBC_2.2.5) malloc
+0000000000000000      DF *UND*	0000000000000000 (GLIBC_2.34) __libc_start_main
+0000000000000000      DF *UND*	0000000000000000 (GLIBC_2.9) pipe2
+0000000000000000  w   DF *UND*	0000000000000000 (GLIBC_PRIVATE) __x
+0000000000000000      DF *UND*	0000000000000000 (GLIBCXX_3.4.30) _ZSt
+0000000000000000      DF *UND*	0000000000000000  GLIBC_2.17  clock_gettime'
+got="$(printf '%s\n' "$glibc_sample" | "$here/../linux/build.sh" --max-glibc)"
+[ "$got" = "2.34" ] || { echo "max GLIBC: wanted 2.34, got '$got'" >&2; exit 1; }
+got="$(printf 'no versions here\n' | "$here/../linux/build.sh" --max-glibc)"
+[ -z "$got" ] || { echo "max GLIBC without symbols: wanted empty, got '$got'" >&2; exit 1; }
+for pair in "2.35 2.35 0" "2.34 2.35 0" "2.36 2.35 1" "2.10 2.9 1" "2.9 2.10 0"; do
+  set -- $pair
+  if "$here/../linux/build.sh" --glibc-above "$1" "$2"; then r=1; else r=0; fi
+  [ "$r" = "$3" ] || { echo "--glibc-above $1 $2: wanted $3, got $r" >&2; exit 1; }
+done
 echo "release scripts: ok"
