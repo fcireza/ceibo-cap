@@ -37,4 +37,25 @@ import Testing
         #expect(UpdateNotice.title("0.10.0") == "Actualizar a 0.10.0")
         #expect(UpdateNotice.accessibilityLabel("0.10.0") == "Actualizar a 0.10.0, versión nueva")
     }
+    @Test func foundSetsOnlyWhenNewer() {
+        #expect(UpdateNotice.afterFound(version: "0.9.10", running: "0.9.2") == .pending(version: "0.9.10"))
+        #expect(UpdateNotice.afterFound(version: "0.9.2", running: "0.9.2") == .none)
+        #expect(UpdateNotice.afterFound(version: "1.x", running: "0.9.2") == .none)
+    }
+    @Test func notFoundClears() {
+        #expect(UpdateNotice.afterNotFound() == .none)
+    }
+    @Test func failedCycleKeepsThePendingVersion() {
+        let p = UpdateNotice.pending(version: "0.9.3")
+        #expect(UpdateNotice.afterCycle(current: p, running: "0.9.3", failed: true) == p)
+        #expect(UpdateNotice.afterCycle(current: p, running: "0.9.2", failed: true) == p)
+    }
+    @Test func finishedCycleDropsOnlyAStaleVersion() {
+        let p = UpdateNotice.pending(version: "0.9.10")
+        #expect(UpdateNotice.afterCycle(current: p, running: "0.9.2", failed: false) == p)
+        #expect(UpdateNotice.afterCycle(current: p, running: "0.9.10", failed: false) == .none)
+        #expect(UpdateNotice.afterCycle(current: p, running: "0.10.0", failed: false) == .none)
+        #expect(UpdateNotice.afterCycle(current: .pending(version: "bad"), running: "0.9.2", failed: false) == .none)
+        #expect(UpdateNotice.afterCycle(current: .none, running: "0.9.2", failed: false) == .none)
+    }
 }

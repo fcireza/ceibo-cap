@@ -124,18 +124,15 @@ final class RecApp: NSObject, NSApplicationDelegate, SPUUpdaterDelegate, NSMenuD
     // MARK: Sparkle delegate: the «Actualizar a X ●» menu item
 
     func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
-        updateNotice = UpdateNotice.found(item.displayVersionString, running: Updates.currentVersion)
+        updateNotice = UpdateNotice.afterFound(version: item.displayVersionString, running: Updates.currentVersion)
     }
 
     func updaterDidNotFindUpdate(_ updater: SPUUpdater) {
-        updateNotice = .none
+        updateNotice = UpdateNotice.afterNotFound()
     }
 
-    /// A failed cycle (offline, feed error) keeps what was found before; a finished one drops a stale version.
     func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: (any Error)?) {
-        guard error == nil, case .pending(let v) = updateNotice,
-              !UpdateNotice.isNewer(found: v, than: Updates.currentVersion) else { return }
-        updateNotice = .none
+        updateNotice = UpdateNotice.afterCycle(current: updateNotice, running: Updates.currentVersion, failed: error != nil)
     }
 
     func recordingEnded() {

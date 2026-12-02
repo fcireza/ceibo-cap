@@ -160,6 +160,12 @@ const permMissing=k=>OS==='macos'&&!!document.querySelector('#perms [data-perm="
 /* Windows/Linux: the window list needs a tool; while it is missing «Grabar una app» shows one disabled line (design 04) */
 const reqMissing=k=>!!document.querySelector('#reqs [data-req="'+k+'"]');
 const HAS_ALL_WINDOWS=new Set(['macos','windows','linux']);   /* «Todas las ventanas» is offered on every system */
+let noWindows=false;   /* Windows demo: «Simular: sin ventanas / sin lista» empties the app list */
+/* Empty app list in «Grabar una app», by system: the disabled line shown instead of the list, or null when the list is available */
+const EMPTY_LIST={
+ macos:()=>null,
+ windows:()=>noWindows?'No se pudo listar ventanas':null,
+ linux:()=>reqMissing('x11-utils')?'Falta xprop (paquete x11-utils)':null};
 const vis=e=>getComputedStyle(e).display!=='none';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const DEF={q:'high',res:'orig',fps:'30',codec:'H.264',aq:'Alta (48 kHz)',sys:true,mic:false,n_saved:true,n_start:false,n_disk:true,n_big:true,n_big_gb:'5 GB',login:false,updates:false,reveal:true,shortcut:KBD,folder:FOLDER};
@@ -215,7 +221,8 @@ function buildMenu(){menu.innerHTML='';
      one entry per window title (every system has «Todas las ventanas»). A window target is `app::title` (WIN_SEP). */
   const WIN_SEP='::',pick=id=>()=>{target=id;persist();startRec()};
   const sub=item('Grabar una app',{});sub.classList.add('sub');const ul=document.createElement('ul');ul.className='submenu';
-  if(OS==='linux'&&reqMissing('x11-utils')){const x=item('Falta xprop (paquete x11-utils)',{});x.tabIndex=-1;x.setAttribute('aria-disabled','true');ul.append(x)}
+  const empty=EMPTY_LIST[OS]();
+  if(empty){const x=item(empty,{});x.tabIndex=-1;x.setAttribute('aria-disabled','true');ul.append(x)}
   else [{n:'Google Chrome',w:['Ceibo Cap · GitHub','Gmail — Bandeja de entrada']},{n:'Zoom'},{n:'Terminal'}].forEach(a=>{
    if(!a.w){ul.append(item(a.n,{on:target===a.n,fn:pick(a.n)}));return}
    const mine=target===a.n||target.startsWith(a.n+WIN_SEP);   /* the parent shows the check when any of its windows is the target */
@@ -314,7 +321,11 @@ if(hash==='selftest'){(async()=>{const out=[],ok=(c,m)=>out.push((c?'ok ':'FAIL 
    $('#sess').value='x11';$('#sess').dispatchEvent(new Event('change'));
    $('#instreq').click();ok($('#reqs').hidden,'Linux: block disappears when nothing is missing');
    buildMenu();const al2=[...menu.children].find(x=>x.textContent.startsWith('Grabar una app'));ok([...al2.querySelectorAll('li.sub')].some(x=>x.firstChild.textContent==='Google Chrome'),'Linux with x11-utils: the window list is back')}
-  if(OS==='windows'){$('#instreq').click();ok($('#reqs').hidden,'Windows: block disappears when nothing is missing')}
+  if(OS==='windows'){const alw=()=>{buildMenu();return [...[...menu.children].find(x=>x.textContent.startsWith('Grabar una app')).querySelectorAll('li')].map(x=>x.textContent+'|'+x.getAttribute('aria-disabled'))};
+   ok(!alw().some(t=>t.startsWith('No se pudo listar ventanas')),'Windows: no «No se pudo listar ventanas» line while the list is available');
+   $('#nowin').click();ok(alw().join()==='No se pudo listar ventanas|true','Windows simulated without a window list: one disabled line «No se pudo listar ventanas»');
+   $('#nowin').click();ok(!alw().some(t=>t.startsWith('No se pudo listar ventanas'))&&alw().some(t=>t.startsWith('Google Chrome')),'Windows: the list comes back when the simulation is turned off');
+   $('#instreq').click();ok($('#reqs').hidden,'Windows: block disappears when nothing is missing')}
   closeMenu();
   [...menu.children].find(x=>x.textContent.startsWith('Ajustes')).click();ok(vis(win),'Ajustes… opens the window');
   ok(save.disabled,'Guardar disabled without changes');
@@ -403,7 +414,9 @@ def build(os_id):
         sessjs = "$$('#perms [data-perm]').forEach(r=>r.querySelector('button').addEventListener('click',()=>{const k=r.dataset.perm;r.remove();$$('[data-needs=\"'+k+'\"]').forEach(e=>e.hidden=false);if(!$('#perms [data-perm]'))$('#perms').hidden=true;toast('Ajustes del Sistema','Permiso dado (simulado)')}));"
     else:
         session = '<button id="instreq" type="button">Simular: ffmpeg instalado</button>'
-        sessjs = "$('#instreq').onclick=()=>{$$('#reqs [data-req]').forEach(r=>r.remove());$('#reqs').hidden=true;toast('Demo','ffmpeg instalado (simulado)')};"
+        session += '<button id="nowin" type="button" aria-pressed="false">Simular: sin ventanas / sin lista</button>'
+        sessjs = ("$('#instreq').onclick=()=>{$$('#reqs [data-req]').forEach(r=>r.remove());$('#reqs').hidden=true;toast('Demo','ffmpeg instalado (simulado)')};"
+                  "$('#nowin').onclick=e=>{noWindows=!noWindows;e.currentTarget.setAttribute('aria-pressed',String(noWindows));if(!menu.hidden)buildMenu();toast('Demo',noWindows?'Lista de ventanas vacía (simulado)':'Lista de ventanas disponible (simulado)')};")
     html = SHELL
     for k, v in {"@@BASE@@": base_css, "@@CSS@@": CSS.replace("@@FONT@@", c["font"]), "@@OS@@": os_id, "@@LABEL@@": c["label"],
                  "@@BAR@@": bar, "@@WM@@": wm, "@@CHROME@@": chrome, "@@FORM@@": f2, "@@KBD@@": c["kbd"], "@@FOLDER@@": c["folder"], "@@FOLDERS@@": json.dumps(FOLDERS[os_id], ensure_ascii=False),
