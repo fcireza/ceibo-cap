@@ -1,55 +1,97 @@
 #!/usr/bin/env bash
-# Tests ceibo-gnome-extension with a stubbed `gnome-extensions` on a temp PATH (no GNOME needed).
+# Tests ceibo-gnome-extension with a stubbed `gnome-extensions` on an isolated PATH (no GNOME, no host PATH).
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 helper="$here/ceibo-gnome-extension"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-mkdir -p "$tmp/bin" "$tmp/home" "$tmp/share"
-echo zip > "$tmp/share/ext.zip"
-cat > "$tmp/bin/gnome-extensions" <<'SH'
+fail() { echo "FAIL: $*" >&2; exit 1; }
+[ -f "$helper" ] || fail "helper missing: $helper"
+uuid="ceibo@fcireza.github.io"
+
+# tools/: only what the helper and the stub need. stub/: tools + gnome-extensions.
+mkdir -p "$tmp/tools" "$tmp/stub" "$tmp/home"
+for t in bash sh dirname readlink; do
+  p="$(command -v "$t")" || fail "host lacks $t"
+  ln -s "$p" "$tmp/tools/$t"; ln -s "$p" "$tmp/stub/$t"
+done
+cat > "$tmp/stub/gnome-extensions" <<'SH'
 #!/bin/sh
 echo "$*" >> "$STUB_LOG"
+[ "$1" = enable ] && [ -n "${STUB_ENABLE_FAIL:-}" ] && exit 1
+exit 0
 SH
-chmod +x "$tmp/bin/gnome-extensions"
-fail() { echo "FAIL: $*" >&2; exit 1; }
-base_path="/usr/bin:/bin"
-run() { # run <desktop> <path> -> sets out, rc
+chmod +x "$tmp/stub/gnome-extensions"
+
+# run <path> <desktop> <session> <script> [VAR=value...] -> sets out, rc; resets the stub log.
+run() {
+  local path="$1" desktop="$2" session="$3" script="$4"; shift 4
+  : > "$tmp/log"
   set +e
-  out="$(env -i HOME="$tmp/home" PATH="$2" XDG_CURRENT_DESKTOP="$1" XDG_SESSION_TYPE=x11 \
-    STUB_LOG="$tmp/log" CEIBO_GNOME_EXTENSION_ZIP="$tmp/share/ext.zip" bash "$helper" 2>&1)"
+  out="$(env -i HOME="$tmp/home" PATH="$path" XDG_CURRENT_DESKTOP="$desktop" XDG_SESSION_TYPE="$session" \
+    STUB_LOG="$tmp/log" "$@" "$tmp/tools/bash" "$script" 2>&1)"
   rc=$?; set -e
 }
-[ -f "$helper" ] || fail "helper missing: $helper"
+has() { case "$out" in *"$1"*) ;; *) fail "${2}: wanted '$1' in: $out" ;; esac; }
+calls_for() { printf 'install --force %s\nenable %s' "$1" "$uuid"; }
+
+echo zip > "$tmp/ext.zip"
+Z="CEIBO_GNOME_EXTENSION_ZIP=$tmp/ext.zip"
 
 # Non-GNOME desktop: polite, exit 0, no gnome-extensions call, nothing written in HOME.
-: > "$tmp/log"; run KDE "$tmp/bin:$base_path"
+run "$tmp/stub" KDE x11 "$helper" "$Z"
 [ "$rc" -eq 0 ] || fail "non-GNOME exit $rc"
-case "$out" in *"not a GNOME session"*) ;; *) fail "non-GNOME message: $out" ;; esac
+has "not a GNOME session" "non-GNOME"
 [ ! -s "$tmp/log" ] || fail "non-GNOME called gnome-extensions"
 [ -z "$(ls -A "$tmp/home")" ] || fail "helper wrote in HOME"
 
-# GNOME without gnome-extensions: polite, exit 0.
-run ubuntu:GNOME "$base_path"
-[ "$rc" -eq 0 ] || fail "missing tool exit $rc"
-case "$out" in *"gnome-extensions"*"not found"*) ;; *) fail "missing tool message: $out" ;; esac
+# GNOME without gnome-extensions (isolated PATH, no host dirs): polite, exit 0.
+run "$tmp/tools" ubuntu:GNOME x11 "$helper" "$Z"
+[ "$rc" -eq 0 ] || fail "missing tool exit $rc: $out"
+has "not found" "missing tool"
 
-# GNOME: install --force then enable, in that order.
-: > "$tmp/log"; run ubuntu:GNOME "$tmp/bin:$base_path"
+# GNOME on X11: install --force then enable, in that order; X11 hint, no Wayland hint.
+run "$tmp/stub" ubuntu:GNOME x11 "$helper" "$Z"
 [ "$rc" -eq 0 ] || fail "GNOME exit $rc: $out"
-expected="install --force $tmp/share/ext.zip
-enable ceibo@fcireza.github.io"
-[ "$(cat "$tmp/log")" = "$expected" ] || fail "calls: $(cat "$tmp/log")"
-case "$out" in *"Alt+F2"*) ;; *) fail "X11 restart hint missing: $out" ;; esac
+[ "$(cat "$tmp/log")" = "$(calls_for "$tmp/ext.zip")" ] || fail "calls: $(cat "$tmp/log")"
+has "Alt+F2" "X11 hint"; case "$out" in *"log out"*) fail "X11 run shows Wayland hint" ;; esac
 
 # Idempotent: a second run succeeds with the same calls.
-: > "$tmp/log"; run ubuntu:GNOME "$tmp/bin:$base_path"
+run "$tmp/stub" ubuntu:GNOME x11 "$helper" "$Z"
 [ "$rc" -eq 0 ] || fail "second run exit $rc"
-[ "$(cat "$tmp/log")" = "$expected" ] || fail "second run calls: $(cat "$tmp/log")"
+[ "$(cat "$tmp/log")" = "$(calls_for "$tmp/ext.zip")" ] || fail "second run calls: $(cat "$tmp/log")"
+
+# Wayland: log-out hint, no X11 hint.
+run "$tmp/stub" GNOME wayland "$helper" "$Z"
+[ "$rc" -eq 0 ] || fail "wayland exit $rc"
+has "log out" "Wayland hint"; case "$out" in *"Alt+F2"*) fail "Wayland run shows X11 hint" ;; esac
+
+# enable fails (GNOME Shell has not seen the new extension yet): message, exit 0.
+run "$tmp/stub" GNOME x11 "$helper" "$Z" STUB_ENABLE_FAIL=1
+[ "$rc" -eq 0 ] || fail "enable failure exit $rc"
+has "gnome-extensions enable $uuid" "enable failure"
+has "must reload" "enable failure"
 
 # Missing zip: clear error, non-zero.
-set +e
-out="$(env -i HOME="$tmp/home" PATH="$tmp/bin:$base_path" XDG_CURRENT_DESKTOP=GNOME STUB_LOG="$tmp/log" \
-  CEIBO_GNOME_EXTENSION_ZIP="$tmp/nope.zip" bash "$helper" 2>&1)"; rc=$?; set -e
+run "$tmp/stub" GNOME x11 "$helper" "CEIBO_GNOME_EXTENSION_ZIP=$tmp/nope.zip"
 [ "$rc" -ne 0 ] || fail "missing zip should fail"
-case "$out" in *"extension zip not found"*) ;; *) fail "missing zip message: $out" ;; esac
+has "extension zip not found" "missing zip"
+
+# Default lookup, Homebrew layout: <prefix>/bin/helper + <prefix>/share/ceibo-cap/ceibo-gnome-extension.zip,
+# invoked through a symlink elsewhere (like HOMEBREW_PREFIX/bin -> Cellar).
+cellar="$tmp/Cellar/ceibo-cap/1.0.0"; mkdir -p "$cellar/bin" "$cellar/share/ceibo-cap" "$tmp/brewbin"
+cp "$helper" "$cellar/bin/ceibo-gnome-extension"
+echo zip > "$cellar/share/ceibo-cap/ceibo-gnome-extension.zip"
+ln -s "../Cellar/ceibo-cap/1.0.0/bin/ceibo-gnome-extension" "$tmp/brewbin/ceibo-gnome-extension"
+run "$tmp/stub" GNOME x11 "$tmp/brewbin/ceibo-gnome-extension"
+[ "$rc" -eq 0 ] || fail "brew symlink exit $rc: $out"
+[ "$(cat "$tmp/log")" = "$(calls_for "$cellar/bin/../share/ceibo-cap/ceibo-gnome-extension.zip")" ] \
+  || fail "brew symlink calls: $(cat "$tmp/log")"
+
+# Default lookup, sibling fallback (unpacked release tarball next to the GNOME zip).
+mkdir -p "$tmp/unpacked"; cp "$helper" "$tmp/unpacked/ceibo-gnome-extension"
+echo zip > "$tmp/unpacked/ceibo-1.0.0-gnome-extension.zip"
+run "$tmp/stub" GNOME x11 "$tmp/unpacked/ceibo-gnome-extension"
+[ "$rc" -eq 0 ] || fail "sibling exit $rc: $out"
+[ "$(cat "$tmp/log")" = "$(calls_for "$tmp/unpacked/ceibo-1.0.0-gnome-extension.zip")" ] \
+  || fail "sibling calls: $(cat "$tmp/log")"
 echo "ceibo-gnome-extension tests passed"

@@ -5,7 +5,13 @@
 # (Homebrew), then a ceibo-*-gnome-extension.zip next to this script.
 set -euo pipefail
 UUID="ceibo@fcireza.github.io"
-here="$(cd "$(dirname "$0")" && pwd)"
+# Follow symlinks to the real script (Homebrew links bin/ceibo-gnome-extension into the Cellar).
+self="$0"
+while [ -L "$self" ]; do
+  target="$(readlink "$self")"
+  case "$target" in /*) self="$target" ;; *) self="$(dirname "$self")/$target" ;; esac
+done
+here="$(cd "$(dirname "$self")" && pwd)"
 
 case ":${XDG_CURRENT_DESKTOP:-}:" in
   *[Gg][Nn][Oo][Mm][Ee]*) ;;
