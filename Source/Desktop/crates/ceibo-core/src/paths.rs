@@ -271,9 +271,19 @@ mod tests {
         assert!(t.hour < 24 && t.minute < 60 && t.second < 61);
     }
 
-    /// Sonda falsa: solo las rutas de `ok` (como texto) existen, son carpetas y se pueden escribir.
+    /// Sonda falsa: solo las rutas de `ok` existen, son carpetas y se pueden escribir. Compara como
+    /// `Path` (por componentes), no como texto: en Windows `home.join("x")` da `/home/a\\x`, que es
+    /// la misma ruta que `/home/a/x`.
     fn fake(ok: &'static [&'static str]) -> impl Fn(&Path) -> bool {
-        move |p: &Path| ok.contains(&p.to_string_lossy().as_ref())
+        move |p: &Path| ok.iter().any(|o| Path::new(o) == p)
+    }
+
+    /// Lo que produce `~/rest` con la carpeta personal de prueba: armado con `join`, como el código.
+    fn home_join(rest: &str) -> SaveDir {
+        SaveDir {
+            dir: Path::new("/home/a").join(rest),
+            notice: None,
+        }
     }
 
     const DEF: &str = "/home/a/Videos/Grabaciones";
@@ -365,7 +375,7 @@ mod tests {
     fn tilde_expands_to_home_only() {
         assert_eq!(
             resolve("~/Grabar", &["/home/a/Grabar"]),
-            chosen("/home/a/Grabar")
+            home_join("Grabar")
         );
         assert_eq!(resolve("~", &["/home/a"]), chosen("/home/a"));
         assert_eq!(
@@ -410,7 +420,7 @@ mod tests {
         );
         assert_eq!(
             resolve("~\\Videos", &["/home/a/Videos"]),
-            chosen("/home/a/Videos")
+            home_join("Videos")
         );
         assert_eq!(resolve("D:\\No", &[]), fell_back());
     }
