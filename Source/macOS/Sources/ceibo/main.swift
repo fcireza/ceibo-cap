@@ -33,6 +33,8 @@ final class RecApp: NSObject, NSApplicationDelegate, SPUUpdaterDelegate, NSMenuD
     let toggleWindow: TimeInterval = 0.4
     var warnedMicrophoneMissing = false
     var warnedFolderFallback = false
+    /// Newer version found by Sparkle; drives the «Actualizar a X ●» menu item.
+    var updateNotice: UpdateNotice = .none
 
     var isRecording: Bool { stream != nil }
 
@@ -40,6 +42,12 @@ final class RecApp: NSObject, NSApplicationDelegate, SPUUpdaterDelegate, NSMenuD
         NSApp.appearance = Prefs.appearance.nsAppearance
         Updates.controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self, userDriverDelegate: nil)
         Prefs.migrateAutoUpdateToSparkle()
+        // A launch within Sparkle's scheduled interval (1 day) runs no check, so the menu would not know about a
+        // newer version until the next one. A silent information-only probe fills it in (no UI, no download);
+        // it follows the person's choice to turn automatic checks off.
+        if let updater = Updates.controller?.updater, updater.automaticallyChecksForUpdates {
+            updater.checkForUpdateInformation()
+        }
         statusMenu.delegate = self
         item.button?.target = self
         item.button?.action = #selector(statusClicked)
@@ -112,6 +120,23 @@ final class RecApp: NSObject, NSApplicationDelegate, SPUUpdaterDelegate, NSMenuD
     }
 
     var pendingRelaunch: (() -> Void)?
+
+    // MARK: Sparkle delegate: the «Actualizar a X ●» menu item
+
+    func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
+        updateNotice = UpdateNotice.found(item.displayVersionString, running: Updates.currentVersion)
+    }
+
+    func updaterDidNotFindUpdate(_ updater: SPUUpdater) {
+        updateNotice = .none
+    }
+
+    /// A failed cycle (offline, feed error) keeps what was found before; a finished one drops a stale version.
+    func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: (any Error)?) {
+        guard error == nil, case .pending(let v) = updateNotice,
+              !UpdateNotice.isNewer(found: v, than: Updates.currentVersion) else { return }
+        updateNotice = .none
+    }
 
     func recordingEnded() {
         guard let go = pendingRelaunch else { return }
