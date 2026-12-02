@@ -86,6 +86,77 @@ out="$(SPARKLE_ED_PRIVATE_KEY=fake-seed "$here/make-appcast.sh" "$a/in" v1.2.3 "
 [ ! -e "$(cat "$a/bin/keyfile")" ] || { echo "temp key file was not deleted" >&2; exit 1; }
 case "$out" in *fake-seed*) echo "make-appcast.sh leaked the key" >&2; exit 1 ;; esac
 if SPARKLE_ED_PRIVATE_KEY= "$here/make-appcast.sh" "$a/in" v1.2.3 "$a/o2.xml" "$a/bin" >/dev/null 2>&1; then echo "make-appcast.sh should fail without a key" >&2; exit 1; fi
+# --- appcast gate (check-appcast.sh): throwaway Ed25519 key made here, never a real one ---------
+ac="$tmp/appcast-gate"; mkdir -p "$ac"
+head -c 4096 /dev/urandom > "$ac/CeiboCap-1.2.3.dmg"
+# Prints "<raw public key base64> <signature base64>" for the file in $1 (fresh key pair each call).
+node -e '
+const c = require("crypto"), fs = require("fs");
+const { publicKey, privateKey } = c.generateKeyPairSync("ed25519");
+const raw = publicKey.export({ type: "spki", format: "der" }).subarray(12);
+const sig = c.sign(null, fs.readFileSync(process.argv[1]), privateKey);
+console.log(raw.toString("base64") + " " + sig.toString("base64"));' "$ac/CeiboCap-1.2.3.dmg" > "$ac/keys"
+read -r ac_pub ac_sig < "$ac/keys"
+read -r ac_other_pub ac_other_sig <<EOF
+$(node -e 'const c=require("crypto");const k=c.generateKeyPairSync("ed25519");console.log(k.publicKey.export({type:"spki",format:"der"}).subarray(12).toString("base64")+" "+c.sign(null,Buffer.from("x"),k.privateKey).toString("base64"))')
+EOF
+ac_len=$(( $(wc -c < "$ac/CeiboCap-1.2.3.dmg") ))
+# appcast_xml <sparkle:version> <url> <length> <signature> [extra enclosure attrs replacement]
+appcast_xml() {
+  cat <<EOF
+<?xml version="1.0" standalone="yes"?>
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>Ceibo Cap</title>
+        <item>
+            <title>1.2.3</title>
+            <sparkle:version>$1</sparkle:version>
+            <sparkle:shortVersionString>1.2.3</sparkle:shortVersionString>
+            <enclosure url="$2" length="$3" type="application/octet-stream" sparkle:edSignature="$4"/>
+        </item>
+    </channel>
+</rss>
+EOF
+}
+ac_url="https://github.com/fcireza/ceibo-cap/releases/download/v1.2.3/CeiboCap-1.2.3.dmg"
+appcast_xml 64 "$ac_url" "$ac_len" "$ac_sig" > "$ac/good.xml"
+out="$("$here/check-appcast.sh" "$ac/good.xml" "$ac/CeiboCap-1.2.3.dmg" "$ac_pub" 63 2>&1)" || { echo "appcast gate failed on a valid appcast: $out" >&2; exit 1; }
+case "$out" in *"signature verifies"*) ;; *) echo "appcast gate: no success line: $out" >&2; exit 1 ;; esac
+"$here/check-appcast.sh" "$ac/good.xml" "$ac/CeiboCap-1.2.3.dmg" "$ac_pub" - >/dev/null 2>&1 || { echo "appcast gate failed without a previous build" >&2; exit 1; }
+# expect_appcast_fail <message fragment> <appcast> <dmg> <pubkey> <prev>
+expect_appcast_fail() {
+  local want="$1"; shift
+  local out
+  if out="$("$here/check-appcast.sh" "$@" 2>&1)"; then echo "appcast gate should have failed ($want)" >&2; exit 1; fi
+  case "$out" in *"$want"*) echo "  appcast gate: $want" ;; *) echo "appcast gate failed for the wrong reason (wanted '$want'): $out" >&2; exit 1 ;; esac
+}
+expect_appcast_fail "signature does not verify" "$ac/good.xml" "$ac/CeiboCap-1.2.3.dmg" "$ac_other_pub" 63      # wrong key
+appcast_xml 64 "$ac_url" "$ac_len" "$ac_other_sig" > "$ac/badsig.xml"
+expect_appcast_fail "signature does not verify" "$ac/badsig.xml" "$ac/CeiboCap-1.2.3.dmg" "$ac_pub" 63         # wrong signature
+cp "$ac/CeiboCap-1.2.3.dmg" "$ac/tampered.dmg"; echo x >> "$ac/tampered.dmg"
+expect_appcast_fail "length $ac_len does not match the dmg size $((ac_len + 2))" "$ac/good.xml" "$ac/tampered.dmg" "$ac_pub" 63
+expect_appcast_fail "sparkle:version 64 is not greater than the previous build 64" "$ac/good.xml" "$ac/CeiboCap-1.2.3.dmg" "$ac_pub" 64
+expect_appcast_fail "sparkle:version 64 is not greater than the previous build 70" "$ac/good.xml" "$ac/CeiboCap-1.2.3.dmg" "$ac_pub" 70
+appcast_xml 6x "$ac_url" "$ac_len" "$ac_sig" > "$ac/nonint.xml"
+expect_appcast_fail "sparkle:version '6x' is not an integer" "$ac/nonint.xml" "$ac/CeiboCap-1.2.3.dmg" "$ac_pub" 63
+sed 's|</channel>||' "$ac/good.xml" > "$ac/malformed.xml"
+expect_appcast_fail "not well-formed XML" "$ac/malformed.xml" "$ac/CeiboCap-1.2.3.dmg" "$ac_pub" 63
+appcast_xml 64 "https://example.com/CeiboCap-1.2.3.dmg" "$ac_len" "$ac_sig" > "$ac/url.xml"
+expect_appcast_fail "enclosure url does not match" "$ac/url.xml" "$ac/CeiboCap-1.2.3.dmg" "$ac_pub" 63
+appcast_xml 64 "${ac_url%1.2.3.dmg}1.2.4.dmg" "$ac_len" "$ac_sig" > "$ac/url2.xml"
+expect_appcast_fail "enclosure url does not match" "$ac/url2.xml" "$ac/CeiboCap-1.2.3.dmg" "$ac_pub" 63
+sed 's| sparkle:edSignature="[^"]*"||' "$ac/good.xml" > "$ac/nosig.xml"
+expect_appcast_fail "enclosure has no sparkle:edSignature" "$ac/nosig.xml" "$ac/CeiboCap-1.2.3.dmg" "$ac_pub" 63
+sed 's| length="[^"]*"||' "$ac/good.xml" > "$ac/nolen.xml"
+expect_appcast_fail "enclosure has no length" "$ac/nolen.xml" "$ac/CeiboCap-1.2.3.dmg" "$ac_pub" 63
+sed 's|<enclosure [^>]*/>||' "$ac/good.xml" > "$ac/noenc.xml"
+expect_appcast_fail "item has no enclosure" "$ac/noenc.xml" "$ac/CeiboCap-1.2.3.dmg" "$ac_pub" 63
+sed 's|<item>|<item><title>x</title></item><item>|' "$ac/good.xml" > "$ac/two.xml"
+expect_appcast_fail "expected exactly one <item>, found 2" "$ac/two.xml" "$ac/CeiboCap-1.2.3.dmg" "$ac_pub" 63
+sed '/shortVersionString/d' "$ac/good.xml" > "$ac/noshort.xml"
+expect_appcast_fail "item has no sparkle:shortVersionString" "$ac/noshort.xml" "$ac/CeiboCap-1.2.3.dmg" "$ac_pub" 63
+expect_appcast_fail "previous build 'abc' is not an integer" "$ac/good.xml" "$ac/CeiboCap-1.2.3.dmg" "$ac_pub" abc
+expect_appcast_fail "public key is not a base64 Ed25519 key" "$ac/good.xml" "$ac/CeiboCap-1.2.3.dmg" "Zm9v" 63
 # --- automatic rerun decision (should-rerun-failed.sh; fixture JSON shaped like the jobs API) ---
 # A job GitHub cancelled after ~15 min without a runner looks like this (run 46749393557): empty name, id 0.
 starved='{"name":"build-macos","conclusion":"cancelled","runner_name":"","runner_id":0}'

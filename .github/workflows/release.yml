@@ -255,7 +255,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: Builds/release
+          # Info.plist holds SUPublicEDKey, the public Sparkle key the appcast gate verifies against.
+          sparse-checkout: |
+            Builds/release
+            Source/macOS/Info.plist
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: dist-*
@@ -273,6 +277,34 @@ jobs:
           [ "$BUILD_LINUX" = "true" ] && flags+=(--linux)
           [ "$BUILD_WINDOWS" = "true" ] && flags+=(--windows)
           ./Builds/release/check-release-assets.sh dist "$VERSION" "${flags[@]}"
+      - name: Appcast gate (signature, length, url, build number above the previous release)
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          pubkey=$(python3 -I -c 'import plistlib,sys; print(plistlib.load(open(sys.argv[1],"rb"))["SUPublicEDKey"])' Source/macOS/Info.plist)
+          # Previous release = newest published (non-draft) release other than this tag.
+          # A failed lookup fails the gate; only a real absence skips the ordering check.
+          tags=$(gh release list --exclude-drafts --limit 50 --json tagName --jq '.[].tagName')
+          prevtag=$(printf '%s\n' "$tags" | grep -vxF -- "$TAG" | head -n 1 || true)
+          prev=-
+          if [ -z "$prevtag" ]; then
+            echo "::notice::Appcast gate: no previous published release; the build-number ordering check is skipped."
+          else
+            assets=$(gh release view "$prevtag" --json assets --jq '.assets[].name')
+            if printf '%s\n' "$assets" | grep -qxF appcast.xml; then
+              mkdir -p "$RUNNER_TEMP/prev-appcast"
+              gh release download "$prevtag" -p appcast.xml -D "$RUNNER_TEMP/prev-appcast" --clobber
+              prev=$(python3 -I -c 'import sys,xml.etree.ElementTree as E; print(E.parse(sys.argv[1]).getroot().find("./channel/item/{http://www.andymatuschak.org/xml-namespaces/sparkle}version").text.strip())' "$RUNNER_TEMP/prev-appcast/appcast.xml")
+              echo "Previous release $prevtag has build $prev"
+            else
+              echo "::notice::Appcast gate: $prevtag has no appcast.xml; the build-number ordering check is skipped."
+            fi
+          fi
+          ./Builds/release/check-appcast.sh dist/appcast.xml "dist/CeiboCap-${VERSION}.dmg" "$pubkey" "$prev"
       - name: Create the release (published for merges to main, draft otherwise)
         env:
           EVENT: ${{ github.event_name }}

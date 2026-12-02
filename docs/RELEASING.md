@@ -92,6 +92,25 @@ both are current. Checksums come from `SHA256SUMS`. Checks do not run on bot PRs
 bypass. To preview offline: `./Builds/release/update-brew.sh apply <v> <SHA256SUMS file> <checkout>`
 (it edits the files under `<checkout>`).
 
+## Appcast gate (Sparkle updates, offline)
+
+The publish job runs `Builds/release/check-appcast.sh <appcast.xml> <dmg> <public-key> <previous-build|->`
+right after the asset gate, so a broken update feed is never published. It checks that the appcast is
+well-formed XML with exactly one `<item>`; that the item has `sparkle:version`, `sparkle:shortVersionString`
+and an enclosure with `url`, `length` and `sparkle:edSignature`; that `sparkle:version` (the CI run number)
+is an integer above the previous release's; that the url is
+`https://github.com/fcireza/ceibo-cap/releases/download/v<version>/CeiboCap-<version>.dmg`; that `length`
+is the dmg size; and that the Ed25519 signature of the dmg verifies against `SUPublicEDKey` from
+`Source/macOS/Info.plist` (public key only, verified with `node`). The previous build number comes from
+`appcast.xml` of the newest published release; with no previous release (or one without an appcast)
+the ordering check is skipped with a visible notice. To check a published release by hand:
+`gh release download v<version> -p appcast.xml -p 'CeiboCap-*.dmg'` and run the script on them.
+
+The gate proves the feed is sound, not that an update works on a Mac. Before relying on a release,
+a human still does the smoke test: install the previous release, see the update dialog, download,
+relaunch, check the screen/audio permissions survive, and check that an update arriving during a
+recording is postponed until the recording ends.
+
 ## Keeping macOS permissions across updates
 
 macOS identifies an app by its code signature. An ad-hoc signature changes with every build, so the
