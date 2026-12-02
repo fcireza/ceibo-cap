@@ -124,10 +124,37 @@ pub fn is_writable_dir(dir: &Path) -> bool {
     }
 }
 
+/// Plazo máximo de la prueba real: una carpeta en un montaje inalcanzable (red, disco extraíble)
+/// cuenta como no disponible pasado este tiempo.
+pub const SAVE_DIR_PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Corre `probe` en un hilo aparte y espera como mucho `timeout`; si no contesta a tiempo la
+/// carpeta cuenta como no disponible. El hilo queda suelto (no se espera al cerrar: un hilo
+/// colgado en el sistema de archivos no impide que el proceso termine).
+pub fn probe_with_timeout(
+    dir: &Path,
+    timeout: std::time::Duration,
+    probe: impl Fn(&Path) -> bool + Send + 'static,
+) -> bool {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let dir = dir.to_path_buf();
+    let spawned = std::thread::Builder::new()
+        .name("ceibo-save-dir-probe".into())
+        .spawn(move || {
+            let _ = tx.send(probe(&dir));
+        });
+    spawned.is_ok() && rx.recv_timeout(timeout).unwrap_or(false)
+}
+
+/// `is_writable_dir` con el plazo `SAVE_DIR_PROBE_TIMEOUT`: nunca cuelga a quien la llama.
+pub fn is_writable_dir_bounded(dir: &Path) -> bool {
+    probe_with_timeout(dir, SAVE_DIR_PROBE_TIMEOUT, is_writable_dir)
+}
+
 /// La carpeta de grabaciones efectiva para el ajuste `save_dir` (por defecto si está vacío o no
-/// se puede usar, con el aviso).
+/// se puede usar, con el aviso). La prueba tarda como mucho `SAVE_DIR_PROBE_TIMEOUT`.
 pub fn effective_save_dir(setting: &str) -> SaveDir {
-    resolve_save_dir(setting, &recordings_dir(), is_writable_dir)
+    resolve_save_dir(setting, &recordings_dir(), is_writable_dir_bounded)
 }
 
 /// Fecha y hora como enteros simples (sin dependencias de fechas).
@@ -386,6 +413,36 @@ mod tests {
             chosen("/home/a/Videos")
         );
         assert_eq!(resolve("D:\\No", &[]), fell_back());
+    }
+
+    #[test]
+    fn a_slow_probe_times_out_as_unavailable() {
+        let t = std::time::Instant::now();
+        let slow = |_: &Path| {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            true
+        };
+        assert!(!probe_with_timeout(
+            Path::new("/red/caida"),
+            std::time::Duration::from_millis(50),
+            slow
+        ));
+        assert!(
+            t.elapsed() < std::time::Duration::from_secs(1),
+            "no espera al hilo colgado"
+        );
+    }
+
+    #[test]
+    fn a_fast_probe_answers_within_the_timeout() {
+        let timeout = std::time::Duration::from_secs(5);
+        assert!(probe_with_timeout(Path::new("/x"), timeout, |p: &Path| p == Path::new("/x")));
+        assert!(!probe_with_timeout(Path::new("/x"), timeout, |_: &Path| {
+            false
+        }));
+        let d = tempfile::tempdir().expect("tmp");
+        assert!(is_writable_dir_bounded(d.path()));
+        assert!(!is_writable_dir_bounded(&d.path().join("no-existe")));
     }
 
     #[test]

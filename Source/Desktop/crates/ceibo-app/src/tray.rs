@@ -327,7 +327,11 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
         ID_SYSTEM_AUDIO => toggle_setting(app, |s| s.system_audio = !s.system_audio),
         ID_MIC => toggle_setting(app, |s| s.mic = !s.mic),
         ID_SETTINGS => settings_window::show(app),
-        ID_OPEN_FOLDER => open_folder(app),
+        ID_OPEN_FOLDER => {
+            // La prueba de la carpeta puede tardar hasta 2 s: fuera del hilo del menú.
+            let app = app.clone();
+            std::thread::spawn(move || open_folder(&app));
+        }
         ID_UPDATE => crate::update_check::install_now(app),
         ID_QUIT => recorder::quit(app),
         other => {

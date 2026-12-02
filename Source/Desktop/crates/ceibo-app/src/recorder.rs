@@ -184,13 +184,16 @@ pub fn start_app_area(app: &AppHandle, name: String) {
 
 fn start_named(app: &AppHandle, target: Target, app_name: Option<&str>) {
     let state = app.state::<AppState>();
+    let settings = Settings::load(&state.settings_path);
+    // «Guardar en» se resuelve antes de tomar el candado: la prueba de la carpeta puede tardar
+    // hasta `SAVE_DIR_PROBE_TIMEOUT` (montaje inalcanzable) y no debe frenar el menú ni el tick.
+    let save = effective_save_dir(&settings.save_dir);
     let Ok(mut guard) = state.recorder.lock() else {
         return;
     };
     if !guard.request_start() {
         return;
     }
-    let settings = Settings::load(&state.settings_path);
     let Some(os) = host_os() else {
         notify::error(
             app,
@@ -205,7 +208,6 @@ fn start_named(app: &AppHandle, target: Target, app_name: Option<&str>) {
         }
     }
     // «Guardar en»: una carpeta no disponible cae a la por defecto con un aviso (uno por inicio).
-    let save = effective_save_dir(&settings.save_dir);
     if let Some(notice) = &save.notice {
         notify::info(app, SAVE_DIR_UNAVAILABLE_TITLE, notice);
     }

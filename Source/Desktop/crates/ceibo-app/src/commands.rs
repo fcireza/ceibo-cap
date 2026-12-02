@@ -4,7 +4,7 @@
 use crate::folder_picker::{self, pick_result, Outcome, PickResult, PickerOs};
 use crate::AppState;
 use ceibo_core::paths::{
-    effective_save_dir, is_writable_dir, recordings_dir, SAVE_DIR_UNAVAILABLE_TITLE,
+    effective_save_dir, is_writable_dir_bounded, recordings_dir, SAVE_DIR_UNAVAILABLE_TITLE,
 };
 use ceibo_core::quality::QualityPreset;
 use ceibo_core::settings::Settings;
@@ -131,13 +131,13 @@ pub fn get_recordings_dir() -> String {
 pub async fn pick_save_dir(app: AppHandle, current: String) -> PickResult {
     let default_dir = recordings_dir();
     let Some(os) = PickerOs::current() else {
-        return pick_result(Outcome::Unavailable, &default_dir, is_writable_dir);
+        return pick_result(Outcome::Unavailable, &default_dir, is_writable_dir_bounded);
     };
     let start = effective_save_dir(&current).dir;
     let outcome = tauri::async_runtime::spawn_blocking(move || folder_picker::pick(os, &start))
         .await
         .unwrap_or(Outcome::Unavailable);
-    let result = pick_result(outcome, &default_dir, is_writable_dir);
+    let result = pick_result(outcome, &default_dir, is_writable_dir_bounded);
     if result.kind == "picked" {
         if let Some(notice) = &result.notice {
             crate::notify::info(&app, SAVE_DIR_UNAVAILABLE_TITLE, notice);
