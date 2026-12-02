@@ -53,6 +53,8 @@ check_glibc Source/Desktop/target/release/ceibo-app
 STAGE="$(mktemp -d)"; trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/$NAME" "$DIST"
 cp Source/Desktop/target/release/ceibo-app "$STAGE/$NAME/"
+# GNOME extension installer used by the Homebrew formula (installs the zip into the user's profile).
+cp Extensions/GNOME/ceibo-gnome-extension "$STAGE/$NAME/"
 cat > "$STAGE/$NAME/README.txt" <<TXT
 Ceibo Cap ${VERSION} (Linux)
 
@@ -68,7 +70,7 @@ on Wayland it refuses to record and says so.
 TXT
 tar -C "$STAGE" -czf "${DIST}/${NAME}.tar.gz" "$NAME"
 # Assert the package layout, not only that the binary runs.
-for f in ceibo-app README.txt; do
+for f in ceibo-app ceibo-gnome-extension README.txt; do
   # Sin `grep -q`: con `pipefail`, cerrar la tubería antes de tiempo hace fallar a `tar` por SIGPIPE.
   tar -tzf "${DIST}/${NAME}.tar.gz" | grep -x "${NAME}/${f}" >/dev/null || { echo "Package is missing ${f}" >&2; exit 1; }
 done

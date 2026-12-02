@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Installs or updates the Ceibo Cap GNOME Shell extension for the current user (idempotent).
+# Run it as the user, not as root: it writes only to the user's GNOME profile, via `gnome-extensions`.
+# Zip lookup: $CEIBO_GNOME_EXTENSION_ZIP, then <prefix>/share/ceibo-cap/ceibo-gnome-extension.zip
+# (Homebrew), then a ceibo-*-gnome-extension.zip next to this script.
+set -euo pipefail
+UUID="ceibo@fcireza.github.io"
+here="$(cd "$(dirname "$0")" && pwd)"
+
+case ":${XDG_CURRENT_DESKTOP:-}:" in
+  *[Gg][Nn][Oo][Mm][Ee]*) ;;
+  *) echo "ceibo-gnome-extension: not a GNOME session (XDG_CURRENT_DESKTOP='${XDG_CURRENT_DESKTOP:-}'); nothing to do."
+     echo "Ceibo Cap still works with its tray icon on other desktops."
+     exit 0 ;;
+esac
+if ! command -v gnome-extensions >/dev/null 2>&1; then
+  echo "ceibo-gnome-extension: the 'gnome-extensions' command was not found; nothing installed."
+  echo "Install your distribution's GNOME Shell extensions tools (e.g. gnome-shell) and run this again."
+  exit 0
+fi
+
+zip="${CEIBO_GNOME_EXTENSION_ZIP:-}"
+if [ -z "$zip" ]; then
+  for c in "$here/../share/ceibo-cap/ceibo-gnome-extension.zip" "$here"/ceibo-*-gnome-extension.zip; do
+    [ -f "$c" ] && { zip="$c"; break; }
+  done
+fi
+[ -n "$zip" ] && [ -f "$zip" ] || { echo "ceibo-gnome-extension: extension zip not found${zip:+: $zip}" >&2; exit 1; }
+
+gnome-extensions install --force "$zip"
+if gnome-extensions enable "$UUID"; then
+  echo "Ceibo Cap GNOME extension installed and enabled ($UUID)."
+else
+  echo "Ceibo Cap GNOME extension installed; GNOME Shell must reload it before it can be enabled."
+  echo "After that, run: gnome-extensions enable $UUID"
+fi
+if [ "${XDG_SESSION_TYPE:-}" = wayland ]; then
+  echo "Wayland: log out and back in so GNOME Shell loads the new version (note: Ceibo Cap records on X11 only)."
+else
+  echo "X11: restart GNOME Shell (Alt+F2, type r, Enter) so it loads the new version."
+fi
