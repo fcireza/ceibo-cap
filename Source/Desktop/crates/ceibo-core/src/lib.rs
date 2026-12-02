@@ -8,6 +8,7 @@ pub mod paths;
 pub mod process;
 pub mod quality;
 pub mod record;
+pub mod requirements;
 pub mod settings;
 pub mod shortcut;
 pub mod update;

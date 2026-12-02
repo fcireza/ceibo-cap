@@ -15,7 +15,7 @@ import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, acceleratorNeedsUpdate, shortcutLabel, parseWindowList, recordArgv, lastTargetForApp, resolveLastTarget, TARGET_GONE_MESSAGE, appIsLastTarget, alertsToRaise, NO_WINDOWS_LABEL, ALL_WINDOWS_LABEL} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, acceleratorNeedsUpdate, shortcutLabel, parseWindowList, recordArgv, lastTargetForApp, resolveLastTarget, TARGET_GONE_MESSAGE, appIsLastTarget, alertsToRaise, ALL_WINDOWS_LABEL, parseRequirements, emptyWindowsLabel} from './lib.js';
 
 const STOP_TIMEOUT_SECONDS = 10;
 // Tras disable(): ventana máxima antes de forzar la salida de la CLI.
@@ -253,7 +253,7 @@ export default class CeiboExtension extends Extension {
             this._start();
         });
         it.windows = new PopupMenu.PopupSubMenuMenuItem('Grabar una app');
-        this._fillWindows([]);
+        this._fillWindows([], emptyWindowsLabel([]));
         menu.addMenuItem(it.stop);
         menu.addMenuItem(it.unsupported);
         menu.addMenuItem(it.screen);
@@ -346,12 +346,13 @@ export default class CeiboExtension extends Extension {
     // app, que resuelve `ceibo-app record --app`; las demás ventanas dentro de esa área también
     // salen) y sigue con una entrada por ventana. La extensión solo corre en Linux/X11. removeAll() destruye
     // los ítems anteriores; `_windowItems` solo guarda referencias a los vigentes.
-    _fillWindows(apps) {
+    // Con la lista vacía hay una sola línea deshabilitada, `emptyLabel` (ver `emptyWindowsLabel`).
+    _fillWindows(apps, emptyLabel) {
         const sub = this._items.windows.menu;
         sub.removeAll();
         this._windowItems = [];
         if (apps.length === 0) {
-            const none = new PopupMenu.PopupMenuItem(NO_WINDOWS_LABEL);
+            const none = new PopupMenu.PopupMenuItem(emptyLabel);
             none.setSensitive(false);
             sub.addMenuItem(none);
             return;
@@ -384,7 +385,9 @@ export default class CeiboExtension extends Extension {
     }
 
     // Al abrir el menú: pide la lista a `ceibo-app windows --json` sin bloquear (async, con tiempo
-    // límite). En Wayland no se pide nada y la entrada queda deshabilitada (ver _refreshMenu).
+    // límite). En Wayland no se pide nada y la entrada queda deshabilitada (ver _refreshMenu). Si la
+    // lista sale vacía pregunta a `ceibo-app requirements --json` (igual de async y con el mismo
+    // tiempo límite) si falta x11-utils, para decirlo en vez de «No hay ventanas disponibles».
     async _loadWindows() {
         if (this._listingWindows || !this._support().allowed)
             return;
@@ -402,7 +405,20 @@ export default class CeiboExtension extends Extension {
         }
         if (gen !== this._gen || text === null || !this._items.windows)
             return;
-        this._fillWindows(parseWindowList(text));
+        const apps = parseWindowList(text);
+        let missing = [];
+        if (apps.length === 0) {
+            this._listingWindows = true;
+            try {
+                missing = parseRequirements(await runCapture([ceibo, 'requirements', '--json'], this._cancellable, WINDOWS_TIMEOUT_SECONDS));
+            } finally {
+                if (gen === this._gen)
+                    this._listingWindows = false;
+            }
+            if (gen !== this._gen || !this._items.windows)
+                return;
+        }
+        this._fillWindows(apps, emptyWindowsLabel(missing));
     }
 
     // Etiqueta alineada a la derecha con el atajo guardado; vive y muere con el ítem del menú.

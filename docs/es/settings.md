@@ -43,6 +43,18 @@ Los interruptores **Audio del sistema** y **Micrófono** del menú son atajos a 
 
 Al abrirse por primera vez, Ceibo Cap pide los permisos que necesita, en secuencia: **Grabación de pantalla**, **Micrófono** y **Notificaciones**. El aviso de pantalla no espera tu respuesta: Ceibo Cap la espera hasta 60 s (o hasta que la des) antes de pedir el micrófono, y después las notificaciones. Un permiso denegado no se vuelve a pedir (macOS lo ignora). Si falta alguno, Ajustes muestra arriba el bloque **Faltan permisos**, solo con una fila y un botón **Abrir Ajustes** por permiso (sin párrafo explicativo), que abre el panel correspondiente de Ajustes del Sistema. El micrófono solo se lista si activaste la opción **Micrófono**. El bloque se actualiza al abrir Ajustes y al volver a la app, y desaparece cuando están todos. Mientras falta un permiso, los ajustes que dependen de él están ocultos: sin **Grabación de pantalla**, las secciones **Calidad**, **Sonido** y **Video** (el selector Claro/Auto/Oscuro siempre se ve); sin permiso de **Micrófono**, la fila **Micrófono**; sin **Notificaciones**, esa sección. En el menú, **Audio del sistema** se oculta sin **Grabación de pantalla** y **Micrófono** sin su permiso. Vuelven a aparecer cuando lo das; ocultar nunca cambia los valores guardados. Windows y Linux no piden permisos del sistema.
 
+## Faltan requisitos (Windows y Linux)
+
+Ceibo Cap no puede instalar las herramientas del sistema que usa. Si falta alguna, Ajustes muestra arriba el bloque **Faltan requisitos**, con una fila por herramienta y cómo instalarla, sin botones:
+
+| Fila | Cuándo aparece | Cómo se quita |
+| --- | --- | --- |
+| **ffmpeg** | Windows y Linux, si `ffmpeg` no está en el `PATH` | `winget install ffmpeg` (Windows) o el gestor de paquetes (Linux, por ejemplo `sudo apt install ffmpeg`) |
+| **x11-utils** | Linux con X11, si falta `xprop` o `xwininfo` (la lista de ventanas de «Grabar una app» los necesita) | `sudo apt install x11-utils` |
+| **Sesión X11** | Linux en una sesión Wayland (la captura todavía no funciona ahí) | Cerrar sesión y entrar con X11 |
+
+El bloque se actualiza al abrir Ajustes y cada vez que la ventana recupera el foco (instalás `ffmpeg`, volvés a la ventana y la fila se va) y desaparece cuando no falta nada. A diferencia de **Faltan permisos** de macOS, no oculta ningún ajuste. Mientras la lista de ventanas sale vacía porque falta una herramienta, **Grabar una app** del menú muestra una sola línea deshabilitada: **Falta xprop (paquete x11-utils)** en Linux, **No se pudo listar ventanas** en Windows. `ceibo-app requirements --json` imprime lo mismo.
+
 ## Dónde se guardan
 
 Ver [Cómo funciona](how-it-works.md#dónde-se-guardan-los-datos).

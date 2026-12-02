@@ -1,0 +1,14 @@
+{
+  "missing": [
+    {
+      "id": "ffmpeg",
+      "title": "ffmpeg",
+      "hint": "Instalalo con winget install ffmpeg (Windows) o con tu gestor de paquetes (Linux)"
+    },
+    {
+      "id": "x11-utils",
+      "title": "x11-utils",
+      "hint": "Trae xprop y xwininfo; la lista de ventanas la necesita. sudo apt install x11-utils"
+    }
+  ]
+}
