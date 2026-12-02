@@ -1,0 +1,297 @@
+//! «Faltan requisitos» (Windows y Linux): las herramientas del sistema que la app necesita y no
+//! puede instalar sola (diseño `design/ceibo-cap/02-una-pagina.html`). Es el análogo de «Faltan
+//! permisos» de macOS: una fila por requisito que falta, sin botones, y no oculta ningún ajuste.
+//! En macOS no hay filas (allí manda el bloque de permisos de la app de Swift).
+//!
+//! - `missing` es puro: recibe el sistema, la sesión y un `finder` («¿este programa está en el
+//!   PATH?») para probarlo con uno falso.
+//! - La app lanza `ffmpeg`, `xprop` y `xwininfo` por nombre (`Command::new`, ver
+//!   `process::spawn_ffmpeg` y `windows.rs`), así que se buscan igual: en el `PATH` (`on_path`).
+//!
+//! Forma del JSON de `ceibo-app requirements --json` (ver `missing_json`; lo lee la extensión de
+//! GNOME, `Extensions/GNOME/lib.js`, y lo fija `Extensions/GNOME/fixtures/requirements.json`):
+//! `{"missing": [{"id": "ffmpeg", "title": "ffmpeg", "hint": "…"}]}` — `missing` vacío si no falta nada.
+
+use serde::Serialize;
+
+/// Sistema para el que se calculan los requisitos.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Os {
+    MacOs,
+    Windows,
+    Linux,
+}
+
+/// Sesión gráfica de Linux (en otros sistemas no importa).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Session {
+    X11,
+    Wayland,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Requirement {
+    pub id: &'static str,
+    pub title: &'static str,
+    pub hint: &'static str,
+}
+
+pub const ID_FFMPEG: &str = "ffmpeg";
+pub const ID_X11_UTILS: &str = "x11-utils";
+pub const ID_X11: &str = "x11";
+
+const FFMPEG: Requirement = Requirement {
+    id: ID_FFMPEG,
+    title: "ffmpeg",
+    hint: "Instalalo con winget install ffmpeg (Windows) o con tu gestor de paquetes (Linux)",
+};
+const X11_UTILS: Requirement = Requirement {
+    id: ID_X11_UTILS,
+    title: "x11-utils",
+    hint: "Trae xprop y xwininfo; la lista de ventanas la necesita. sudo apt install x11-utils",
+};
+const X11: Requirement = Requirement {
+    id: ID_X11,
+    title: "Sesión X11",
+    hint: "Wayland no está soportado todavía: ceibo-app no puede grabar ahí",
+};
+
+/// Línea deshabilitada de «Grabar una app» cuando la lista está vacía (diseño 04).
+pub const NO_WINDOWS_TEXT: &str = "No hay ventanas disponibles";
+pub const MISSING_XPROP_TEXT: &str = "Falta xprop (paquete x11-utils)";
+pub const WINDOWS_LIST_FAILED_TEXT: &str = "No se pudo listar ventanas";
+
+/// Requisitos que faltan, en el orden del diseño: ffmpeg, x11-utils (Linux X11: `xprop` o
+/// `xwininfo` ausentes) y Sesión X11 (Linux en Wayland; ahí no se mira x11-utils porque la
+/// captura no funciona de todos modos). macOS devuelve siempre una lista vacía.
+pub fn missing(os: Os, session: Session, finder: impl Fn(&str) -> bool) -> Vec<Requirement> {
+    if os == Os::MacOs {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    if !finder("ffmpeg") {
+        out.push(FFMPEG);
+    }
+    if os == Os::Linux {
+        match session {
+            Session::X11 if !(finder("xprop") && finder("xwininfo")) => out.push(X11_UTILS),
+            Session::Wayland => out.push(X11),
+            Session::X11 => {}
+        }
+    }
+    out
+}
+
+/// Texto de la única línea de «Grabar una app» cuando la lista de ventanas está vacía: en Linux
+/// sin x11-utils, qué falta; en Windows la lista vacía solo puede ser un fallo del listado
+/// (PowerShell); si no, «No hay ventanas disponibles».
+pub fn empty_window_list_text(os: Os, missing: &[Requirement]) -> &'static str {
+    match os {
+        Os::Linux if missing.iter().any(|r| r.id == ID_X11_UTILS) => MISSING_XPROP_TEXT,
+        Os::Windows => WINDOWS_LIST_FAILED_TEXT,
+        _ => NO_WINDOWS_TEXT,
+    }
+}
+
+/// JSON de `ceibo-app requirements --json`: `{"missing": [{"id","title","hint"}]}`, con sangría de
+/// 2 espacios y salto de línea final.
+pub fn missing_json(missing: &[Requirement]) -> String {
+    #[derive(Serialize)]
+    struct Out<'a> {
+        missing: &'a [Requirement],
+    }
+    let mut s = serde_json::to_string_pretty(&Out { missing })
+        .unwrap_or_else(|_| "{\"missing\": []}".into());
+    s.push('\n');
+    s
+}
+
+/// El sistema de esta compilación. En compilaciones de depuración `CEIBO_TEST_OS=linux` lo
+/// fuerza (el mismo gancho de pruebas que `record` y `windows --json`).
+pub fn host_os() -> Os {
+    #[cfg(debug_assertions)]
+    if std::env::var("CEIBO_TEST_OS").as_deref() == Ok("linux") {
+        return Os::Linux;
+    }
+    if cfg!(target_os = "windows") {
+        Os::Windows
+    } else if cfg!(target_os = "linux") {
+        Os::Linux
+    } else {
+        Os::MacOs
+    }
+}
+
+/// La sesión según `XDG_SESSION_TYPE` y `WAYLAND_DISPLAY` (la misma regla que `windows::is_wayland`).
+pub fn session_from_env() -> Session {
+    let wayland = crate::windows::is_wayland(
+        std::env::var("XDG_SESSION_TYPE").ok().as_deref(),
+        std::env::var("WAYLAND_DISPLAY").ok().as_deref(),
+    );
+    if wayland {
+        Session::Wayland
+    } else {
+        Session::X11
+    }
+}
+
+/// ¿`name` está en el `PATH`? (En Windows, también con las extensiones de `PATHEXT`, como `.exe`.)
+pub fn on_path(name: &str) -> bool {
+    let Some(path) = std::env::var_os("PATH") else {
+        return false;
+    };
+    let exts: Vec<String> = if cfg!(windows) {
+        std::env::var("PATHEXT")
+            .unwrap_or_else(|_| ".EXE;.CMD;.BAT;.COM".into())
+            .split(';')
+            .filter(|e| !e.is_empty())
+            .map(str::to_string)
+            .collect()
+    } else {
+        Vec::new()
+    };
+    std::env::split_paths(&path).any(|dir| {
+        is_executable(&dir.join(name))
+            || exts
+                .iter()
+                .any(|e| is_executable(&dir.join(format!("{name}{e}"))))
+    })
+}
+
+#[cfg(unix)]
+fn is_executable(p: &std::path::Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+}
+
+#[cfg(not(unix))]
+fn is_executable(p: &std::path::Path) -> bool {
+    p.is_file()
+}
+
+/// Lo que falta ahora en este sistema (lee el entorno y el disco: llamarlo fuera del hilo de la
+/// interfaz).
+pub fn current() -> Vec<Requirement> {
+    missing(host_os(), session_from_env(), on_path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ids(os: Os, session: Session, present: &[&str]) -> Vec<&'static str> {
+        missing(os, session, |n| present.contains(&n))
+            .iter()
+            .map(|r| r.id)
+            .collect()
+    }
+
+    #[test]
+    fn windows_only_needs_ffmpeg() {
+        assert!(ids(Os::Windows, Session::X11, &["ffmpeg"]).is_empty());
+        assert_eq!(ids(Os::Windows, Session::X11, &[]), ["ffmpeg"]);
+        // la sesión no cuenta fuera de Linux
+        assert_eq!(ids(Os::Windows, Session::Wayland, &[]), ["ffmpeg"]);
+    }
+
+    #[test]
+    fn linux_x11_needs_both_xprop_and_xwininfo() {
+        let all = ["ffmpeg", "xprop", "xwininfo"];
+        assert!(ids(Os::Linux, Session::X11, &all).is_empty());
+        assert_eq!(ids(Os::Linux, Session::X11, &[]), ["ffmpeg", "x11-utils"]);
+        assert_eq!(
+            ids(Os::Linux, Session::X11, &["ffmpeg", "xprop"]),
+            ["x11-utils"]
+        );
+        assert_eq!(
+            ids(Os::Linux, Session::X11, &["ffmpeg", "xwininfo"]),
+            ["x11-utils"]
+        );
+    }
+
+    #[test]
+    fn linux_wayland_asks_for_an_x11_session() {
+        assert_eq!(
+            ids(
+                Os::Linux,
+                Session::Wayland,
+                &["ffmpeg", "xprop", "xwininfo"]
+            ),
+            ["x11"]
+        );
+        assert_eq!(ids(Os::Linux, Session::Wayland, &[]), ["ffmpeg", "x11"]);
+    }
+
+    #[test]
+    fn macos_has_its_own_permission_block() {
+        assert!(ids(Os::MacOs, Session::X11, &[]).is_empty());
+        assert!(ids(Os::MacOs, Session::Wayland, &[]).is_empty());
+    }
+
+    #[test]
+    fn titles_and_hints_follow_design_02() {
+        let all = missing(Os::Linux, Session::X11, |_| false);
+        let x11 = missing(Os::Linux, Session::Wayland, |_| true);
+        let rows: Vec<_> = all.iter().chain(&x11).map(|r| (r.title, r.hint)).collect();
+        assert_eq!(
+            rows,
+            [
+                (
+                    "ffmpeg",
+                    "Instalalo con winget install ffmpeg (Windows) o con tu gestor de paquetes (Linux)"
+                ),
+                (
+                    "x11-utils",
+                    "Trae xprop y xwininfo; la lista de ventanas la necesita. sudo apt install x11-utils"
+                ),
+                (
+                    "Sesión X11",
+                    "Wayland no está soportado todavía: ceibo-app no puede grabar ahí"
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn empty_window_list_text_per_system() {
+        let none = missing(Os::Linux, Session::X11, |_| true);
+        let no_utils = missing(Os::Linux, Session::X11, |n| n != "xprop");
+        assert_eq!(
+            empty_window_list_text(Os::Linux, &no_utils),
+            "Falta xprop (paquete x11-utils)"
+        );
+        assert_eq!(
+            empty_window_list_text(Os::Linux, &none),
+            "No hay ventanas disponibles"
+        );
+        assert_eq!(
+            empty_window_list_text(Os::Windows, &[]),
+            "No se pudo listar ventanas"
+        );
+        assert_eq!(
+            empty_window_list_text(Os::MacOs, &[]),
+            "No hay ventanas disponibles"
+        );
+    }
+
+    #[test]
+    fn json_shape() {
+        assert_eq!(missing_json(&[]), "{\n  \"missing\": []\n}\n");
+        let v: serde_json::Value =
+            serde_json::from_str(&missing_json(&missing(Os::Windows, Session::X11, |_| {
+                false
+            })))
+            .expect("json");
+        assert_eq!(v["missing"][0]["id"], "ffmpeg");
+        assert_eq!(v["missing"][0]["title"], "ffmpeg");
+        assert!(v["missing"][0]["hint"].is_string());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn on_path_finds_only_executables() {
+        // Lee el PATH real: solo comprueba algo que existe en todo Unix.
+        assert!(on_path("sh"));
+        assert!(!on_path("ceibo-no-existe-este-programa"));
+    }
+}
