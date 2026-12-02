@@ -83,7 +83,7 @@ Una sola ventana, con las mismas secciones en todos los sistemas y un **Guardar*
 | **Video** | Resolución, fotogramas por segundo y códec. |
 | **Sonido** | Audio del sistema, micrófono y calidad del audio. |
 | **Avisos** | Grabación guardada, grabación iniciada, poco espacio en disco, archivo muy grande, falta un permiso. |
-| **General** | Atajo, abrir al iniciar sesión y carpeta de destino (macOS). |
+| **General** | Atajo, abrir al iniciar sesión y carpeta de destino. |
 
 <p align="center"><img src="docs/images/design-macos.png" alt="Ceibo Cap en macOS: barra de menú, menú con el atajo y «Grabar una app» desplegado, y Ajustes con «Faltan permisos»" width="860"><br><sub>macOS: menú con el atajo y «Grabar una app» desplegado (Chrome con dos ventanas, con «Todas las ventanas»), y Ajustes con el aviso «Faltan permisos»; mientras faltan esos permisos, el menú no muestra «Audio del sistema» ni «Micrófono».</sub></p>
 
@@ -91,7 +91,7 @@ Una sola ventana, con las mismas secciones en todos los sistemas y un **Guardar*
 
 <p align="center"><img src="docs/images/design-linux.png" alt="Ceibo Cap en Linux: panel de GNOME, menú con «Grabar una app» mostrando «Falta xprop (paquete x11-utils)», y Ajustes con «Faltan requisitos»" width="860"><br><sub>Linux (GNOME): extensión con indicador en el panel superior. Sin x11-utils (simulado), «Grabar una app» muestra «Falta xprop (paquete x11-utils)» y Ajustes muestra «Faltan requisitos» (ffmpeg y x11-utils); con x11-utils, el menú lista una entrada por ventana, con «Todas las ventanas» (el área que cubre todas las ventanas de la app, en X11).</sub></p>
 
-> Estas imágenes son del **diseño**: demos funcionales que simulan en el navegador la barra o la bandeja, el menú y los Ajustes (con pesos y disco simulados). No son capturas de las apps corriendo (el aviso «Faltan permisos» solo existe en macOS); la app de macOS usa la misma disposición con controles nativos.
+> Estas imágenes son del **diseño**: demos funcionales que simulan en el navegador la barra o la bandeja, el menú y los Ajustes (con pesos y disco simulados). No son capturas de las apps corriendo (el aviso «Faltan permisos» solo existe en macOS); la app de macOS usa la misma disposición con controles nativos. Todo lo que muestran ya está en las apps (desde v0.9.3–v0.9.6): «Actualizar a X ●», el menú de macOS sin «Audio del sistema» ni «Micrófono» mientras faltan permisos, «Faltan requisitos», la carpeta de destino y «Todas las ventanas»; en Windows, Linux y GNOME falta probarlo en una máquina real (ver abajo).
 
 ## Estado por sistema
 
