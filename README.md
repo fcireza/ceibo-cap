@@ -39,7 +39,7 @@ brew trust fcireza/ceibo-cap     # Homebrew 7 o posterior
 brew install --cask ceibo-cap
 ```
 
-Homebrew es solo para macOS. Para Windows, Linux y la extensión de GNOME (descarga de [GitHub Releases](https://github.com/fcireza/ceibo-cap/releases/latest) o desde el código) ver [Instalar](#instalar); más detalles en [Instalación](docs/es/install.md). Si bajás el `.dmg` de macOS en vez de usar Homebrew, la primera vez hay que permitir la app en Ajustes del Sistema → Privacidad y seguridad → **Abrir igual** (está explicado en la [Instalación](docs/es/install.md)).
+En Linux (x86_64, X11) también hay una fórmula de Homebrew, nueva y todavía sin probar en una máquina real: ver [Linux](#linux). Windows no tiene Homebrew. Para Windows, Linux y la extensión de GNOME sin Homebrew (descarga de [GitHub Releases](https://github.com/fcireza/ceibo-cap/releases/latest) o desde el código) ver [Instalar](#instalar); más detalles en [Instalación](docs/es/install.md). Si bajás el `.dmg` de macOS en vez de usar Homebrew, la primera vez hay que permitir la app en Ajustes del Sistema → Privacidad y seguridad → **Abrir igual** (está explicado en la [Instalación](docs/es/install.md)).
 
 ## Documentación
 
@@ -106,14 +106,14 @@ Pendiente: captura por Wayland (portal + PipeWire), prueba real del audio del si
 
 ## Instalar
 
-Cada sistema tiene más de una forma de instalarse. Homebrew instala solo la app de macOS: el cask de este repositorio es un paquete de macOS, Homebrew en Linux no instala casks y en Windows no hay Homebrew.
+Cada sistema tiene más de una forma de instalarse. Con Homebrew: en macOS se instala el cask (`--cask`); en Linux, que no tiene casks, una fórmula con el mismo nombre (`ceibo-cap`, solo x86_64 y X11) que trae la app y un ayudante para la extensión de GNOME. En Windows no hay Homebrew.
 
 | Sistema | Homebrew | Descarga de [Releases](https://github.com/fcireza/ceibo-cap/releases/latest) | Desde el código |
 | --- | --- | --- | --- |
 | **macOS 15+** | Sí (`brew install --cask ceibo-cap`) | `CeiboCap-<versión>.dmg` (universal: Apple Silicon e Intel) | `./Builds/macos/install.sh` |
 | **Windows 11** | No | `ceibo-<versión>-windows-x86_64.zip` | `.\Builds\windows\build.ps1` o `cargo` |
-| **Linux (X11)** | No | `ceibo-<versión>-linux-x86_64.tar.gz` | `./Builds/linux/build.sh` o `cargo` |
-| **Extensión de GNOME** | No | `ceibo-<versión>-gnome-extension.zip` | `./Extensions/GNOME/install.sh` |
+| **Linux (X11)** | Sí, fórmula (`brew install ceibo-cap`, x86_64; nueva, sin probar en una máquina real) | `ceibo-<versión>-linux-x86_64.tar.gz` | `./Builds/linux/build.sh` o `cargo` |
+| **Extensión de GNOME** | Viene con la fórmula de Linux; la instalás vos con `ceibo-gnome-extension` | `ceibo-<versión>-gnome-extension.zip` | `./Extensions/GNOME/install.sh` |
 
 Cada versión trae además un `.sha256` por archivo, `SHA256SUMS` (las sumas de todos), `appcast.xml` (las actualizaciones automáticas de macOS) y un `CeiboCap-<versión>.dSYM.zip` (símbolos de depuración de macOS); esos no hace falta bajarlos. En los ejemplos, cambiá `0.9.0` por la versión que bajes.
 
@@ -175,6 +175,17 @@ El micrófono usa solo el primer dispositivo de audio de `ffmpeg`; para elegir o
 ### Linux
 
 Requisitos: una sesión de **X11** (en Wayland la app avisa y no graba), `ffmpeg`, `libwebkit2gtk-4.1` y `libayatana-appindicator`. En GNOME el ícono de bandeja necesita la extensión AppIndicator, o usá la extensión de GNOME de abajo.
+
+Con Homebrew (fórmula para x86_64; es nueva y todavía no se probó en una máquina Linux real):
+
+```sh
+brew tap fcireza/ceibo-cap https://github.com/fcireza/ceibo-cap
+brew trust fcireza/ceibo-cap   # Homebrew 7+
+brew install ceibo-cap         # sin --cask: en Linux es una fórmula
+ceibo-gnome-extension          # opcional, en GNOME: instala o actualiza la extensión en tu perfil
+```
+
+Homebrew no instala `ffmpeg`, `libwebkit2gtk-4.1`, `libayatana-appindicator` ni `x11-utils`: instalalos con el gestor de paquetes de tu distribución. Homebrew nunca escribe en tu carpeta personal; por eso la extensión la instalás vos con `ceibo-gnome-extension`. Después, en X11 recargá GNOME con Alt+F2 → `r`; en Wayland cerrá sesión y volvé a entrar (igual en Wayland no se graba).
 
 Con el `.tar.gz` de Releases: trae una carpeta `ceibo-<versión>-linux-x86_64` con `ceibo-app` y un `README.txt`.
 
