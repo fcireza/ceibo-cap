@@ -1,4 +1,6 @@
 import AppKit
+import AVFoundation
+import CoreGraphics
 import ScreenCaptureKit
 
 @MainActor
@@ -63,10 +65,19 @@ extension RecApp {
             parent.isEnabled = !entries.isEmpty
             menu.addItem(parent)
             menu.addItem(.separator())
-            let sys = add(menu, "Audio del sistema", #selector(toggleSystem))
-            sys.state = systemAudio ? .on : .off
-            let m = add(menu, "Micrófono", #selector(toggleMic))
-            m.state = mic ? .on : .off
+            // Design 04 «macOS · faltan permisos»: read fresh on every open (cheap status calls, never a prompt), same rule
+            // as Ajustes. Hiding never touches the stored options.
+            let hiddenItems = hiddenMenuItems(
+                screenRecording: CGPreflightScreenCaptureAccess(),
+                microphone: microphoneAccess(AVCaptureDevice.authorizationStatus(for: .audio)))
+            if !hiddenItems.contains(.systemAudio) {
+                let sys = add(menu, "Audio del sistema", #selector(toggleSystem))
+                sys.state = systemAudio ? .on : .off
+            }
+            if !hiddenItems.contains(.microphone) {
+                let m = add(menu, "Micrófono", #selector(toggleMic))
+                m.state = mic ? .on : .off
+            }
         }
         menu.addItem(.separator())
         add(menu, "Abrir carpeta de grabaciones", #selector(openFolder))
