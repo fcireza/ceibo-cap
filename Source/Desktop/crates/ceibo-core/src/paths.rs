@@ -1,6 +1,9 @@
 //! Carpeta y nombre de las grabaciones.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
 
 /// `<Videos>/Grabaciones`; si el sistema no informa Videos, `~/Videos/Grabaciones`.
 pub fn recordings_dir() -> PathBuf {
@@ -126,24 +129,125 @@ pub fn is_writable_dir(dir: &Path) -> bool {
 
 /// Plazo máximo de la prueba real: una carpeta en un montaje inalcanzable (red, disco extraíble)
 /// cuenta como no disponible pasado este tiempo.
-pub const SAVE_DIR_PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
+pub const SAVE_DIR_PROBE_TIMEOUT: Duration = Duration::from_secs(2);
 
-/// Corre `probe` en un hilo aparte y espera como mucho `timeout`; si no contesta a tiempo la
-/// carpeta cuenta como no disponible. El hilo queda suelto (no se espera al cerrar: un hilo
-/// colgado en el sistema de archivos no impide que el proceso termine).
+/// Una prueba en curso: el resultado lo deja el hilo que prueba y lo leen todos los que esperan.
+struct InFlight {
+    started: Instant,
+    result: Arc<(Mutex<Option<bool>>, Condvar)>,
+}
+
+/// Pruebas en curso por carpeta. Mientras una carpeta tiene una prueba sin terminar (por ejemplo un
+/// montaje colgado), otra llamada para la misma carpeta no lanza otro hilo: espera ese resultado.
+/// Así un montaje colgado deja como mucho un hilo bloqueado por carpeta, no uno por grabación.
+#[derive(Clone, Default)]
+pub struct ProbeRegistry {
+    in_flight: Arc<Mutex<HashMap<PathBuf, InFlight>>>,
+}
+
+/// `Mutex::lock` sin pánico: un hilo que entró en pánico con el candado no debe romper las pruebas.
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl ProbeRegistry {
+    /// El registro de todo el proceso (el que usan `probe_with_timeout` y `effective_save_dir`).
+    pub fn global() -> &'static ProbeRegistry {
+        static GLOBAL: OnceLock<ProbeRegistry> = OnceLock::new();
+        GLOBAL.get_or_init(ProbeRegistry::default)
+    }
+
+    /// Cantidad de carpetas con una prueba sin terminar.
+    pub fn in_flight_count(&self) -> usize {
+        lock(&self.in_flight).len()
+    }
+
+    /// Corre `probe(dir)` en un hilo y espera como mucho `timeout`; sin respuesta a tiempo la
+    /// carpeta cuenta como no disponible y el hilo queda suelto (no impide que el proceso termine).
+    ///
+    /// Si ya hay una prueba en curso para `dir`, no se lanza otro hilo (ni se usa este `probe`): se
+    /// espera el mismo resultado hasta que esa prueba cumpla su plazo (`started + timeout`); si ya
+    /// lo pasó (está colgada) se contesta «no disponible» enseguida. La entrada se borra cuando la
+    /// prueba termina, así que la siguiente llamada vuelve a probar.
+    pub fn probe(
+        &self,
+        dir: &Path,
+        timeout: Duration,
+        probe: impl FnOnce(&Path) -> bool + Send + 'static,
+    ) -> bool {
+        let (result, deadline) = {
+            let mut map = lock(&self.in_flight);
+            if let Some(f) = map.get(dir) {
+                let deadline = f.started + timeout;
+                if Instant::now() >= deadline {
+                    return false; // la prueba en curso ya pasó su plazo: sigue colgada
+                }
+                (Arc::clone(&f.result), deadline)
+            } else {
+                let started = Instant::now();
+                let result = Arc::new((Mutex::new(None), Condvar::new()));
+                let worker_result = Arc::clone(&result);
+                let registry = self.clone();
+                let key = dir.to_path_buf();
+                let worker_dir = key.clone();
+                let spawned = std::thread::Builder::new()
+                    .name("ceibo-save-dir-probe".into())
+                    .spawn(move || {
+                        let ok = probe(&worker_dir);
+                        // Primero se saca la entrada (solo si sigue siendo la de esta prueba) y
+                        // después se publica: quien llegue luego lanza una prueba nueva.
+                        {
+                            let mut map = lock(&registry.in_flight);
+                            if map
+                                .get(&worker_dir)
+                                .is_some_and(|f| Arc::ptr_eq(&f.result, &worker_result))
+                            {
+                                map.remove(&worker_dir);
+                            }
+                        }
+                        let (slot, ready) = &*worker_result;
+                        *lock(slot) = Some(ok);
+                        ready.notify_all();
+                    });
+                if spawned.is_err() {
+                    return false;
+                }
+                map.insert(
+                    key,
+                    InFlight {
+                        started,
+                        result: Arc::clone(&result),
+                    },
+                );
+                (result, started + timeout)
+            }
+        };
+        let (slot, ready) = &*result;
+        let mut answer = lock(slot);
+        loop {
+            if let Some(ok) = *answer {
+                return ok;
+            }
+            let now = Instant::now();
+            if now >= deadline {
+                return false;
+            }
+            answer = ready
+                .wait_timeout(answer, deadline - now)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+    }
+}
+
+/// `ProbeRegistry::global().probe(…)`: corre `probe` en un hilo aparte, espera como mucho
+/// `timeout` y junta las llamadas simultáneas para la misma carpeta en una sola prueba.
 pub fn probe_with_timeout(
     dir: &Path,
-    timeout: std::time::Duration,
-    probe: impl Fn(&Path) -> bool + Send + 'static,
+    timeout: Duration,
+    probe: impl FnOnce(&Path) -> bool + Send + 'static,
 ) -> bool {
-    let (tx, rx) = std::sync::mpsc::channel();
-    let dir = dir.to_path_buf();
-    let spawned = std::thread::Builder::new()
-        .name("ceibo-save-dir-probe".into())
-        .spawn(move || {
-            let _ = tx.send(probe(&dir));
-        });
-    spawned.is_ok() && rx.recv_timeout(timeout).unwrap_or(false)
+    ProbeRegistry::global().probe(dir, timeout, probe)
 }
 
 /// `is_writable_dir` con el plazo `SAVE_DIR_PROBE_TIMEOUT`: nunca cuelga a quien la llama.
@@ -453,6 +557,118 @@ mod tests {
         let d = tempfile::tempdir().expect("tmp");
         assert!(is_writable_dir_bounded(d.path()));
         assert!(!is_writable_dir_bounded(&d.path().join("no-existe")));
+    }
+
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    /// Sonda falsa que cuenta los hilos que corren y queda colgada hasta que se abre `gate`.
+    fn stuck_probe(
+        spawned: &Arc<AtomicUsize>,
+        gate: &Arc<AtomicBool>,
+        answer: bool,
+    ) -> impl FnOnce(&Path) -> bool + Send + 'static {
+        let (spawned, gate) = (Arc::clone(spawned), Arc::clone(gate));
+        move |_: &Path| {
+            spawned.fetch_add(1, Ordering::SeqCst);
+            while !gate.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            answer
+        }
+    }
+
+    fn wait_until_idle(r: &ProbeRegistry) {
+        let t = Instant::now();
+        while r.in_flight_count() > 0 {
+            assert!(t.elapsed() < Duration::from_secs(5), "la prueba no terminó");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn a_stuck_mount_runs_one_probe_thread_for_every_caller() {
+        let r = ProbeRegistry::default();
+        let spawned = Arc::new(AtomicUsize::new(0));
+        let gate = Arc::new(AtomicBool::new(false));
+        let dir = Path::new("/red/colgada");
+        let limit = Duration::from_millis(150);
+        // Varias llamadas a la vez contra la misma carpeta colgada.
+        let callers: Vec<_> = (0..6)
+            .map(|_| {
+                let (r, probe) = (r.clone(), stuck_probe(&spawned, &gate, true));
+                std::thread::spawn(move || {
+                    let t = Instant::now();
+                    (
+                        r.probe(Path::new("/red/colgada"), limit, probe),
+                        t.elapsed(),
+                    )
+                })
+            })
+            .collect();
+        for c in callers {
+            let (ok, took) = c.join().expect("join");
+            assert!(!ok, "colgada cuenta como no disponible");
+            assert!(took < Duration::from_secs(1), "respeta el plazo: {took:?}");
+        }
+        // Llamadas seguidas, con la prueba ya pasada de plazo: contestan enseguida sin otro hilo.
+        for _ in 0..3 {
+            let t = Instant::now();
+            assert!(!r.probe(dir, limit, stuck_probe(&spawned, &gate, true)));
+            assert!(
+                t.elapsed() < Duration::from_millis(100),
+                "no espera otra vez"
+            );
+        }
+        assert_eq!(
+            spawned.load(Ordering::SeqCst),
+            1,
+            "un solo hilo por carpeta"
+        );
+        assert_eq!(r.in_flight_count(), 1);
+        // Otra carpeta no comparte la prueba.
+        let other = Arc::new(AtomicUsize::new(0));
+        assert!(r.probe(Path::new("/otra"), limit, {
+            let other = Arc::clone(&other);
+            move |_: &Path| {
+                other.fetch_add(1, Ordering::SeqCst);
+                true
+            }
+        }));
+        assert_eq!(other.load(Ordering::SeqCst), 1);
+        // Cuando la prueba colgada termina, la entrada se va y la siguiente llamada prueba de nuevo.
+        gate.store(true, Ordering::SeqCst);
+        wait_until_idle(&r);
+        assert!(r.probe(dir, limit, stuck_probe(&spawned, &gate, true)));
+        assert_eq!(spawned.load(Ordering::SeqCst), 2);
+        wait_until_idle(&r);
+    }
+
+    #[test]
+    fn a_caller_that_arrives_during_a_slow_probe_shares_its_answer() {
+        let r = ProbeRegistry::default();
+        let spawned = Arc::new(AtomicUsize::new(0));
+        let gate = Arc::new(AtomicBool::new(false));
+        let limit = Duration::from_secs(5);
+        let first = {
+            let (r, probe) = (r.clone(), stuck_probe(&spawned, &gate, true));
+            std::thread::spawn(move || r.probe(Path::new("/lenta"), limit, probe))
+        };
+        while r.in_flight_count() == 0 {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let second = {
+            let (r, probe) = (r.clone(), stuck_probe(&spawned, &gate, false));
+            std::thread::spawn(move || r.probe(Path::new("/lenta"), limit, probe))
+        };
+        std::thread::sleep(Duration::from_millis(50));
+        gate.store(true, Ordering::SeqCst);
+        assert!(first.join().expect("join"));
+        assert!(
+            second.join().expect("join"),
+            "recibe el resultado de la primera"
+        );
+        assert_eq!(spawned.load(Ordering::SeqCst), 1);
+        wait_until_idle(&r);
     }
 
     #[test]
