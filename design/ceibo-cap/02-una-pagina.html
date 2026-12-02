@@ -62,6 +62,8 @@ details .row{border-top:1px solid var(--line)}
 .titlebar,form,.foot{position:relative;z-index:1}
 .perms{margin:0 0 14px}.perms h2{margin:0 0 4px;color:#c2410c}.perms p{margin:0 0 8px}
 .perms .card{border-color:color-mix(in srgb,#f08a1c 55%,var(--line))}
+.perms .os{font-style:normal;font-size:11px;font-weight:600;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:0 5px;margin-left:6px}
+.perms code{font:11px ui-monospace,Menlo,monospace}
 .card{background:color-mix(in srgb,var(--panel) 93%,transparent)}/* the earlier solid .card rule is the fallback where color-mix() is unsupported */
 html{--ok:#1f8a3b}
 .title{display:flex;flex-direction:column;align-items:center;line-height:1.25}
@@ -92,6 +94,16 @@ details.sec .row{border-top:0}details.sec .row+.row{border-top:1px solid var(--l
    <div class="row" data-perm="notifications"><span>Notificaciones<small>Para los avisos de grabación guardada y de poco espacio</small></span><button type="button" class="btn" aria-label="Abrir Ajustes del Sistema">Abrir Ajustes</button></div>
   </div>
  </section>
+ <!-- Faltan requisitos (Windows y Linux; analogue of «Faltan permisos»): one row per missing tool, title + one-line hint with the
+      install command, no buttons (the app cannot install them). The block disappears when nothing is missing and, unlike the
+      macOS permissions, hides no other setting. Default state here: all three rows, each labelled by system. -->
+ <section class="perms reqs" id="reqs" aria-labelledby="h-r"><h2 id="h-r">Faltan requisitos</h2>
+  <div class="card">
+   <div class="row" data-req="ffmpeg"><span>ffmpeg<em class="os">Windows y Linux</em><small>Instalalo con <code>winget install ffmpeg</code> (Windows) o con tu gestor de paquetes (Linux)</small></span></div>
+   <div class="row" data-req="x11-utils"><span>x11-utils<em class="os">Linux X11</em><small>Trae xprop y xwininfo; la lista de ventanas la necesita. <code>sudo apt install x11-utils</code></small></span></div>
+   <div class="row" data-req="x11"><span>Sesión X11<em class="os">Linux, en Wayland</em><small>Wayland no está soportado todavía: ceibo-app no puede grabar ahí</small></span></div>
+  </div>
+ </section>
  <section aria-labelledby="h-q" data-needs="screen" hidden><h2 id="h-q">Calidad</h2>
   <div class="seg" role="radiogroup" aria-label="Calidad">
    <label><input type="radio" name="q" value="small">Pequeña</label><label><input type="radio" name="q" value="normal" checked>Normal</label><label><input type="radio" name="q" value="high">Alta</label>
@@ -104,7 +116,7 @@ details.sec .row{border-top:0}details.sec .row+.row{border-top:1px solid var(--l
    <div class="row"><span>Atajo<small>Iniciar o detener la grabación. Clic para cambiarlo</small></span><span class="keys"><input type="hidden" name="shortcut" value="⌥⌘R"><button type="button" class="kbd-edit" id="sc" aria-label="Atajo actual ⌥⌘R. Clic para cambiarlo"><kbd>⌥⌘R</kbd></button><button type="button" class="btn quiet" id="sc-reset" hidden>Restablecer</button></span></div>
    <div class="row"><span>Abrir al iniciar sesión</span><input class="switch" name="login" type="checkbox" role="switch" aria-label="Abrir al iniciar sesión" checked></div>
    <div class="row"><span>Actualizaciones<small><span class="newv">Versión 0.2.0 disponible<i class="nw" role="img" aria-label="Versión nueva"></i></span><br>Activado: se instala sola.<br>Desactivado: te avisa al abrir la app.</small></span><input class="switch" name="updates" type="checkbox" role="switch" aria-label="Actualizar automáticamente"></div>
-   <div class="row"><span>Guardar en<small>~/Movies/Grabaciones</small></span><button type="button" class="btn">Cambiar…</button></div>
+   <div class="row"><span>Guardar en<small>~/Movies/Grabaciones</small></span><button type="button" class="btn">Cambiar…</button></div><!-- the same row, enabled, on macOS, Windows and Linux; an unavailable folder falls back to the default with a notice -->
    <div class="row"><span>Mostrar la carpeta al detener<small>Abre la carpeta con la grabación terminada</small></span><input class="switch" name="reveal" type="checkbox" role="switch" aria-label="Mostrar la carpeta al detener" checked></div>
   </div>
  </details>
