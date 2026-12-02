@@ -45,3 +45,4 @@ Not tasks: structural differences that cannot be closed now.
 - L1: "implementemos esas, y deja nota de las restantes para igualar"
 - L2: Answer to S1: items 1-3 (stale leftovers, requirements block, editable destination folder) plus Homebrew (`homebrew-linux.md`) approved; R1-R9 recorded as not done now.
 - L3: reconciled with main, 2026-12-02: T1-T5 ticked with commit evidence (#41, #44, #48, #50); T6 stays a link to `homebrew-linux.md`; R7 stays open; follow-ups from native reviews recorded.
+- L4: parity rule added to `AGENTS.md`: "anota en los Agents.md o Claude.md: Que si se pide una funcion nueva debe ser en paridad para todos. En caso qeu se desee para un sistema solo se anota como posible deuda tecnica" — single-system features are recorded here as possible technical debt.
