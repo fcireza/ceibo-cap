@@ -15,6 +15,9 @@ pub enum Command {
     UpdateJson,
     /// `windows --json`: las apps y ventanas grabables agrupadas (ver `ceibo_core::windows`).
     WindowsJson,
+    /// `requirements --json`: lo que falta para grabar (`{"missing": [{"id","title","hint"}]}`,
+    /// ver `ceibo_core::requirements`).
+    RequirementsJson,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -33,7 +36,7 @@ pub struct RecordOpts {
 pub fn is_subcommand(args: &[String]) -> bool {
     matches!(
         args.first().map(String::as_str),
-        Some("record" | "settings" | "update" | "windows")
+        Some("record" | "settings" | "update" | "windows" | "requirements")
     )
 }
 
@@ -98,6 +101,8 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         ("update", _) => Err("Uso: ceibo-app update --json".into()),
         ("windows", [flag]) if flag == "--json" => Ok(Command::WindowsJson),
         ("windows", _) => Err("Uso: ceibo-app windows --json".into()),
+        ("requirements", [flag]) if flag == "--json" => Ok(Command::RequirementsJson),
+        ("requirements", _) => Err("Uso: ceibo-app requirements --json".into()),
         (other, _) => Err(format!("Comando desconocido: {other}")),
     }
 }
@@ -116,6 +121,7 @@ mod tests {
         assert!(is_subcommand(&args("settings set fps 60")));
         assert!(is_subcommand(&args("update --json")));
         assert!(is_subcommand(&args("windows --json")));
+        assert!(is_subcommand(&args("requirements --json")));
         assert!(!is_subcommand(&[]));
         assert!(!is_subcommand(&args("--settings")));
         assert!(!is_subcommand(&args("--x record")));
@@ -134,6 +140,10 @@ mod tests {
         assert_eq!(parse(&args("update --json")), Ok(Command::UpdateJson));
         assert_eq!(parse(&args("windows --json")), Ok(Command::WindowsJson));
         assert_eq!(
+            parse(&args("requirements --json")),
+            Ok(Command::RequirementsJson)
+        );
+        assert_eq!(
             parse(&args("record")),
             Ok(Command::Record(RecordOpts::default()))
         );
@@ -149,6 +159,8 @@ mod tests {
         assert!(parse(&args("update --install")).is_err());
         assert!(parse(&args("windows")).is_err());
         assert!(parse(&args("windows --xml")).is_err());
+        assert!(parse(&args("requirements")).is_err());
+        assert!(parse(&args("requirements --xml")).is_err());
     }
 
     #[test]

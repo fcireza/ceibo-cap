@@ -1,4 +1,5 @@
-//! Ejecución de los subcomandos sin ventana (`record`, `settings`, `update --json`).
+//! Ejecución de los subcomandos sin ventana (`record`, `settings`, `update --json`,
+//! `windows --json`, `requirements --json`).
 //! Los formatos de stdout los interpreta la extensión de GNOME (`Extensions/GNOME/lib.js`).
 
 use crate::command::{Command, RecordOpts};
@@ -184,6 +185,10 @@ pub fn run(cmd: &Command) -> Result<(), Failure> {
         Command::SetSetting { key, value } => set_setting(key, value)?,
         Command::UpdateJson => println!("{}", update_json()),
         Command::WindowsJson => print!("{}", windows::grouped_json(&windows::list_grouped())),
+        Command::RequirementsJson => {
+            let missing = ceibo_core::requirements::current();
+            print!("{}", ceibo_core::requirements::missing_json(&missing));
+        }
     }
     Ok(())
 }

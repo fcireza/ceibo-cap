@@ -68,6 +68,8 @@ fn invalid_input_exits_2_and_does_not_write() {
     for args in [
         &["settings", "otra"][..],
         &["update"],
+        &["requirements"],
+        &["requirements", "--xml"],
         &["record", "--nada"],
     ] {
         let o = run(&s, args);
@@ -461,6 +463,53 @@ esac
         let empty = tempfile::tempdir().expect("tmp");
         let o = windows_json(None, &empty.path().display().to_string());
         assert_eq!((o.status.code(), out(&o).as_str()), (Some(0), "[]\n"));
+    }
+
+    /// `requirements --json` con un PATH falso: solo los ejecutables de `present` (nada del sistema).
+    fn requirements_json(session: Option<&str>, present: &[&str]) -> Output {
+        let dir = tempfile::tempdir().expect("tmp");
+        let bin = dir.path().join("bin");
+        std::fs::create_dir(&bin).expect("bin");
+        for name in present {
+            let f = bin.join(name);
+            std::fs::write(&f, "#!/bin/sh\nexit 0\n").expect("stub");
+            std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        }
+        let mut cmd = app();
+        cmd.env("CEIBO_SETTINGS_PATH", dir.path().join("s.json"))
+            .env("CEIBO_TEST_OS", "linux")
+            .env_remove("XDG_SESSION_TYPE")
+            .env_remove("WAYLAND_DISPLAY")
+            .env("PATH", &bin)
+            .args(["requirements", "--json"]);
+        if let Some(s) = session {
+            cmd.env("XDG_SESSION_TYPE", s);
+        }
+        cmd.output().expect("run ceibo-app")
+    }
+
+    #[test]
+    fn contract_requirements_json_matches_fixture() {
+        // Linux X11 sin ffmpeg y con xprop pero sin xwininfo: filas ffmpeg y x11-utils.
+        let o = requirements_json(None, &["xprop"]);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        assert!(err(&o).is_empty());
+        assert_eq!(out(&o), fixture("requirements.json"));
+    }
+
+    #[test]
+    fn requirements_json_is_empty_when_nothing_is_missing_and_asks_for_x11_on_wayland() {
+        let o = requirements_json(None, &["ffmpeg", "xprop", "xwininfo"]);
+        assert_eq!(
+            (o.status.code(), out(&o).as_str()),
+            (Some(0), "{\n  \"missing\": []\n}\n")
+        );
+        let o = requirements_json(Some("wayland"), &["ffmpeg", "xprop", "xwininfo"]);
+        assert_eq!(o.status.code(), Some(0));
+        let v: serde_json::Value = serde_json::from_str(&out(&o)).expect("json");
+        assert_eq!(v["missing"][0]["id"], "x11");
+        assert_eq!(v["missing"][0]["title"], "Sesión X11");
+        assert_eq!(v["missing"].as_array().map(Vec::len), Some(1));
     }
 
     #[test]
