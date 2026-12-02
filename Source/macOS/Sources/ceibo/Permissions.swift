@@ -101,6 +101,26 @@ func hiddenSettings(screenRecording: Bool, microphone: MicrophoneAccess, notific
     return out
 }
 
+/// Menu items that only make sense while their permission is granted (design 04 «macOS · faltan permisos»). Hiding never
+/// resets a stored option.
+struct HiddenMenuItems: OptionSet, Equatable {
+    let rawValue: Int
+    /// «Audio del sistema» (needs screen recording, like the Sonido section).
+    static let systemAudio = HiddenMenuItems(rawValue: 1 << 0)
+    /// «Micrófono» (needs the microphone permission, like the Micrófono row).
+    static let microphone = HiddenMenuItems(rawValue: 1 << 1)
+}
+
+/// Menu items to hide. Derived from `hiddenSettings` so Ajustes and the menu follow ONE rule: «Audio del sistema» hides
+/// with the Sonido section, «Micrófono» with the Micrófono row (not determined counts as missing).
+func hiddenMenuItems(screenRecording: Bool, microphone: MicrophoneAccess) -> HiddenMenuItems {
+    let settings = hiddenSettings(screenRecording: screenRecording, microphone: microphone, notifications: .authorized)
+    var out: HiddenMenuItems = []
+    if settings.contains(.sound) { out.insert(.systemAudio) }
+    if settings.contains(.microphoneRow) { out.insert(.microphone) }
+    return out
+}
+
 /// Whether a recording may capture the microphone: the option is on AND the permission is granted. The stored option is
 /// left untouched when the permission is missing; it simply has no effect until the permission is granted.
 func shouldCaptureMicrophone(optionOn: Bool, access: MicrophoneAccess) -> Bool { optionOn && access == .authorized }
