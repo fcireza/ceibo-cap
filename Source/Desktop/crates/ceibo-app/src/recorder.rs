@@ -5,7 +5,9 @@ use crate::format::format_size;
 use crate::menu_model::tooltip;
 use crate::monitor::AlertState;
 use crate::{notify, tray, AppState};
-use ceibo_core::paths::{recording_file_name, recordings_dir, Timestamp};
+use ceibo_core::paths::{
+    effective_save_dir, recording_file_name, Timestamp, SAVE_DIR_UNAVAILABLE_TITLE,
+};
 use ceibo_core::process;
 use ceibo_core::record::{build_record_plan, RecordRequest, Target, TargetOs};
 use ceibo_core::settings::Settings;
@@ -202,7 +204,12 @@ fn start_named(app: &AppHandle, target: Target, app_name: Option<&str>) {
             return;
         }
     }
-    let output = recordings_dir().join(recording_file_name(Timestamp::now_local()));
+    // «Guardar en»: una carpeta no disponible cae a la por defecto con un aviso (uno por inicio).
+    let save = effective_save_dir(&settings.save_dir);
+    if let Some(notice) = &save.notice {
+        notify::info(app, SAVE_DIR_UNAVAILABLE_TITLE, notice);
+    }
+    let output = save.dir.join(recording_file_name(Timestamp::now_local()));
     let mut req = RecordRequest::new(target.clone(), settings.clone(), output.clone());
     if let Ok(d) = std::env::var("DISPLAY") {
         req.display = d;
