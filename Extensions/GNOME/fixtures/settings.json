@@ -16,5 +16,6 @@
   "autoUpdate": false,
   "revealOnStop": true,
   "shortcut": "Ctrl+Alt+R",
+  "saveDir": "",
   "notifiedVersion": ""
 }

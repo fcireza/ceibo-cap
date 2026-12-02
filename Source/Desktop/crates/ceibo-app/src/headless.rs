@@ -4,7 +4,7 @@
 
 use crate::command::{Command, RecordOpts};
 use crate::{process_wait, setting_keys};
-use ceibo_core::paths::{recording_file_name, recordings_dir, Timestamp};
+use ceibo_core::paths::{effective_save_dir, recording_file_name, Timestamp};
 use ceibo_core::process;
 use ceibo_core::record::{build_record_plan, RecordError, RecordRequest, Target, TargetOs};
 use ceibo_core::settings::{resolve_settings_path, Settings};
@@ -77,17 +77,12 @@ fn resolve_app_area(name: &str) -> Result<Rect, Failure> {
 }
 
 fn record(opts: &RecordOpts) -> Result<(), Failure> {
-    let output = match &opts.output {
-        Some(out) if out.exists() => {
-            return Err(Failure::Invalid(format!(
-                "«{}» ya existe; no se sobrescribe.",
-                out.display()
-            )))
-        }
-        Some(out) => out.clone(),
-        // El nombre usa la hora local (UTC si no se puede resolver la zona).
-        None => recordings_dir().join(recording_file_name(Timestamp::now_local())),
-    };
+    if let Some(out) = opts.output.as_ref().filter(|o| o.exists()) {
+        return Err(Failure::Invalid(format!(
+            "«{}» ya existe; no se sobrescribe.",
+            out.display()
+        )));
+    }
     let wants_area = opts.app.is_some() || opts.app_area.is_some();
     let os = match host_os() {
         Err(_) if wants_area => {
@@ -103,6 +98,18 @@ fn record(opts: &RecordOpts) -> Result<(), Failure> {
         }
     }
     let settings = Settings::load(&settings_path()?);
+    let output = match &opts.output {
+        Some(out) => out.clone(),
+        None => {
+            // «Guardar en»: si la carpeta elegida no está disponible se graba igual en la por defecto.
+            let save = effective_save_dir(&settings.save_dir);
+            if let Some(notice) = &save.notice {
+                eprintln!("Aviso: {notice}");
+            }
+            // El nombre usa la hora local (UTC si no se puede resolver la zona).
+            save.dir.join(recording_file_name(Timestamp::now_local()))
+        }
+    };
     let target = match (&opts.window, opts.app_area, &opts.app) {
         (Some(id), _, _) => Target::Window(id.clone()),
         (None, Some(area), _) => Target::AppArea(area),

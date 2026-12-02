@@ -310,6 +310,84 @@ mod stubs {
         assert!(args.iter().any(|a| a == "x11grab"));
     }
 
+    /// `record` sin `--output`, con `saveDir` = `save_dir` (`None`: archivo de ajustes viejo, sin la
+    /// clave) y la carpeta personal en un temporal (la carpeta por defecto queda adentro).
+    /// Devuelve la salida y el temporal (que se borra al soltarlo).
+    fn record_to_save_dir(save_dir: Option<&str>) -> (Output, tempfile::TempDir) {
+        let (dir, path) = with_stub("ffmpeg", "#!/bin/sh\nexit 0\n");
+        let home = dir.path().join("home");
+        std::fs::create_dir(&home).expect("home");
+        let s = dir.path().join("s.json");
+        let json = match save_dir {
+            Some(d) => serde_json::json!({ "saveDir": d }).to_string(),
+            None => r#"{"mic":false}"#.to_string(),
+        };
+        std::fs::write(&s, json).expect("settings");
+        let o = app()
+            .env("CEIBO_SETTINGS_PATH", &s)
+            .env("CEIBO_TEST_OS", "linux")
+            .env("HOME", &home)
+            .env_remove("XDG_CONFIG_HOME")
+            .env_remove("XDG_VIDEOS_DIR")
+            .env_remove("XDG_SESSION_TYPE")
+            .env_remove("WAYLAND_DISPLAY")
+            .env("PATH", path)
+            .stdin(Stdio::null())
+            .args(["record", "--seconds", "1"])
+            .output()
+            .expect("run ceibo-app");
+        (o, dir)
+    }
+
+    /// La carpeta del archivo que anuncia `Archivo: …` en stdout.
+    fn announced_dir(o: &Output) -> std::path::PathBuf {
+        let text = out(o);
+        let line = text.lines().next().unwrap_or_default();
+        let file = line.strip_prefix("Archivo: ").expect("línea Archivo");
+        Path::new(file).parent().expect("carpeta").to_path_buf()
+    }
+
+    #[test]
+    fn record_uses_the_chosen_save_dir() {
+        let chosen = tempfile::tempdir().expect("tmp");
+        let (o, _d) = record_to_save_dir(Some(&chosen.path().display().to_string()));
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        assert_eq!(announced_dir(&o), chosen.path());
+        assert!(!err(&o).contains("no está disponible"), "{}", err(&o));
+    }
+
+    #[test]
+    fn record_falls_back_to_the_default_folder_with_a_notice() {
+        let gone = tempfile::tempdir().expect("tmp");
+        let missing = gone.path().join("usb-desconectado");
+        let (o, d) = record_to_save_dir(Some(&missing.display().to_string()));
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        let used = announced_dir(&o);
+        assert!(
+            used.starts_with(d.path().join("home")),
+            "{}",
+            used.display()
+        );
+        assert!(used.ends_with("Grabaciones"));
+        assert_eq!(
+            err(&o),
+            format!(
+                "Aviso: La carpeta elegida no está disponible; se usa {}.\n",
+                used.display()
+            )
+        );
+        assert!(!missing.exists(), "no crea la carpeta elegida");
+    }
+
+    #[test]
+    fn record_with_an_old_settings_file_uses_the_default_folder_silently() {
+        let (o, d) = record_to_save_dir(None);
+        assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+        let used = announced_dir(&o);
+        assert!(used.starts_with(d.path().join("home")) && used.ends_with("Grabaciones"));
+        assert_eq!(err(&o), "");
+    }
+
     #[test]
     fn record_window_without_id_exits_2() {
         let dir = tempfile::tempdir().expect("tmp");

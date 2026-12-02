@@ -59,7 +59,7 @@ The extension depends on these `ceibo-app` behaviours (parsed in `lib.js`, teste
 | Command | Contract |
 | --- | --- |
 | `ceibo-app record` | Stops cleanly when a newline arrives on stdin; stdout prints `Archivo: <path>` or `Grabación guardada: <path>` |
-| `ceibo-app settings` | Prints JSON with `systemAudio`, `mic`, `notifyStart`, `notifySaved` |
+| `ceibo-app settings` | Prints JSON with `systemAudio`, `mic`, `notifyStart`, `notifySaved` and `saveDir` (the «Guardar en» folder; empty = `<Videos>/Grabaciones`). «Abrir carpeta de grabaciones» and the low-disk check use it when it is a writable folder, otherwise the default one with the «Carpeta no disponible» notice (`resolveSaveDir` in `lib.js`) |
 | `ceibo-app settings set <key> on\|off` | Saves the key (`system-audio`, `mic`); exit code 0 on success |
 | `ceibo-app windows --json` | The apps and windows, see `fixtures/windows.json` |
 | `ceibo-app requirements --json` | `{"missing": [{"id","title","hint"}]}` (ids `ffmpeg`, `x11-utils`, `x11`), see `fixtures/requirements.json`; asked only when the window list is empty |

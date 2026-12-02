@@ -26,7 +26,7 @@
    <div class="row"><span>Atajo<small>Iniciar o detener la grabación. Clic para cambiarlo</small></span><span class="keys"><input type="hidden" data-key="shortcut" value="Ctrl+Alt+R"><button type="button" class="kbd-edit" id="sc" aria-label="Atajo actual Ctrl+Alt+R. Clic para cambiarlo"><kbd>Ctrl+Alt+R</kbd></button><button type="button" class="btn quiet" id="sc-reset" hidden>Restablecer</button></span></div>
    <div class="row"><span>Abrir al iniciar sesión</span><input class="switch" data-key="launchAtLogin" type="checkbox" role="switch" aria-label="Abrir al iniciar sesión"></div>
    <div class="row"><span>Actualizaciones<small id="upd-new" hidden><span class="newv"><span id="upd-ver"></span><i class="nw" role="img" aria-label="Versión nueva"></i></span></small><small>Activado: se instala sola.</small><small>Desactivado: te avisa al abrir la app.</small></span><input class="switch" data-key="autoUpdate" type="checkbox" role="switch" aria-label="Actualizar automáticamente"></div>
-   <div class="row"><span>Guardar en<small id="dir"></small></span></div>
+   <div class="row"><span>Guardar en<small id="dir"></small><input type="text" class="path" id="dir-input" data-key="saveDir" aria-label="Carpeta de las grabaciones (ruta completa)" spellcheck="false" hidden></span><button type="button" class="btn" id="choose">Cambiar…</button></div>
    <div class="row"><span>Mostrar la carpeta al detener<small>Abre la carpeta con la grabación terminada</small></span><input class="switch" data-key="revealOnStop" type="checkbox" role="switch" aria-label="Mostrar la carpeta al detener"></div>
   </div>
  </details>

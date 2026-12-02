@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, shortcutLabel, acceleratorNeedsUpdate, parseWindowList, recordArgv, lastTargetForApp, lastTargetToArgs, resolveLastTarget, TARGET_GONE_MESSAGE, appIsLastTarget, alertsToRaise, LOW_DISK_THRESHOLD_BYTES, NO_WINDOWS_LABEL, ALL_WINDOWS_LABEL, parseRequirements, emptyWindowsLabel, MISSING_XPROP_LABEL} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, shortcutLabel, acceleratorNeedsUpdate, parseWindowList, recordArgv, lastTargetForApp, lastTargetToArgs, resolveLastTarget, TARGET_GONE_MESSAGE, appIsLastTarget, alertsToRaise, LOW_DISK_THRESHOLD_BYTES, NO_WINDOWS_LABEL, ALL_WINDOWS_LABEL, parseRequirements, emptyWindowsLabel, MISSING_XPROP_LABEL, resolveSaveDir, saveDirCandidate, SAVE_DIR_UNAVAILABLE_TITLE} from './lib.js';
 
 test('formatElapsed', () => {
     assert.equal(formatElapsed(0), '00:00');
@@ -106,7 +106,7 @@ test('contrato settings: salida completa por defecto', () => {
     assert.deepEqual(s, {
         resolution: 'original', fps: 30, codec: 'h264', audio: 'high', systemAudio: true, mic: false,
         lastTarget: 'screen', notifySaved: true, notifyStart: false, notifyDisk: true, notifyBig: true,
-        notifyBigGb: 5, launchAtLogin: false, appearance: 'auto', autoUpdate: false, revealOnStop: true, shortcut: 'Ctrl+Alt+R', notifiedVersion: '',
+        notifyBigGb: 5, launchAtLogin: false, appearance: 'auto', autoUpdate: false, revealOnStop: true, shortcut: 'Ctrl+Alt+R', saveDir: '', notifiedVersion: '',
     });
     assert.deepEqual(notifyFlags(s), {notifyStart: false, notifySaved: true, notifyBig: true, notifyBigGb: 5, notifyDisk: true, revealOnStop: true});
 });
@@ -396,4 +396,52 @@ test('extension.js asks `requirements --json` only when the window list is empty
     // the generation is checked again after the second await
     assert.equal(load.match(/gen !== this\._gen/g).length, 2);
     assert.match(src, /new PopupMenu\.PopupMenuItem\(emptyLabel\)/);
+});
+
+// --- «Guardar en»: el ajuste `saveDir` de `ceibo-app settings` (vacío = carpeta por defecto); el mismo
+// criterio que `resolve_save_dir` de ceibo-core/src/paths.rs. La sonda es falsa: nada toca el disco.
+const DEF_DIR = '/home/a/Videos/Grabaciones';
+const FALLBACK = {dir: DEF_DIR, notice: 'La carpeta elegida no está disponible; se usa /home/a/Videos/Grabaciones.'};
+// La comprobación real es asíncrona (extension.js); aquí se simula su resultado para la ruta candidata.
+const saveDir = (setting, ok = []) => {
+    const {path} = saveDirCandidate(setting, '/home/a');
+    return resolveSaveDir(setting, DEF_DIR, '/home/a', path !== null && ok.includes(path));
+};
+
+test('resolveSaveDir: vacío, ausente o no texto → carpeta por defecto sin aviso y sin ruta a comprobar', () => {
+    for (const v of ['', '   ', undefined, null, 7]) {
+        assert.deepEqual(saveDirCandidate(v, '/home/a'), {empty: true, path: null}, String(v));
+        assert.deepEqual(resolveSaveDir(v, DEF_DIR, '/home/a', false), {dir: DEF_DIR, notice: null}, String(v));
+    }
+    // Un ajuste viejo, sin `saveDir`, usa la carpeta por defecto.
+    assert.deepEqual(resolveSaveDir(parseCeiboSettings('{"mic":true}').saveDir, DEF_DIR, '/home/a', false), {dir: DEF_DIR, notice: null});
+});
+
+test('saveDirCandidate: ~, separadores finales y rutas relativas', () => {
+    assert.deepEqual(saveDirCandidate('~/Clases/', '/home/a'), {empty: false, path: '/home/a/Clases'});
+    assert.deepEqual(saveDirCandidate('/media/x//', '/home/a'), {empty: false, path: '/media/x'});
+    assert.deepEqual(saveDirCandidate('Videos', '/home/a'), {empty: false, path: null});
+    assert.deepEqual(saveDirCandidate('~/x', ''), {empty: false, path: null});
+});
+
+test('resolveSaveDir: una comprobación vencida (montaje inalcanzable) o fallida cuenta como no disponible', () => {
+    assert.deepEqual(resolveSaveDir('/media/nas', DEF_DIR, '/home/a', 'timeout'), FALLBACK);
+    assert.deepEqual(resolveSaveDir('/media/nas', DEF_DIR, '/home/a', false), FALLBACK);
+    assert.deepEqual(resolveSaveDir('/media/nas', DEF_DIR, '/home/a', null), FALLBACK, 'sin resultado todavía');
+    assert.deepEqual(resolveSaveDir('/media/nas', DEF_DIR, '/home/a', true), {dir: '/media/nas', notice: null});
+});
+test('resolveSaveDir: carpeta disponible, ~ y separadores finales', () => {
+    assert.deepEqual(saveDir('/media/a/Videos', ['/media/a/Videos']), {dir: '/media/a/Videos', notice: null});
+    assert.deepEqual(saveDir('/media/a/Videos///', ['/media/a/Videos']), {dir: '/media/a/Videos', notice: null});
+    assert.deepEqual(saveDir('~/Clases', ['/home/a/Clases']), {dir: '/home/a/Clases', notice: null});
+    assert.deepEqual(saveDir('~', ['/home/a']), {dir: '/home/a', notice: null});
+    assert.deepEqual(saveDir('/', ['/']), {dir: '/', notice: null});
+});
+
+test('resolveSaveDir: no disponible o relativa → por defecto con el aviso de macOS', () => {
+    assert.equal(SAVE_DIR_UNAVAILABLE_TITLE, 'Carpeta no disponible');
+    assert.deepEqual(saveDir('/media/usb/Grabaciones'), FALLBACK);
+    for (const rel of ['Videos', './Videos', '../x', '~otro/x', '$HOME/Videos'])
+        assert.deepEqual(resolveSaveDir(rel, DEF_DIR, '/home/a', true), FALLBACK, rel);
+    assert.deepEqual(resolveSaveDir('~/x', DEF_DIR, '', true), FALLBACK, 'sin carpeta personal');
 });

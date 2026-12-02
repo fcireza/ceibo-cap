@@ -29,9 +29,11 @@ Mientras graba, el menú muestra **Detener grabación mm:ss** (con el atajo guar
 
 | Sistema | Carpeta por defecto |
 | --- | --- |
-| macOS | `~/Movies/Grabaciones` (se puede cambiar en Ajustes → General → Guardar en) |
+| macOS | `~/Movies/Grabaciones` |
 | Windows | `Videos\Grabaciones` |
 | Linux | la carpeta de Videos de XDG, dentro de `Grabaciones` |
+
+En los tres sistemas se puede cambiar en Ajustes → General → Guardar en (**Cambiar…**). **Abrir carpeta de grabaciones** abre esa carpeta; si no está disponible, la por defecto con un aviso.
 
 Los archivos se llaman `ceibo-AAAA-MM-DD_HH-mm-ss.mp4`.
 

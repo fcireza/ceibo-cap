@@ -6,7 +6,7 @@ use crate::menu_model::{
     ID_RECORD_SCREEN, ID_SETTINGS, ID_STOP, ID_SYSTEM_AUDIO, ID_UPDATE, ID_WINDOW_PREFIX,
 };
 use crate::{icon, recorder, settings_window, window_list, AppState};
-use ceibo_core::paths::recordings_dir;
+use ceibo_core::paths::{effective_save_dir, SAVE_DIR_UNAVAILABLE_TITLE};
 use ceibo_core::record::Target;
 use ceibo_core::settings::{Appearance, Settings};
 use std::time::Instant;
@@ -297,7 +297,12 @@ fn set_appearance(app: &AppHandle, appearance: Appearance) {
 }
 
 fn open_folder(app: &AppHandle) {
-    let dir = recordings_dir();
+    // La carpeta de «Guardar en»; si no está disponible, la por defecto con el mismo aviso.
+    let save = effective_save_dir(&Settings::load(&app.state::<AppState>().settings_path).save_dir);
+    if let Some(notice) = &save.notice {
+        crate::notify::info(app, SAVE_DIR_UNAVAILABLE_TITLE, notice);
+    }
+    let dir = save.dir;
     if let Err(e) = std::fs::create_dir_all(&dir) {
         crate::notify::error(app, &format!("No se pudo crear la carpeta: {e}"));
         return;
@@ -322,7 +327,11 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
         ID_SYSTEM_AUDIO => toggle_setting(app, |s| s.system_audio = !s.system_audio),
         ID_MIC => toggle_setting(app, |s| s.mic = !s.mic),
         ID_SETTINGS => settings_window::show(app),
-        ID_OPEN_FOLDER => open_folder(app),
+        ID_OPEN_FOLDER => {
+            // La prueba de la carpeta puede tardar hasta 2 s: fuera del hilo del menú.
+            let app = app.clone();
+            std::thread::spawn(move || open_folder(&app));
+        }
         ID_UPDATE => crate::update_check::install_now(app),
         ID_QUIT => recorder::quit(app),
         other => {

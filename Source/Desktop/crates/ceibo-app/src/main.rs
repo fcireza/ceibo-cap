@@ -2,6 +2,7 @@
 
 mod command;
 mod commands;
+mod folder_picker;
 mod format;
 mod headless;
 mod hotkey;
@@ -104,6 +105,7 @@ fn main() {
             commands::get_platform,
             commands::get_presets,
             commands::get_recordings_dir,
+            commands::pick_save_dir,
             commands::requirements,
         ])
         .setup(move |app| {

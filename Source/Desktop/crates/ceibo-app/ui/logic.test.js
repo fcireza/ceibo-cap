@@ -10,7 +10,7 @@ const presets = [
 const base = {
   resolution: 'original', fps: 30, codec: 'h264', audio: 'high', systemAudio: true, mic: false,
   notifySaved: true, notifyStart: false, notifyDisk: true, notifyBig: true, notifyBigGb: 5,
-  launchAtLogin: false, revealOnStop: true, lastTarget: 'screen',
+  launchAtLogin: false, revealOnStop: true, lastTarget: 'screen', saveDir: '',
 };
 
 assert.strictEqual(L.matchPreset(base, presets), 'high');
@@ -64,6 +64,12 @@ assert.strictEqual(contract.settings.revealOnStop.default, true);
 assert.ok(L.EDITABLE_KEYS.includes('revealOnStop'));
 assert.strictEqual(base.revealOnStop, contract.settings.revealOnStop.default);
 assert.strictEqual(L.isDirty({ ...base, revealOnStop: false }, base), true);
+// «Guardar en»: `saveDir` vacío = carpeta por defecto (contrato); elegir otra cuenta como cambio sin guardar.
+assert.strictEqual(contract.settings.saveDir.default, '');
+assert.strictEqual(contract.settings.saveDir.swiftKey, 'recordingsPath');
+assert.ok(L.EDITABLE_KEYS.includes('saveDir'));
+assert.strictEqual(L.isDirty({ ...base, saveDir: '/media/a' }, base), true);
+assert.strictEqual(L.isDirty({ ...base, saveDir: '' }, base), false);
 // Las opciones de «Calidad de audio» del HTML usan los textos del contrato (sin deriva entre sistemas).
 const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 Object.entries(contract.audioQualities).forEach(([id, q]) => {
@@ -129,3 +135,25 @@ assert.deepStrictEqual(reqView.rows[1].parts.filter((p) => p.code).map((p) => p.
 assert.deepStrictEqual(reqView.rows[2].parts, [{ text: 'Wayland no está soportado todavía: ceibo-app no puede grabar ahí', code: false }]);
 assert.strictEqual(reqView.rows[2].title, 'Sesión X11');
 console.log('logic.js requisitos: ok');
+
+// «Guardar en» + «Cambiar…» (diseño 02): vacío muestra la carpeta por defecto; lo elegido es un
+// borrador (Guardar/Cancelar); una carpeta no disponible vuelve a la por defecto con el aviso de macOS.
+assert.strictEqual(L.saveDirLabel('', '/home/a/Videos/Grabaciones'), '/home/a/Videos/Grabaciones');
+assert.strictEqual(L.saveDirLabel(undefined, '/home/a/Videos/Grabaciones'), '/home/a/Videos/Grabaciones');
+assert.strictEqual(L.saveDirLabel('/media/a', '/home/a/Videos/Grabaciones'), '/media/a');
+assert.deepStrictEqual(L.applyPick('', { kind: 'picked', path: '/media/a', notice: null }),
+  { draft: '/media/a', notice: null, manual: false });
+const unavailableNotice = 'La carpeta elegida no está disponible; se usa /home/a/Videos/Grabaciones.';
+assert.deepStrictEqual(L.applyPick('/media/a', { kind: 'picked', path: '', notice: unavailableNotice }),
+  { draft: '', notice: unavailableNotice, manual: false });
+assert.deepStrictEqual(L.applyPick('/media/a', { kind: 'cancelled', path: '', notice: null }),
+  { draft: '/media/a', notice: null, manual: false });
+assert.deepStrictEqual(L.applyPick('/media/a', { kind: 'unavailable', path: '', notice: 'Sin selector' }),
+  { draft: '/media/a', notice: 'Sin selector', manual: true });
+// La fila del HTML es la del diseño: texto de la carpeta y el botón «Cambiar…» habilitado.
+assert.ok(/<span>Guardar en<small id="dir"><\/small>.*<\/span><button type="button" class="btn" id="choose">Cambiar…<\/button><\/div>/.test(html));
+assert.ok(html.includes('data-key="saveDir"'), 'el campo manual entra en el estado sin guardar');
+const picked = { ...base, saveDir: L.applyPick(base.saveDir, { kind: 'picked', path: '/media/a' }).draft };
+assert.strictEqual(L.isDirty(picked, base), true);
+assert.strictEqual(L.isDirty({ ...picked, saveDir: base.saveDir }, base), false, 'Cancelar vuelve al guardado');
+console.log('logic.js guardar en: ok');

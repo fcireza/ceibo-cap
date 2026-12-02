@@ -242,3 +242,41 @@ export function alertsToRaise(flags, freeBytes, fileBytes, warned) {
         big: flags.notifyBig && !warned.big && typeof fileBytes === 'number' && fileBytes >= flags.notifyBigGb * BYTES_PER_GB,
     };
 }
+
+// «Guardar en»: título y cuerpo del aviso cuando la carpeta elegida no se puede usar (el mismo texto
+// que la app de macOS y que `ceibo-app`).
+export const SAVE_DIR_UNAVAILABLE_TITLE = 'Carpeta no disponible';
+
+// Quita los `/` finales sin tocar la raíz.
+function trimTrailingSlashes(path) {
+    let out = path;
+    while (out.length > 1 && out.endsWith('/'))
+        out = out.slice(0, -1);
+    return out;
+}
+
+// Ruta absoluta a comprobar para el ajuste `saveDir` de `ceibo-app settings`: {empty: true} si está
+// vacío o ausente (carpeta por defecto, sin comprobar nada); si no, {empty: false, path} con `~` y
+// `~/…` expandidos con `home`, o path null si es relativa (nunca se sigue) o falta `home`.
+export function saveDirCandidate(setting, home) {
+    const raw = typeof setting === 'string' ? setting.trim() : '';
+    if (raw === '')
+        return {empty: true, path: null};
+    const s = trimTrailingSlashes(raw);
+    if (s === '~' || s.startsWith('~/'))
+        return {empty: false, path: home ? trimTrailingSlashes(home + s.slice(1)) : null};
+    return {empty: false, path: s.startsWith('/') ? s : null};
+}
+
+// Decisión pura (espejo de `resolve_save_dir` en Source/Desktop/crates/ceibo-core/src/paths.rs):
+// `probe` es el resultado de comprobar `saveDirCandidate(...).path`: true (existe, es una carpeta y se
+// puede escribir), false (no, o error) o 'timeout' (no contestó a tiempo: montaje inalcanzable).
+// Solo true usa la carpeta elegida. Devuelve {dir, notice}; `notice` es null o el cuerpo del aviso.
+export function resolveSaveDir(setting, defaultDir, home, probe) {
+    const {empty, path} = saveDirCandidate(setting, home);
+    if (empty)
+        return {dir: defaultDir, notice: null};
+    if (path !== null && probe === true)
+        return {dir: path, notice: null};
+    return {dir: defaultDir, notice: `La carpeta elegida no está disponible; se usa ${defaultDir}.`};
+}
