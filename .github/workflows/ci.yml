@@ -121,7 +121,9 @@ jobs:
           node --check "$RUNNER_TEMP/extension.mjs"
           python3 -c "import json; json.load(open('Extensions/GNOME/metadata.json'))"
           glib-compile-schemas --strict --dry-run Extensions/GNOME/schemas
-          bash -n Extensions/GNOME/pack.sh Extensions/GNOME/install.sh
+          bash -n Extensions/GNOME/pack.sh Extensions/GNOME/install.sh Extensions/GNOME/ceibo-gnome-extension
+      - name: Helper tests (ceibo-gnome-extension)
+        run: bash Extensions/GNOME/test-ceibo-gnome-extension.sh
       - name: Unit tests (pure helpers)
         run: node --test Extensions/GNOME/lib.test.mjs
       - name: Lint (GNOME Shell ESLint rules)
@@ -142,6 +144,49 @@ jobs:
           path: Builds/out/gnome/*.zip
           retention-days: 7
           if-no-files-found: error
+
+  # Not a required check: verifies Formula/ceibo-cap.rb with the Homebrew preinstalled on the Linux runner.
+  # `brew install` downloads the release assets pinned in the formula.
+  brew-formula:
+    name: brew-formula (ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+      HOMEBREW_NO_ANALYTICS: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Homebrew on PATH
+        run: |
+          set -euo pipefail
+          if ! command -v brew >/dev/null 2>&1; then
+            test -x /home/linuxbrew/.linuxbrew/bin/brew || { echo "::error::Homebrew not found on the runner"; exit 1; }
+            echo /home/linuxbrew/.linuxbrew/bin >> "$GITHUB_PATH"
+            echo /home/linuxbrew/.linuxbrew/sbin >> "$GITHUB_PATH"
+          fi
+      - name: Local tap from the checkout
+        run: |
+          set -euo pipefail
+          brew --version
+          brew tap-new --no-git ceibo/local
+          tap="$(brew --repository ceibo/local)"
+          mkdir -p "$tap/Formula"
+          cp Formula/ceibo-cap.rb "$tap/Formula/"
+      - name: brew style
+        run: brew style ceibo/local/ceibo-cap
+      - name: brew audit
+        run: brew audit --strict --formula ceibo/local/ceibo-cap
+      - name: brew install
+        run: brew install --formula ceibo/local/ceibo-cap
+      - name: brew test
+        run: brew test ceibo/local/ceibo-cap
+      - name: brew linkage
+        run: brew linkage --test ceibo/local/ceibo-cap
 
   workflows-lint:
     name: workflows-lint
