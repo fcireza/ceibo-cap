@@ -26,7 +26,8 @@ cat > "$tmp/stub/gsettings" <<'SH'
 #!/bin/sh
 echo "$*" >> "$STUB_GS_LOG"
 case " $* " in
-  *" get "*) printf '%s\n' "${STUB_GS_VALUE:-''}" ;;
+  *" get "*) [ -n "${STUB_GS_GET_FAIL:-}" ] && { echo "No such schema" >&2; exit 1; }
+             printf '%s\n' "${STUB_GS_VALUE:-''}" ;;
   *" set "*) [ -n "${STUB_GS_FAIL:-}" ] && { echo "No such schema" >&2; exit 1; } ;;
 esac
 exit 0
@@ -159,4 +160,29 @@ ln -s "$tmp/app/ceibo-app" "$tmp/pathbin/ceibo-app"
 run "$tmp/pathbin" GNOME x11 "$helper" "$Z"
 [ "$rc" -eq 0 ] || fail "PATH fallback exit $rc"
 [ "$(cat "$tmp/gslog")" = "$(gs_set "$tmp/pathbin/ceibo-app")" ] || fail "PATH fallback calls: $(cat "$tmp/gslog")"
+
+# gsettings get fails: note with the manual command, exit 0, no set call.
+run "$tmp/stub" GNOME x11 "$tmp/app/ceibo-gnome-extension" "$Z" STUB_GS_GET_FAIL=1
+[ "$rc" -eq 0 ] || fail "get fail exit $rc: $out"
+has "$manual" "get fail"
+[ "$(cat "$tmp/gslog")" = "$gs_get" ] || fail "get fail calls: $(cat "$tmp/gslog")"
+
+# ceibo-app nowhere (not next to invoked/resolved helper, not on PATH): note, exit 0, no gsettings call.
+mkdir -p "$tmp/noapp"; cp "$helper" "$tmp/noapp/ceibo-gnome-extension"
+run "$tmp/stub" GNOME x11 "$tmp/noapp/ceibo-gnome-extension" "$Z"
+[ "$rc" -eq 0 ] || fail "no app exit $rc: $out"
+has "ceibo-app not found" "no app"
+[ ! -s "$tmp/gslog" ] || fail "no app called gsettings: $(cat "$tmp/gslog")"
+
+# glib-compile-schemas: called once with the schemas dir when gschemas.compiled is missing; not when present.
+mkdir -p "$tmp/gcs"; for t in "$tmp/stub"/*; do ln -s "$t" "$tmp/gcs/"; done
+printf '#!/bin/sh\necho "$*" >> "$STUB_GCS_LOG"\n' > "$tmp/gcs/glib-compile-schemas"; chmod +x "$tmp/gcs/glib-compile-schemas"
+mkdir -p "$sd"; : > "$tmp/gcslog"
+run "$tmp/gcs" GNOME x11 "$tmp/app/ceibo-gnome-extension" "$Z" STUB_GCS_LOG="$tmp/gcslog"
+[ "$rc" -eq 0 ] || fail "compile exit $rc: $out"
+[ "$(cat "$tmp/gcslog")" = "$sd" ] || fail "compile calls: $(cat "$tmp/gcslog")"
+: > "$sd/gschemas.compiled"; : > "$tmp/gcslog"
+run "$tmp/gcs" GNOME x11 "$tmp/app/ceibo-gnome-extension" "$Z" STUB_GCS_LOG="$tmp/gcslog"
+[ "$rc" -eq 0 ] || fail "compiled exit $rc: $out"
+[ ! -s "$tmp/gcslog" ] || fail "compiled: glib-compile-schemas called: $(cat "$tmp/gcslog")"
 echo "ceibo-gnome-extension tests passed"
