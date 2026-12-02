@@ -185,6 +185,11 @@ jobs:
         run: brew audit --strict --formula ceibo/local/ceibo-cap
       - name: brew install
         run: brew install --formula ceibo/local/ceibo-cap
+      - name: Host runtime libraries (the formula's caveats leave them to the user)
+        # Runtime counterparts of the -dev packages in the rust job (libxdo-dev -> libxdo3).
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3 ffmpeg x11-utils
       - name: brew test
         run: brew test ceibo/local/ceibo-cap
       - name: brew linkage
