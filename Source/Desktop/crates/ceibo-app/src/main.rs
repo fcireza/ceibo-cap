@@ -104,6 +104,7 @@ fn main() {
             commands::get_platform,
             commands::get_presets,
             commands::get_recordings_dir,
+            commands::requirements,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();

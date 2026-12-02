@@ -50,6 +50,32 @@
     }
   }
 
+  // «Faltan requisitos»: se vuelve a preguntar al abrir y al recuperar el foco (instalar ffmpeg y
+  // volver a la ventana lo limpia).
+  const reqs = document.getElementById('reqs');
+  const reqRows = document.getElementById('reqs-rows');
+  async function showRequirements() {
+    const view = L.requirementsView(await invoke('requirements'));
+    reqRows.replaceChildren(...view.rows.map((r) => {
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.dataset.req = r.id;
+      const span = document.createElement('span');
+      span.append(r.title);
+      const small = document.createElement('small');
+      r.parts.forEach((p) => {
+        if (!p.code) { small.append(p.text); return; }
+        const code = document.createElement('code');
+        code.textContent = p.text;
+        small.append(code);
+      });
+      span.append(small);
+      row.append(span);
+      return row;
+    }));
+    reqs.hidden = view.hidden;
+  }
+
   // Atajo: botón con el kbd, campo oculto (data-key="shortcut") y «Restablecer».
   const sc = document.getElementById('sc');
   const scKbd = sc.querySelector('kbd');
@@ -162,6 +188,7 @@
   window.addEventListener('focus', () => {
     if (saved && !L.isDirty(draft, saved)) load().catch(() => {});
     showVersion().catch(() => {});
+    showRequirements().catch(() => {});
   });
 
   (async function init() {
@@ -171,6 +198,7 @@
     presets = p;
     scDefault = L.defaultShortcut(os);
     await showVersion();
+    showRequirements().catch(() => {});
     document.getElementById('dir').textContent = dir;
     await load();
   })().catch((err) => { msg.textContent = String(err); });

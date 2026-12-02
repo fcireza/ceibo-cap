@@ -82,7 +82,24 @@
     return { kind: 'done', value: mods + '+' + main };
   }
 
-  const api = { DEFAULT_SHORTCUT_BY_OS, defaultShortcut, shortcutMods, shortcutMainKey, captureShortcut, EDITABLE_KEYS, QUALITY_KEYS, matchPreset, applyPreset, isDirty, hintFor, statusFor };
+  // Comandos de instalación que la pista muestra en <code> (diseño 02).
+  const INSTALL_COMMAND = /(winget install \S+|sudo apt install \S+)/;
+
+  // Pista partida en texto y comandos: [{ text, code }].
+  function hintParts(hint) {
+    return String(hint || '').split(INSTALL_COMMAND).filter((t) => t !== '')
+      .map((text) => ({ text, code: new RegExp('^' + INSTALL_COMMAND.source + '$').test(text) }));
+  }
+
+  // «Faltan requisitos» (Windows y Linux): lo que devuelve el comando `requirements`
+  // ([{ id, title, hint }]) → filas a dibujar; oculto cuando no falta nada. No oculta otros ajustes.
+  function requirementsView(missing) {
+    const rows = (Array.isArray(missing) ? missing : [])
+      .map((r) => ({ id: String(r.id), title: String(r.title), parts: hintParts(r.hint) }));
+    return { hidden: rows.length === 0, rows };
+  }
+
+  const api = { requirementsView, hintParts, DEFAULT_SHORTCUT_BY_OS, defaultShortcut, shortcutMods, shortcutMainKey, captureShortcut, EDITABLE_KEYS, QUALITY_KEYS, matchPreset, applyPreset, isDirty, hintFor, statusFor };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CeiboLogic = api;
 })(typeof window !== 'undefined' ? window : globalThis);

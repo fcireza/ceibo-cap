@@ -64,3 +64,8 @@ details.sec>summary h2{margin:0}
 .ver{margin:0;text-align:center;color:var(--muted);font-size:12px}
 .newv{display:inline-flex;align-items:center;gap:5px;color:var(--text);font-weight:600}
 .nw{display:inline-block;width:8px;height:8px;border-radius:50%;background:#f08a1c;flex:none}
+/* «Faltan requisitos» (diseño 02): misma tarjeta con borde naranja que «Faltan permisos» de macOS */
+.perms h2{margin:0 0 4px;color:#c2410c}
+.perms .card{border-color:#f0a35e}
+.perms .card{border-color:color-mix(in srgb,#f08a1c 55%,var(--line))}
+.perms code{font:11px ui-monospace,Consolas,monospace}

@@ -104,6 +104,13 @@ pub fn get_platform() -> &'static str {
     std::env::consts::OS
 }
 
+/// «Faltan requisitos» de Ajustes (Windows y Linux; vacío en macOS). `async` para que la búsqueda
+/// en el PATH no corra en el hilo de la interfaz.
+#[tauri::command]
+pub async fn requirements() -> Vec<ceibo_core::requirements::Requirement> {
+    ceibo_core::requirements::current()
+}
+
 #[tauri::command]
 pub fn get_presets() -> Vec<PresetInfo> {
     preset_infos()

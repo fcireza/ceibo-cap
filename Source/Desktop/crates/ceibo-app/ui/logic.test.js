@@ -110,3 +110,22 @@ assert.ok(L.EDITABLE_KEYS.includes('shortcut'));
 assert.strictEqual(L.isDirty({ ...base, shortcut: 'Ctrl+Shift+K' }, { ...base, shortcut: 'Ctrl+Alt+R' }), true);
 assert.strictEqual(L.isDirty({ ...base, shortcut: 'Ctrl+Alt+R' }, { ...base, shortcut: 'Ctrl+Alt+R' }), false);
 console.log('logic.js shortcut: ok');
+
+// «Faltan requisitos» (diseño 02): una fila por requisito, oculto si no falta nada; el comando de
+// instalación de la pista va en <code>.
+assert.deepStrictEqual(L.requirementsView([]), { hidden: true, rows: [] });
+assert.deepStrictEqual(L.requirementsView(null), { hidden: true, rows: [] });
+const reqView = L.requirementsView([
+  { id: 'ffmpeg', title: 'ffmpeg', hint: 'Instalalo con winget install ffmpeg (Windows) o con tu gestor de paquetes (Linux)' },
+  { id: 'x11-utils', title: 'x11-utils', hint: 'Trae xprop y xwininfo; la lista de ventanas la necesita. sudo apt install x11-utils' },
+  { id: 'x11', title: 'Sesión X11', hint: 'Wayland no está soportado todavía: ceibo-app no puede grabar ahí' },
+]);
+assert.strictEqual(reqView.hidden, false);
+assert.deepStrictEqual(reqView.rows.map((r) => r.id), ['ffmpeg', 'x11-utils', 'x11']);
+assert.deepStrictEqual(reqView.rows[0].parts, [
+  { text: 'Instalalo con ', code: false }, { text: 'winget install ffmpeg', code: true },
+  { text: ' (Windows) o con tu gestor de paquetes (Linux)', code: false }]);
+assert.deepStrictEqual(reqView.rows[1].parts.filter((p) => p.code).map((p) => p.text), ['sudo apt install x11-utils']);
+assert.deepStrictEqual(reqView.rows[2].parts, [{ text: 'Wayland no está soportado todavía: ceibo-app no puede grabar ahí', code: false }]);
+assert.strictEqual(reqView.rows[2].title, 'Sesión X11');
+console.log('logic.js requisitos: ok');
