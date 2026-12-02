@@ -6,7 +6,7 @@ use crate::menu_model::{
     ID_RECORD_SCREEN, ID_SETTINGS, ID_STOP, ID_SYSTEM_AUDIO, ID_UPDATE, ID_WINDOW_PREFIX,
 };
 use crate::{icon, recorder, settings_window, window_list, AppState};
-use ceibo_core::paths::{effective_save_dir, SAVE_DIR_UNAVAILABLE_TITLE};
+use ceibo_core::paths::effective_save_dir;
 use ceibo_core::record::Target;
 use ceibo_core::settings::{Appearance, Settings};
 use std::time::Instant;
@@ -300,7 +300,7 @@ fn open_folder(app: &AppHandle) {
     // La carpeta de «Guardar en»; si no está disponible, la por defecto con el mismo aviso.
     let save = effective_save_dir(&Settings::load(&app.state::<AppState>().settings_path).save_dir);
     if let Some(notice) = &save.notice {
-        crate::notify::info(app, SAVE_DIR_UNAVAILABLE_TITLE, notice);
+        crate::notify::save_dir_unavailable(app, notice);
     }
     let dir = save.dir;
     if let Err(e) = std::fs::create_dir_all(&dir) {

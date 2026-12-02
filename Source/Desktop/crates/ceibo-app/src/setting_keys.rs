@@ -1,5 +1,6 @@
 //! Claves de `ceibo-app settings set <clave> <valor>`: validan la entrada y la aplican a los ajustes.
 
+use crate::folder_picker::validate_save_dir;
 use ceibo_core::quality::{AudioQuality, QualityPreset, VideoCodec, VideoResolution, FPS_VALUES};
 use ceibo_core::settings::{Appearance, Settings, BIG_GB_VALUES};
 use ceibo_core::shortcut::parse_shortcut;
@@ -81,6 +82,9 @@ pub fn apply_setting(settings: &mut Settings, key: &str, value: &str) -> Result<
                 .map_err(|e| format!("Valor inválido «{value}» para {key}: {e}"))?
                 .to_string();
         }
+        // «Guardar en»: la misma regla que la ventana de Ajustes (`validate_save_dir`): ruta completa
+        // o vacío (vuelve a la carpeta por defecto). No se prueba la carpeta ni se crea.
+        "save-dir" => settings.save_dir = validate_save_dir(value)?,
         "appearance" => {
             settings.appearance = match value {
                 "light" => Appearance::Light,
@@ -135,6 +139,12 @@ mod tests {
         assert_eq!(s.notify_big_gb, 10);
         apply_setting(&mut s, "shortcut", "shift+ctrl+k").expect("shortcut");
         assert_eq!(s.shortcut, "Ctrl+Shift+K");
+        apply_setting(&mut s, "save-dir", " /media/a/Videos ").expect("save-dir");
+        assert_eq!(s.save_dir, "/media/a/Videos");
+        apply_setting(&mut s, "save-dir", "D:\\Videos").expect("save-dir windows");
+        assert_eq!(s.save_dir, "D:\\Videos");
+        apply_setting(&mut s, "save-dir", "").expect("reset");
+        assert_eq!(s.save_dir, "");
     }
 
     #[test]
@@ -151,6 +161,9 @@ mod tests {
             ("shortcut", "R"),
             ("shortcut", "Shift+R"),
             ("shortcut", "Ctrl+F13"),
+            ("save-dir", "Videos"),
+            ("save-dir", "./Videos"),
+            ("save-dir", "C:Videos"),
             ("nada", "on"),
         ] {
             let mut s = Settings::default();

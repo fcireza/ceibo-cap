@@ -15,7 +15,7 @@ import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, acceleratorNeedsUpdate, shortcutLabel, parseWindowList, recordArgv, lastTargetForApp, resolveLastTarget, TARGET_GONE_MESSAGE, appIsLastTarget, alertsToRaise, ALL_WINDOWS_LABEL, parseRequirements, emptyWindowsLabel, resolveSaveDir, saveDirCandidate, SAVE_DIR_UNAVAILABLE_TITLE} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, acceleratorNeedsUpdate, shortcutLabel, parseWindowList, recordArgv, lastTargetForApp, resolveLastTarget, TARGET_GONE_MESSAGE, appIsLastTarget, alertsToRaise, ALL_WINDOWS_LABEL, parseRequirements, emptyWindowsLabel, resolveSaveDir, saveDirCandidate, saveDirNoticeToShow, SAVE_DIR_UNAVAILABLE_TITLE} from './lib.js';
 
 const STOP_TIMEOUT_SECONDS = 10;
 // Tras disable(): ventana máxima antes de forzar la salida de la CLI.
@@ -149,6 +149,8 @@ export default class CeiboExtension extends Extension {
         // comprobaciones en curso ({timerId, cancellable}), que disable() cancela.
         this._lastSaveDir = null;
         this._saveDirProbes = new Set();
+        // Ajuste `saveDir` para el que ya se dio «Carpeta no disponible» (null: ninguno todavía).
+        this._saveDirNoticeFor = null;
         this._killId = 0;
         this._cancellable = null;
         this._proc = null;
@@ -231,6 +233,7 @@ export default class CeiboExtension extends Extension {
             probe.cancellable.cancel();
         }
         this._saveDirProbes.clear();
+        this._saveDirNoticeFor = null;
         this._cancellable?.cancel();
         this._cancellable = null;
         this._source?.destroy();
@@ -626,14 +629,22 @@ export default class CeiboExtension extends Extension {
         return this._lastSaveDir;
     }
 
+    // «Carpeta no disponible» una vez por apertura y por valor de `saveDir` (`saveDirNoticeToShow`).
+    _notifySaveDirOnce(notice) {
+        const r = saveDirNoticeToShow(notice, this._saveDir, this._saveDirNoticeFor);
+        this._saveDirNoticeFor = r.notifiedFor;
+        if (r.show)
+            this._notify(SAVE_DIR_UNAVAILABLE_TITLE, notice);
+    }
+
     // `warn`: desde el menú se avisa si la carpeta elegida no está disponible (al grabar ya se avisó).
     async _openFolder(warn = false) {
         const resolved = await this._recordingsDir();
         if (!resolved)
             return;
         const {dir, notice} = resolved;
-        if (warn && notice)
-            this._notify(SAVE_DIR_UNAVAILABLE_TITLE, notice);
+        if (warn)
+            this._notifySaveDirOnce(notice);
         GLib.mkdir_with_parents(dir, 0o755);
         try {
             Gio.AppInfo.launch_default_for_uri(Gio.File.new_for_path(dir).get_uri(), null);
@@ -741,13 +752,13 @@ export default class CeiboExtension extends Extension {
         this._notifySaved = flags.notifySaved;
         this._revealOnStop = flags.revealOnStop;
         this._flags = flags;
-        // `ceibo-app record` graba en la misma carpeta; el aviso se da una vez por inicio, sin demorar
-        // el arranque: la comprobación es asíncrona.
+        // `ceibo-app record` graba en la misma carpeta; el aviso se da una vez por apertura (o tras
+        // cambiar la carpeta), sin demorar el arranque: la comprobación es asíncrona.
         if (settings)
             this._saveDir = settings.saveDir;
         this._recordingsDir().then(r => {
-            if (r?.notice && gen === this._gen)
-                this._notify(SAVE_DIR_UNAVAILABLE_TITLE, r.notice);
+            if (r && gen === this._gen)
+                this._notifySaveDirOnce(r.notice);
         });
 
         let proc;

@@ -640,3 +640,63 @@ fn record_refuses_on_wayland_with_the_gnome_message() {
     assert_eq!(out(&o), "");
     assert!(!target.exists());
 }
+
+#[test]
+fn settings_set_save_dir_stores_resets_and_rejects_relative_paths() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let s = dir.path().join("s.json");
+    // Ruta absoluta del sistema que corre la prueba (en Windows `C:\…`, en Unix `/…`).
+    let chosen = dir.path().join("Grabar aquí");
+    let chosen_text = chosen.display().to_string();
+    let o = run(&s, &["settings", "set", "save-dir", &chosen_text]);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert_eq!(
+        out(&o),
+        format!("Ajuste guardado: save-dir = {chosen_text}\n")
+    );
+    let shown: serde_json::Value =
+        serde_json::from_str(&out(&run(&s, &["settings"]))).expect("json");
+    assert_eq!(shown["saveDir"], chosen_text.as_str());
+    assert!(!chosen.exists(), "no crea la carpeta");
+
+    // Relativa: código 2, mensaje en español y el archivo queda igual.
+    let before = std::fs::read_to_string(&s).expect("read");
+    for bad in ["Videos", "./Videos"] {
+        let o = run(&s, &["settings", "set", "save-dir", bad]);
+        assert_eq!(o.status.code(), Some(2), "{bad}");
+        assert_eq!(
+            err(&o),
+            format!(
+                "Error: «Guardar en» necesita una ruta completa (por ejemplo /home/vos/Videos o D:\\Videos), no «{bad}».\n"
+            )
+        );
+        assert!(out(&o).is_empty());
+        assert_eq!(std::fs::read_to_string(&s).expect("read"), before);
+    }
+
+    // Vacío: vuelve a la carpeta por defecto.
+    let o = run(&s, &["settings", "set", "save-dir", ""]);
+    assert_eq!(o.status.code(), Some(0));
+    assert_eq!(out(&o), "Ajuste guardado: save-dir = \n");
+    let shown: serde_json::Value =
+        serde_json::from_str(&out(&run(&s, &["settings"]))).expect("json");
+    assert_eq!(shown["saveDir"], "");
+}
+
+#[test]
+fn settings_set_save_dir_rejected_without_a_file_writes_nothing() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let s = dir.path().join("s.json");
+    let o = run(&s, &["settings", "set", "save-dir", "C:Videos"]);
+    assert_eq!(o.status.code(), Some(2));
+    assert!(!s.exists());
+}
+
+#[test]
+fn settings_usage_lists_the_keys_including_save_dir() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let o = run(&dir.path().join("s.json"), &["settings", "otra"]);
+    assert_eq!(o.status.code(), Some(2));
+    assert!(err(&o).starts_with("Error: Uso: ceibo-app settings [set <clave> <valor>]."));
+    assert!(err(&o).contains("save-dir (ruta completa;"));
+}

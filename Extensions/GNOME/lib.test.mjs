@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, shortcutLabel, acceleratorNeedsUpdate, parseWindowList, recordArgv, lastTargetForApp, lastTargetToArgs, resolveLastTarget, TARGET_GONE_MESSAGE, appIsLastTarget, alertsToRaise, LOW_DISK_THRESHOLD_BYTES, NO_WINDOWS_LABEL, ALL_WINDOWS_LABEL, parseRequirements, emptyWindowsLabel, MISSING_XPROP_LABEL, resolveSaveDir, saveDirCandidate, SAVE_DIR_UNAVAILABLE_TITLE} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, shortcutLabel, acceleratorNeedsUpdate, parseWindowList, recordArgv, lastTargetForApp, lastTargetToArgs, resolveLastTarget, TARGET_GONE_MESSAGE, appIsLastTarget, alertsToRaise, LOW_DISK_THRESHOLD_BYTES, NO_WINDOWS_LABEL, ALL_WINDOWS_LABEL, parseRequirements, emptyWindowsLabel, MISSING_XPROP_LABEL, resolveSaveDir, saveDirCandidate, saveDirNoticeToShow, SAVE_DIR_UNAVAILABLE_TITLE} from './lib.js';
 
 test('formatElapsed', () => {
     assert.equal(formatElapsed(0), '00:00');
@@ -444,4 +444,20 @@ test('resolveSaveDir: no disponible o relativa → por defecto con el aviso de m
     for (const rel of ['Videos', './Videos', '../x', '~otro/x', '$HOME/Videos'])
         assert.deepEqual(resolveSaveDir(rel, DEF_DIR, '/home/a', true), FALLBACK, rel);
     assert.deepEqual(resolveSaveDir('~/x', DEF_DIR, '', true), FALLBACK, 'sin carpeta personal');
+});
+
+test('saveDirNoticeToShow: una vez por apertura y otra vez solo si cambia la carpeta', () => {
+    const n = 'La carpeta elegida no está disponible; se usa /d.';
+    assert.deepEqual(saveDirNoticeToShow(null, '/media/usb', null), {show: false, notifiedFor: null},
+        'sin aviso no gasta la vez');
+    let r = saveDirNoticeToShow(n, '/media/usb', null);
+    assert.deepEqual(r, {show: true, notifiedFor: '/media/usb'});
+    r = saveDirNoticeToShow(n, '/media/usb', r.notifiedFor);
+    assert.deepEqual(r, {show: false, notifiedFor: '/media/usb'});
+    r = saveDirNoticeToShow(n, ' /media/usb ', r.notifiedFor);
+    assert.equal(r.show, false, 'los espacios no cuentan como cambio');
+    r = saveDirNoticeToShow(n, '/media/otro', r.notifiedFor);
+    assert.deepEqual(r, {show: true, notifiedFor: '/media/otro'});
+    // disable() vuelve a null: la próxima apertura avisa otra vez.
+    assert.equal(saveDirNoticeToShow(n, '/media/otro', null).show, true);
 });

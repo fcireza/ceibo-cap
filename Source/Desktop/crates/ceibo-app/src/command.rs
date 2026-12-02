@@ -32,6 +32,9 @@ pub struct RecordOpts {
     pub app: Option<String>,
 }
 
+/// Uso de `ceibo-app settings` con las claves de `set` (ver `setting_keys::apply_setting`).
+pub const SETTINGS_USAGE: &str = "Uso: ceibo-app settings [set <clave> <valor>]. Claves: quality, resolution, fps, codec, audio, system-audio, mic, notify-saved, notify-start, notify-disk, notify-big, notify-big-gb, launch-at-login, auto-update, reveal-on-stop, shortcut, appearance, save-dir (ruta completa; \"\" vuelve a la carpeta por defecto).";
+
 /// ¿El primer argumento nombra un subcomando? (`--settings` sigue siendo la ventana de Ajustes.)
 pub fn is_subcommand(args: &[String]) -> bool {
     matches!(
@@ -96,7 +99,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
             key: key.clone(),
             value: value.clone(),
         }),
-        ("settings", _) => Err("Uso: ceibo-app settings [set <clave> <valor>]".into()),
+        ("settings", _) => Err(SETTINGS_USAGE.into()),
         ("update", [flag]) if flag == "--json" => Ok(Command::UpdateJson),
         ("update", _) => Err("Uso: ceibo-app update --json".into()),
         ("windows", [flag]) if flag == "--json" => Ok(Command::WindowsJson),

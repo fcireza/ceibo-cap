@@ -280,3 +280,15 @@ export function resolveSaveDir(setting, defaultDir, home, probe) {
         return {dir: path, notice: null};
     return {dir: defaultDir, notice: `La carpeta elegida no está disponible; se usa ${defaultDir}.`};
 }
+
+// «Carpeta no disponible» una vez por apertura (como macOS y la bandeja de `ceibo-app`), no en cada
+// grabación. `notifiedFor` es el ajuste `saveDir` para el que ya se avisó (null: ninguno); cambiar
+// la carpeta en Ajustes vuelve a habilitar el aviso. Devuelve {show, notifiedFor} (el nuevo valor).
+// La carpeta elegida nunca se crea: una ruta escrita a mano en un montaje desconectado dejaría
+// carpetas sueltas en el punto de montaje vacío.
+export function saveDirNoticeToShow(notice, setting, notifiedFor) {
+    const key = typeof setting === 'string' ? setting.trim() : '';
+    if (!notice || notifiedFor === key)
+        return {show: false, notifiedFor};
+    return {show: true, notifiedFor: key};
+}
