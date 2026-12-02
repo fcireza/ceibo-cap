@@ -5,9 +5,7 @@ use crate::format::format_size;
 use crate::menu_model::tooltip;
 use crate::monitor::AlertState;
 use crate::{notify, tray, AppState};
-use ceibo_core::paths::{
-    effective_save_dir, recording_file_name, Timestamp, SAVE_DIR_UNAVAILABLE_TITLE,
-};
+use ceibo_core::paths::{effective_save_dir, recording_file_name, Timestamp};
 use ceibo_core::process;
 use ceibo_core::record::{build_record_plan, RecordRequest, Target, TargetOs};
 use ceibo_core::settings::Settings;
@@ -151,8 +149,38 @@ pub fn toggle(app: &AppHandle) {
     }
 }
 
+/// ¿Seguir con un inicio? Solo en reposo; grabando o guardando se ignora sin tocar nada.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StartDecision {
+    Proceed,
+    Ignore,
+}
+
+/// La decisión pura a partir del estado del grabador (`None`: el candado está ocupado o roto y no
+/// se sabe todavía; se decide en el hilo de trabajo, que sí puede esperar el candado).
+fn start_decision<T>(state: Option<&RecorderState<T>>) -> StartDecision {
+    match state {
+        Some(s) if !s.request_start() => StartDecision::Ignore,
+        _ => StartDecision::Proceed,
+    }
+}
+
+/// Inicio desde el menú, el ícono o el atajo: nunca espera en el hilo de eventos. Si ya se graba
+/// o se guarda, se ignora enseguida; si no, la carpeta de «Guardar en» (que puede tardar hasta
+/// `SAVE_DIR_PROBE_TIMEOUT` en un montaje colgado) se resuelve y la grabación arranca en otro hilo.
+/// Aquí solo se usa `try_lock`: el hilo de eventos no debe esperar a un hilo que tiene el candado
+/// mientras cambia el menú (eso también pasa por el hilo de eventos).
 pub fn start(app: &AppHandle, target: Target) {
-    start_named(app, target, None);
+    let decision = {
+        let state = app.state::<AppState>();
+        let guard = state.recorder.try_lock();
+        start_decision(guard.as_deref().ok())
+    };
+    if decision == StartDecision::Ignore {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || start_named(&app, target, None));
 }
 
 /// «Todas las ventanas» de la app `name`: el área se calcula al hacer clic con las ventanas de la
@@ -182,15 +210,25 @@ pub fn start_app_area(app: &AppHandle, name: String) {
     });
 }
 
+/// Arranca la grabación; bloquea (llamarla fuera del hilo de eventos). Primero mira el estado
+/// sin probar la carpeta: un inicio que se va a rechazar no paga la prueba. Después resuelve
+/// «Guardar en» SIN el candado (la prueba puede tardar y no debe frenar el tick ni el detener) y
+/// vuelve a comprobar con el candado tomado, porque otro inicio pudo ganar mientras tanto.
 fn start_named(app: &AppHandle, target: Target, app_name: Option<&str>) {
     let state = app.state::<AppState>();
+    let decision = match state.recorder.lock() {
+        Ok(g) => start_decision(Some(&*g)),
+        Err(_) => return,
+    };
+    if decision == StartDecision::Ignore {
+        return;
+    }
     let settings = Settings::load(&state.settings_path);
-    // «Guardar en» se resuelve antes de tomar el candado: la prueba de la carpeta puede tardar
-    // hasta `SAVE_DIR_PROBE_TIMEOUT` (montaje inalcanzable) y no debe frenar el menú ni el tick.
     let save = effective_save_dir(&settings.save_dir);
     let Ok(mut guard) = state.recorder.lock() else {
         return;
     };
+    // Otro inicio pudo arrancar mientras se probaba la carpeta: este se descarta sin avisar.
     if !guard.request_start() {
         return;
     }
@@ -207,9 +245,10 @@ fn start_named(app: &AppHandle, target: Target, app_name: Option<&str>) {
             return;
         }
     }
-    // «Guardar en»: una carpeta no disponible cae a la por defecto con un aviso (uno por inicio).
+    // «Guardar en»: una carpeta no disponible cae a la por defecto con un aviso, después de
+    // aceptar el inicio (una vez por apertura de la app, ver `notify::save_dir_unavailable`).
     if let Some(notice) = &save.notice {
-        notify::info(app, SAVE_DIR_UNAVAILABLE_TITLE, notice);
+        notify::save_dir_unavailable(app, notice);
     }
     let output = save.dir.join(recording_file_name(Timestamp::now_local()));
     let mut req = RecordRequest::new(target.clone(), settings.clone(), output.clone());
@@ -514,6 +553,35 @@ mod tests {
         assert!(!s.request_start(), "rechazado durante Stopping");
         s.stop_finished();
         assert!(s.request_start());
+    }
+
+    #[test]
+    fn start_decision_ignores_unless_idle_and_defers_when_unknown() {
+        let idle: RecorderState<u8> = RecorderState::Idle;
+        assert_eq!(start_decision(Some(&idle)), StartDecision::Proceed);
+        assert_eq!(
+            start_decision(Some(&RecorderState::Recording(1))),
+            StartDecision::Ignore
+        );
+        assert_eq!(
+            start_decision(Some(&RecorderState::<u8>::Stopping)),
+            StartDecision::Ignore
+        );
+        // Candado ocupado: no se sabe; el hilo de trabajo vuelve a mirar con el candado.
+        assert_eq!(start_decision::<u8>(None), StartDecision::Proceed);
+    }
+
+    #[test]
+    fn a_start_that_lost_the_race_is_rejected_on_the_recheck() {
+        // Dos inicios pasan la primera mirada en reposo; el primero arranca y el segundo, al
+        // volver a mirar con el candado tras resolver la carpeta, se descarta.
+        let mut s: RecorderState<u8> = RecorderState::Idle;
+        assert_eq!(start_decision(Some(&s)), StartDecision::Proceed);
+        assert_eq!(start_decision(Some(&s)), StartDecision::Proceed);
+        assert!(s.request_start());
+        s.start_succeeded(1);
+        assert!(!s.request_start());
+        assert!(matches!(s, RecorderState::Recording(1)));
     }
 
     #[test]
