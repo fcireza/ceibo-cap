@@ -1,7 +1,7 @@
 //! Bandeja del sistema: construye los menús reales a partir de `menu_model`.
 
 use crate::menu_model::{
-    idle_entries, recording_entries, stopping_entries, stopping_tooltip, tooltip, Entry,
+    idle_entries_with_empty, recording_entries, stopping_entries, stopping_tooltip, tooltip, Entry,
     ID_ALL_PREFIX, ID_APPEARANCE, ID_APPEARANCE_PREFIX, ID_MIC, ID_OPEN_FOLDER, ID_QUIT,
     ID_RECORD_SCREEN, ID_SETTINGS, ID_STOP, ID_SYSTEM_AUDIO, ID_UPDATE, ID_WINDOW_PREFIX,
 };
@@ -108,12 +108,19 @@ fn idle_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let state = app.state::<AppState>();
     let settings = Settings::load(&state.settings_path);
     let update = crate::update_check::known(app).map(|r| r.version);
-    let windows = state
+    let (windows, missing) = state
         .windows
         .lock()
-        .map(|c| c.groups.clone())
+        .map(|c| (c.groups.clone(), c.missing.clone()))
         .unwrap_or_default();
-    build_menu(app, &idle_entries(&settings, &windows, update.as_deref()))
+    let empty = ceibo_core::requirements::empty_window_list_text(
+        ceibo_core::requirements::host_os(),
+        &missing,
+    );
+    build_menu(
+        app,
+        &idle_entries_with_empty(&settings, &windows, update.as_deref(), empty),
+    )
 }
 
 fn set_menu(app: &AppHandle, menu: Menu<Wry>, tip: &str, recording: bool) {
@@ -168,14 +175,18 @@ pub fn refresh_windows_async(app: &AppHandle) {
     std::thread::spawn(move || {
         let groups =
             std::panic::catch_unwind(ceibo_core::windows::list_grouped).unwrap_or_default();
+        // Los requisitos se miden en el mismo hilo (buscan en el PATH: nunca en el de la interfaz).
+        let missing =
+            std::panic::catch_unwind(ceibo_core::requirements::current).unwrap_or_default();
         let changed = {
             let state = app.state::<AppState>();
             let result = match state.windows.lock() {
                 Ok(mut cache) => {
                     cache.in_flight = false;
                     cache.last_listed = Some(Instant::now());
-                    let changed = cache.groups != groups;
+                    let changed = cache.groups != groups || cache.missing != missing;
                     cache.groups = groups;
+                    cache.missing = missing;
                     changed
                 }
                 Err(_) => false,

@@ -146,11 +146,18 @@ fn appearance_menu(current: Appearance) -> Entry {
 /// graba directo) y con varias es un submenú con una entrada por ventana. ffmpeg no puede grabar
 /// una app entera en Windows ni en Linux: con `all_windows` (los dos) la primera entrada del
 /// submenú graba el área que cubre todas las ventanas de la app y, si no, solo la ventana elegida.
-fn app_entries(settings: &Settings, apps: &[AppGroup], all_windows: bool) -> Vec<Entry> {
+/// Con la lista vacía, una sola línea deshabilitada con `empty` (ver
+/// `ceibo_core::requirements::empty_window_list_text`).
+fn app_entries(
+    settings: &Settings,
+    apps: &[AppGroup],
+    all_windows: bool,
+    empty: &str,
+) -> Vec<Entry> {
     if apps.is_empty() {
         return vec![Entry::Item {
             id: ID_NO_WINDOWS.into(),
-            text: "No hay ventanas disponibles".into(),
+            text: empty.into(),
             checked: None,
             enabled: false,
             shortcut: None,
@@ -191,20 +198,50 @@ fn app_entries(settings: &Settings, apps: &[AppGroup], all_windows: bool) -> Vec
 
 /// Menú en reposo, en el orden exacto del diseño.
 /// `update` es la versión nueva disponible, si se conoce: solo entonces aparece el ítem de actualizar.
+/// (La bandeja usa `idle_entries_with_empty`; esta forma con la línea por defecto queda para las pruebas.)
+#[cfg(test)]
 pub fn idle_entries(settings: &Settings, apps: &[AppGroup], update: Option<&str>) -> Vec<Entry> {
     idle_entries_for(settings, apps, update, all_windows_supported())
+}
+
+/// Como `idle_entries`, con el texto de la lista vacía según los requisitos que faltan (diseño 04:
+/// «Falta xprop (paquete x11-utils)» en Linux, «No se pudo listar ventanas» en Windows).
+pub fn idle_entries_with_empty(
+    settings: &Settings,
+    apps: &[AppGroup],
+    update: Option<&str>,
+    empty: &str,
+) -> Vec<Entry> {
+    idle_entries_full(settings, apps, update, all_windows_supported(), empty)
 }
 
 pub const ALL_WINDOWS_TEXT: &str = "Todas las ventanas";
 
 /// Como `idle_entries`, con «Todas las ventanas» explícito (las pruebas cubren ambos sistemas).
+#[cfg(test)]
 pub fn idle_entries_for(
     settings: &Settings,
     apps: &[AppGroup],
     update: Option<&str>,
     all_windows: bool,
 ) -> Vec<Entry> {
-    let window_items = app_entries(settings, apps, all_windows);
+    idle_entries_full(
+        settings,
+        apps,
+        update,
+        all_windows,
+        ceibo_core::requirements::NO_WINDOWS_TEXT,
+    )
+}
+
+fn idle_entries_full(
+    settings: &Settings,
+    apps: &[AppGroup],
+    update: Option<&str>,
+    all_windows: bool,
+    empty: &str,
+) -> Vec<Entry> {
+    let window_items = app_entries(settings, apps, all_windows, empty);
     let record = check(
         ID_RECORD_SCREEN,
         "Grabar pantalla completa",
@@ -290,6 +327,7 @@ pub fn stopping_tooltip() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ceibo_core::requirements::{missing, Os, Requirement, Session};
     use ceibo_core::windows::WindowEntry;
 
     #[test]
@@ -388,6 +426,54 @@ mod tests {
             }
             other => panic!("inesperado: {other:?}"),
         }
+    }
+
+    /// La línea de la lista vacía según el estado de los requisitos (diseño 04).
+    fn empty_line(os: Os, missing: &[Requirement]) -> Vec<Entry> {
+        let empty = ceibo_core::requirements::empty_window_list_text(os, missing);
+        windows_submenu(&idle_entries_with_empty(
+            &Settings::default(),
+            &[],
+            None,
+            empty,
+        ))
+    }
+
+    fn disabled(text: &str) -> Vec<Entry> {
+        vec![Entry::Item {
+            id: ID_NO_WINDOWS.into(),
+            text: text.into(),
+            checked: None,
+            enabled: false,
+            shortcut: None,
+        }]
+    }
+
+    #[test]
+    fn empty_window_list_line_follows_the_missing_requirements() {
+        let no_utils = missing(Os::Linux, Session::X11, |n| n != "xprop");
+        let all_there = missing(Os::Linux, Session::X11, |_| true);
+        assert_eq!(
+            empty_line(Os::Linux, &no_utils),
+            disabled("Falta xprop (paquete x11-utils)")
+        );
+        assert_eq!(
+            empty_line(Os::Windows, &[]),
+            disabled("No se pudo listar ventanas")
+        );
+        assert_eq!(
+            empty_line(Os::Linux, &all_there),
+            disabled("No hay ventanas disponibles")
+        );
+        // con ventanas la lista manda, falte lo que falte
+        let apps = vec![app("Zoom", &[("0x1", "Zoom")])];
+        let items = windows_submenu(&idle_entries_with_empty(
+            &Settings::default(),
+            &apps,
+            None,
+            "x",
+        ));
+        assert!(matches!(&items[0], Entry::Item { text, .. } if text == "Zoom"));
     }
 
     fn app(name: &str, windows: &[(&str, &str)]) -> AppGroup {

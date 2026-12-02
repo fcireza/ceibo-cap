@@ -14,6 +14,8 @@ pub const IDLE_REFRESH_SECS: u64 = 10;
 #[derive(Debug, Default)]
 pub struct WindowCache {
     pub groups: Vec<AppGroup>,
+    /// «Faltan requisitos» medidos junto con el último listado (decide la línea de la lista vacía).
+    pub missing: Vec<ceibo_core::requirements::Requirement>,
     pub last_listed: Option<Instant>,
     pub in_flight: bool,
 }
