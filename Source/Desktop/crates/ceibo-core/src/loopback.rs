@@ -25,6 +25,8 @@ use std::time::{Duration, Instant};
 
 /// Cuánto espera `start` el formato de la captura antes de rendirse.
 const FORMAT_TIMEOUT: Duration = Duration::from_secs(5);
+/// Cuánto espera `start_with` a que un hilo de captura fallido termine antes de soltarlo.
+const JOIN_DEADLINE: Duration = Duration::from_secs(1);
 /// Cuánto espera el hilo del loopback de proceso la activación de Windows. Estrictamente menor
 /// que `FORMAT_TIMEOUT`: el hilo siempre responde antes de que `start` se rinda, y al rendirse
 /// `start` lo detiene y lo espera antes de probar el loopback del sistema (nunca dos capturas).
@@ -109,7 +111,7 @@ impl Loopback {
             Err(e) => {
                 if join_on_failure {
                     stop.store(true, Ordering::SeqCst);
-                    let _ = capture.join();
+                    join_bounded(capture, JOIN_DEADLINE);
                 }
                 return Err(e);
             }
@@ -126,6 +128,23 @@ impl Loopback {
                 channels,
             },
         })
+    }
+}
+
+/// Espera como mucho `deadline` a que el hilo termine; si no, lo deja suelto (no se une) y avisa
+/// por stderr. Compromiso: un hilo atascado dentro de una llamada COM está bloqueado, no
+/// capturando, así que nunca hay dos capturas produciendo audio; terminará cuando la llamada
+/// del sistema vuelva, porque `stop` ya está activado. Unirlo sin límite colgaría el inicio de la
+/// grabación, y esta función experimental nunca debe impedir grabar.
+fn join_bounded(handle: JoinHandle<()>, deadline: Duration) {
+    let (done_tx, done_rx) = mpsc::channel::<()>();
+    // El hilo auxiliar es quien une; si el hilo de captura no sale, queda suelto con él.
+    std::thread::spawn(move || {
+        let _ = handle.join();
+        let _ = done_tx.send(());
+    });
+    if done_rx.recv_timeout(deadline).is_err() {
+        eprintln!("ceibo: la captura por proceso no respondió; se usa el audio del sistema.");
     }
 }
 
@@ -631,6 +650,49 @@ mod tests {
         );
         assert_eq!(r.err().as_deref(), Some("no soportado"));
         assert!(!alive.load(Ordering::SeqCst), "la captura seguía viva");
+    }
+
+    /// Una captura bloqueada para siempre (como una llamada COM colgada): `start_with` vuelve
+    /// con error en poco tiempo en vez de colgarse, y el hilo queda suelto.
+    #[test]
+    fn a_capture_blocked_forever_does_not_hang_start() {
+        let release = Arc::new(AtomicBool::new(false));
+        let r2 = Arc::clone(&release);
+        let t = Instant::now();
+        let r = Loopback::start_with(
+            move |_tx, _fmt, _stop| {
+                while !r2.load(Ordering::SeqCst) {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            },
+            Duration::from_millis(100),
+            true,
+        );
+        let elapsed = t.elapsed();
+        release.store(true, Ordering::SeqCst);
+        assert!(r.is_err());
+        assert!(elapsed < Duration::from_secs(2), "tardó {elapsed:?}");
+    }
+
+    /// Una captura que responde tarde pero dentro del plazo sí se espera.
+    #[test]
+    fn a_late_capture_within_the_bound_is_still_joined() {
+        let alive = Arc::new(AtomicBool::new(false));
+        let a = Arc::clone(&alive);
+        let r = Loopback::start_with(
+            move |_tx, _fmt, stop| {
+                a.store(true, Ordering::SeqCst);
+                while !stop.load(Ordering::SeqCst) {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                std::thread::sleep(Duration::from_millis(300));
+                a.store(false, Ordering::SeqCst);
+            },
+            Duration::from_millis(50),
+            true,
+        );
+        assert!(r.is_err());
+        assert!(!alive.load(Ordering::SeqCst), "no se esperó al hilo");
     }
 
     #[test]

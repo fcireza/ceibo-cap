@@ -14,7 +14,10 @@ fn manifest_dir() -> PathBuf {
 }
 
 fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    for e in std::fs::read_dir(dir).expect("dir").flatten() {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return; // carpeta opcional (benches, examples) que no existe
+    };
+    for e in entries.flatten() {
         let p = e.path();
         if p.is_dir() {
             rust_files(&p, out);
@@ -22,6 +25,20 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
             out.push(p);
         }
     }
+}
+
+/// Si en `i` (inicio de palabra) empieza `r"`, `r#"`, `br"` o `br#"`, el índice tras el prefijo.
+fn raw_string_open(c: &[char], i: usize) -> Option<usize> {
+    let prefix = match (c[i], c.get(i + 1)) {
+        ('r', _) => 1,
+        ('b', Some('r')) => 2,
+        _ => return None,
+    };
+    let mut j = i + prefix;
+    while c.get(j) == Some(&'#') {
+        j += 1;
+    }
+    (c.get(j) == Some(&'"')).then_some(i + prefix)
 }
 
 /// Identificadores del código, sin comentarios (`//`, `/* */` anidados), cadenas (normales,
@@ -51,25 +68,17 @@ fn identifiers(src: &str) -> Vec<String> {
                     i += 1;
                 }
             }
-        } else if c[i] == 'r' && (next == Some('"') || next == Some('#')) && {
-            let mut j = i + 1;
-            while c.get(j) == Some(&'#') {
-                j += 1;
-            }
-            c.get(j) == Some(&'"')
-        } {
-            // Cadena cruda: r#…#"…"#…#
+        } else if let Some(open) = raw_string_open(&c, i) {
+            // Cadena cruda (`r#"…"#`) o cruda de bytes (`br#"…"#`): `open` es el índice del
+            // primer `#` o de la comilla de apertura.
             let mut hashes = 0;
-            i += 1;
+            i = open;
             while c[i] == '#' {
                 hashes += 1;
                 i += 1;
             }
             i += 1;
-            loop {
-                if i >= c.len() {
-                    break;
-                }
+            while i < c.len() {
                 if c[i] == '"' && (1..=hashes).all(|k| c.get(i + k) == Some(&'#')) {
                     i += 1 + hashes;
                     break;
@@ -108,8 +117,11 @@ fn identifiers(src: &str) -> Vec<String> {
     out
 }
 
+/// `unsafe` o el nombre del lint (`#[allow(unsafe_code)]` también cuenta, aunque no haya `unsafe`).
 fn has_unsafe(src: &str) -> bool {
-    identifiers(src).iter().any(|t| t == "unsafe")
+    identifiers(src)
+        .iter()
+        .any(|t| t == "unsafe" || t == "unsafe_code")
 }
 
 #[test]
@@ -123,8 +135,27 @@ fn the_scanner_ignores_comments_strings_and_chars() {
         "let s = r#\"a \"unsafe\" b\"#; let c = '\"'; let d = '\\'';"
     ));
     assert!(has_unsafe("let c = '\"'; unsafe {}"));
-    assert!(!has_unsafe("#[allow(unsafe_code)] fn unsafe_only() {}"));
+    assert!(has_unsafe("#[allow(unsafe_code)] fn f() {}"));
+    assert!(has_unsafe("#![allow(unsafe_code)]"));
+    assert!(!has_unsafe("fn unsafe_only() {}"));
     assert!(has_unsafe("fn f<'a>(x: &'a u8) { unsafe {} }"));
+}
+
+#[test]
+fn the_scanner_handles_byte_strings_and_byte_chars() {
+    // `unsafe` dentro de cadenas de bytes: no se informa.
+    assert!(!has_unsafe(
+        "let a = b\"unsafe\"; let b = br\"unsafe\"; let c = br#\"unsafe\"#;"
+    ));
+    assert!(!has_unsafe("let a = br#\"x \" unsafe \" y\"#;"));
+    // Una comilla dentro de `br#"…"#` no abre una cadena: el `unsafe` real se detecta.
+    assert!(has_unsafe("let a = br#\"un\"safe\"#; unsafe { g() }"));
+    assert!(has_unsafe("let a = br\"x\"; unsafe {}"));
+    // Caracteres de bytes, incluida la comilla.
+    assert!(has_unsafe("let a = b'\"'; unsafe {}"));
+    assert!(!has_unsafe("let a = b'\\''; let s = \"unsafe\";"));
+    // Un identificador que termina en `r` o `br` no es un prefijo.
+    assert!(has_unsafe("let abr = 1; let s = abr; unsafe {}"));
 }
 
 #[test]
@@ -136,15 +167,25 @@ fn unsafe_only_in_the_process_loopback_file() {
         text.lines().any(|l| l.trim() == "#![allow(unsafe_code)]"),
         "{ALLOWED} debe permitir unsafe a nivel de archivo"
     );
+    // Todo el crate: src, tests, build.rs, benches, examples.
     let mut files = Vec::new();
-    rust_files(&src, &mut files);
+    for d in ["src", "tests", "benches", "examples"] {
+        rust_files(&manifest_dir().join(d), &mut files);
+    }
+    let build = manifest_dir().join("build.rs");
+    if build.exists() {
+        files.push(build);
+    }
     let bad: Vec<_> = files
         .iter()
         .filter(|p| **p != allowed)
         .filter(|p| has_unsafe(&std::fs::read_to_string(p).expect("read")))
         .map(|p| p.display().to_string())
         .collect();
-    assert!(bad.is_empty(), "unsafe fuera de {ALLOWED}: {bad:?}");
+    assert!(
+        bad.is_empty(),
+        "unsafe (o allow(unsafe_code)) fuera de {ALLOWED}: {bad:?}"
+    );
 }
 
 /// `tabla.lint` → valor, de las secciones `[<prefix>.<tabla>]` (lector de líneas mínimo).
