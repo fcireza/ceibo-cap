@@ -79,7 +79,7 @@ brew trust fcireza/ceibo-cap     # Homebrew 7+
 brew install ceibo-cap           # no --cask: on Linux it is a formula
 ```
 
-It installs `ceibo-app` and the `ceibo-gnome-extension` helper. The system libraries do not come with Homebrew: install `ffmpeg`, `libwebkit2gtk-4.1`, `libayatana-appindicator` and `x11-utils` with your distribution's package manager. Update with `brew upgrade ceibo-cap`; remove with `brew uninstall ceibo-cap`.
+It installs `ceibo-app` and the `ceibo-gnome-extension` helper. The system libraries do not come with Homebrew: install `ffmpeg`, `libwebkit2gtk-4.1`, `libayatana-appindicator` and `x11-utils` with your distribution's package manager. If a library `ceibo-app` links against (such as `libwebkit2gtk-4.1`) is missing, it does not start and instead lists the missing libraries and the package that provides each one (apt, dnf or pacman, by distribution). The tray indicator library (`libayatana-appindicator`, loaded at runtime), `ffmpeg` and `x11-utils` are not checked: that message only reminds you of them. Update with `brew upgrade ceibo-cap`; remove with `brew uninstall ceibo-cap`.
 
 On GNOME, Homebrew never writes into your home folder: you install (or update, after each `brew upgrade`) the extension yourself by running
 
