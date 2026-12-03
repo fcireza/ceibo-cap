@@ -29,8 +29,8 @@ tempfile = "3"
 
 # Copia de `[workspace.lints]` (unsafe_code = "forbid", clippy unwrap_used = "warn") con una
 # sola diferencia: `unsafe_code` es "deny" para que el módulo COM del loopback de proceso
-# (`loopback.rs`, `process_com`, solo Windows) pueda permitirlo localmente. Una prueba
-# (`unsafe_only_in_the_process_loopback_module`) falla si `unsafe` aparece en otro lugar.
+# (`src/loopback_process.rs`, solo Windows) pueda permitirlo localmente. Una prueba
+# (`tests/policy.rs`) falla si `unsafe` aparece en otro lugar.
 [lints.rust]
 unsafe_code = "deny"
 
