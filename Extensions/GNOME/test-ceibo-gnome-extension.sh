@@ -110,6 +110,69 @@ run "$tmp/stub" GNOME x11 "$tmp/unpacked/ceibo-gnome-extension"
 [ "$(cat "$tmp/log")" = "$(calls_for "$tmp/unpacked/ceibo-1.0.0-gnome-extension.zip")" ] \
   || fail "sibling calls: $(cat "$tmp/log")"
 
+# Integrity (T7c): override/sibling zips are checked against <zip>.sha256 when present.
+# sha/: stub tools plus one host sha256 tool (sha256sum or shasum), linked by its real name.
+shatool="$(command -v sha256sum || command -v shasum)" || fail "host lacks sha256sum/shasum"
+mkdir -p "$tmp/sha"; for t in "$tmp/stub"/*; do ln -s "$t" "$tmp/sha/"; done
+ln -s "$shatool" "$tmp/sha/$(basename "$shatool")"
+for t in perl; do p="$(command -v "$t" 2>/dev/null)" && ln -s "$p" "$tmp/sha/$t"; done
+hash_of() { local h; case "$shatool" in *sha256sum) h="$("$shatool" "$1")" ;; *) h="$("$shatool" -a 256 "$1")" ;; esac; echo "${h%% *}"; }
+mkdir -p "$tmp/sum"; echo zip > "$tmp/sum/ext.zip"
+good="$(hash_of "$tmp/sum/ext.zip")"; ZS="CEIBO_GNOME_EXTENSION_ZIP=$tmp/sum/ext.zip"
+
+# Matching checksum: installs, says it was verified.
+printf '%s  ext.zip\n' "$good" > "$tmp/sum/ext.zip.sha256"
+run "$tmp/sha" GNOME x11 "$helper" "$ZS"
+[ "$rc" -eq 0 ] || fail "checksum ok exit $rc: $out"
+[ "$(cat "$tmp/log")" = "$(calls_for "$tmp/sum/ext.zip")" ] || fail "checksum ok calls: $(cat "$tmp/log")"
+has "checksum verified" "checksum ok"
+
+# Mismatching checksum: exit 1, clear message, no gnome-extensions call.
+printf '%064d  ext.zip\n' 0 > "$tmp/sum/ext.zip.sha256"
+run "$tmp/sha" GNOME x11 "$helper" "$ZS"
+[ "$rc" -eq 1 ] || fail "checksum mismatch exit $rc: $out"
+has "checksum mismatch" "checksum mismatch"
+[ ! -s "$tmp/log" ] || fail "checksum mismatch installed: $(cat "$tmp/log")"
+
+# Sibling zip with a mismatching checksum: refused too.
+mkdir -p "$tmp/sib"; cp "$helper" "$tmp/sib/ceibo-gnome-extension"
+echo zip > "$tmp/sib/ceibo-1.0.0-gnome-extension.zip"
+printf '%064d  ceibo-1.0.0-gnome-extension.zip\n' 0 > "$tmp/sib/ceibo-1.0.0-gnome-extension.zip.sha256"
+run "$tmp/sha" GNOME x11 "$tmp/sib/ceibo-gnome-extension"
+[ "$rc" -eq 1 ] || fail "sibling mismatch exit $rc: $out"
+has "checksum mismatch" "sibling mismatch"
+[ ! -s "$tmp/log" ] || fail "sibling mismatch installed: $(cat "$tmp/log")"
+
+# Checksum file present but no sha256 tool (stub PATH): fail closed.
+printf '%s  ext.zip\n' "$good" > "$tmp/sum/ext.zip.sha256"
+run "$tmp/stub" GNOME x11 "$helper" "$ZS"
+[ "$rc" -eq 1 ] || fail "no sha tool exit $rc: $out"
+has "neither sha256sum nor shasum" "no sha tool"
+[ ! -s "$tmp/log" ] || fail "no sha tool installed: $(cat "$tmp/log")"
+
+# No checksum file: one-line notice with how to verify, then installs.
+run "$tmp/sha" GNOME x11 "$helper" "$Z"
+[ "$rc" -eq 0 ] || fail "unverified exit $rc: $out"
+has "installing it unverified" "unverified"; has "sha256sum -c ext.zip.sha256" "unverified"
+[ "$(cat "$tmp/log")" = "$(calls_for "$tmp/ext.zip")" ] || fail "unverified calls: $(cat "$tmp/log")"
+
+# Override not a regular file / not .zip: clear error, nothing installed.
+mkdir -p "$tmp/dir.zip"
+run "$tmp/sha" GNOME x11 "$helper" "CEIBO_GNOME_EXTENSION_ZIP=$tmp/dir.zip"
+[ "$rc" -eq 1 ] || fail "dir override exit $rc: $out"
+has "not a regular readable file" "dir override"; [ ! -s "$tmp/log" ] || fail "dir override installed"
+echo zip > "$tmp/ext.tar"
+run "$tmp/sha" GNOME x11 "$helper" "CEIBO_GNOME_EXTENSION_ZIP=$tmp/ext.tar"
+[ "$rc" -eq 1 ] || fail "non-zip override exit $rc: $out"
+has "must be a .zip file" "non-zip override"; [ ! -s "$tmp/log" ] || fail "non-zip override installed"
+
+# Homebrew-layout zip (pinned by the formula sha256): no checksum demand, no notice, even without a sha tool.
+run "$tmp/stub" GNOME x11 "$tmp/brewbin/ceibo-gnome-extension"
+[ "$rc" -eq 0 ] || fail "brew no-checksum exit $rc: $out"
+case "$out" in *unverified*|*checksum*) fail "brew zip got a checksum message: $out" ;; esac
+[ "$(cat "$tmp/log")" = "$(calls_for "$cellar/bin/../share/ceibo-cap/ceibo-gnome-extension.zip")" ] \
+  || fail "brew no-checksum calls: $(cat "$tmp/log")"
+
 # ceibo-path: the helper points the extension at the ceibo-app next to it, only when the key is empty.
 sd="$tmp/home/.local/share/gnome-shell/extensions/$uuid/schemas"
 gs_get="--schemadir $sd get org.gnome.shell.extensions.ceibo ceibo-path"
