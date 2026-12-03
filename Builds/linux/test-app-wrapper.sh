@@ -121,4 +121,39 @@ LDD_OUT="$ok_ldd" run "$tmp/tools" "$tmp/os-ubuntu" settings
 w="$w_saved"
 [ "$rc" = 0 ] && [ "$out" = "out:settings" ] || fail "symlink: rc=$rc out='$out'"
 
+# 7. Relative symlink, multi-hop chain (relative + absolute), and the realistic Homebrew layout:
+#    <prefix>/bin/ceibo-app -> ../Cellar/ceibo-cap/1.0/bin/ceibo-app (the wrapper), libexec next to it.
+runs_via() { # <label> <invoked path>
+  w_saved="$w"; w="$2"
+  LDD_OUT="$ok_ldd" run "$tmp/tools" "$tmp/os-ubuntu" settings "x y"
+  w="$w_saved"
+  [ "$rc" = 0 ] && [ "$out" = "out:settings x y" ] && [ -e "$tmp/mark" ] || fail "$1: rc=$rc out='$out' err='$err'"
+}
+mkdir -p "$tmp/rel/a"; ln -s ../../prefix/bin/ceibo-app "$tmp/rel/a/ceibo-app"
+runs_via "relative symlink" "$tmp/rel/a/ceibo-app"
+mkdir -p "$tmp/hop/x" "$tmp/hop/y"
+ln -s "$tmp/rel/a/ceibo-app" "$tmp/hop/y/ceibo-app"     # absolute -> relative -> wrapper
+ln -s ../y/ceibo-app "$tmp/hop/x/ceibo-app"             # relative -> absolute -> ...
+runs_via "multi-hop chain" "$tmp/hop/x/ceibo-app"
+hb="$tmp/hb"; mkdir -p "$hb/Cellar/ceibo-cap/1.0/bin" "$hb/Cellar/ceibo-cap/1.0/libexec" "$hb/bin" "$hb/opt"
+cp "$w" "$hb/Cellar/ceibo-cap/1.0/bin/ceibo-app"
+cp "$tmp/prefix/libexec/ceibo-app" "$hb/Cellar/ceibo-cap/1.0/libexec/ceibo-app"
+ln -s ../Cellar/ceibo-cap/1.0/bin/ceibo-app "$hb/bin/ceibo-app"
+ln -s ../Cellar/ceibo-cap/1.0 "$hb/opt/ceibo-cap"
+runs_via "homebrew prefix/bin link" "$hb/bin/ceibo-app"
+runs_via "homebrew opt link" "$hb/opt/ceibo-cap/bin/ceibo-app"
+
+# 8. Two libs from the same package: the package appears once per family command.
+miss_dup="	libwebkit2gtk-4.1.so.0 => not found
+	libjavascriptcoregtk-4.1.so.0 => not found
+	libxdo.so.3 => not found"
+LDD_OUT="$miss_dup" run "$tmp/tools" "$tmp/os-unknown"
+has "$err" "libjavascriptcoregtk-4.1.so.0" "dedup"
+has "$err" "Debian/Ubuntu: sudo apt install libwebkit2gtk-4.1-0 libxdo3
+" "dedup (apt)"
+has "$err" "Fedora: sudo dnf install webkit2gtk4.1 libxdo
+" "dedup (dnf)"
+has "$err" "Arch: sudo pacman -S webkit2gtk-4.1 xdotool
+" "dedup (pacman)"
+
 echo "test-app-wrapper: all checks passed"

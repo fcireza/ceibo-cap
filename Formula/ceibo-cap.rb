@@ -47,13 +47,17 @@ class CeiboCap < Formula
             esac
           done
           apt="" dnf="" pac="" other=""
+          # add <apt> <dnf> <pacman>: appends each package once, keeping order.
+          add() {
+            case "$apt " in *" $1 "*) ;; *) apt="$apt $1" ;; esac
+            case "$dnf " in *" $2 "*) ;; *) dnf="$dnf $2" ;; esac
+            case "$pac " in *" $3 "*) ;; *) pac="$pac $3" ;; esac
+          }
           for lib in $missing; do
             case "$lib" in
-              libwebkit2gtk-4.1*|libjavascriptcoregtk-4.1*)
-                apt="$apt libwebkit2gtk-4.1-0" dnf="$dnf webkit2gtk4.1" pac="$pac webkit2gtk-4.1" ;;
-              libayatana-appindicator3*)
-                apt="$apt libayatana-appindicator3-1" dnf="$dnf libayatana-appindicator-gtk3" pac="$pac libayatana-appindicator" ;;
-              libxdo*) apt="$apt libxdo3" dnf="$dnf libxdo" pac="$pac xdotool" ;;
+              libwebkit2gtk-4.1*|libjavascriptcoregtk-4.1*) add libwebkit2gtk-4.1-0 webkit2gtk4.1 webkit2gtk-4.1 ;;
+              libayatana-appindicator3*) add libayatana-appindicator3-1 libayatana-appindicator-gtk3 libayatana-appindicator ;;
+              libxdo*) add libxdo3 libxdo xdotool ;;
               *) other="$other $lib" ;;
             esac
           done
