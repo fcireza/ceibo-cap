@@ -87,6 +87,10 @@ pub struct Settings {
     /// disponible se usa la por defecto y se avisa. Un valor que no es texto cae a vacía.
     #[serde(deserialize_with = "lenient")]
     pub save_dir: String,
+    /// Funciones experimentales no verificadas en máquinas reales (apagado por defecto). Solo
+    /// Windows y Linux (`platforms` del contrato); un valor que no es booleano cae a apagado.
+    #[serde(deserialize_with = "lenient")]
+    pub experimental: bool,
     /// Última versión nueva ya avisada, para no repetir el aviso.
     #[serde(deserialize_with = "lenient")]
     pub notified_version: String,
@@ -150,6 +154,7 @@ impl Default for Settings {
             reveal_on_stop: true,
             shortcut: DEFAULT_SHORTCUT.into(),
             save_dir: String::new(),
+            experimental: false,
             notified_version: String::new(),
         }
     }
@@ -382,6 +387,37 @@ mod tests {
     }
 
     #[test]
+    fn experimental_defaults_off_roundtrips_and_garbage_is_off() {
+        assert!(!Settings::default().experimental);
+        assert_eq!(
+            serde_json::to_value(Settings::default().experimental).expect("json"),
+            crate::contract()["settings"]["experimental"]["default"]
+        );
+        let d = tmp();
+        let path = d.path().join("s.json");
+        let s = Settings {
+            experimental: true,
+            ..Settings::default()
+        };
+        s.save(&path).expect("save");
+        assert!(std::fs::read_to_string(&path)
+            .expect("read")
+            .contains("\"experimental\": true"));
+        assert!(Settings::load(&path).experimental);
+        for json in [
+            r#"{"experimental":"si","mic":true}"#,
+            r#"{"experimental":1,"mic":true}"#,
+            r#"{"experimental":null,"mic":true}"#,
+            r#"{"mic":true}"#,
+        ] {
+            std::fs::write(&path, json).expect("write");
+            let s = Settings::load(&path);
+            assert!(!s.experimental, "{json}");
+            assert!(s.mic, "{json}");
+        }
+    }
+
+    #[test]
     fn save_dir_defaults_to_empty_and_is_lenient() {
         assert_eq!(Settings::default().save_dir, "");
         let d = tmp();
@@ -450,6 +486,7 @@ mod tests {
             reveal_on_stop: false,
             shortcut: "Ctrl+Shift+K".into(),
             save_dir: String::new(),
+            experimental: false,
             notified_version: "1.2.3".into(),
         };
         assert_eq!(s, want);

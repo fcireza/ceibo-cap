@@ -77,6 +77,7 @@ pub fn apply_setting(settings: &mut Settings, key: &str, value: &str) -> Result<
         "launch-at-login" => settings.launch_at_login = parse_bool(value)?,
         "auto-update" => settings.auto_update = parse_bool(value)?,
         "reveal-on-stop" => settings.reveal_on_stop = parse_bool(value)?,
+        "experimental" => settings.experimental = parse_bool(value)?,
         "shortcut" => {
             settings.shortcut = parse_shortcut(value)
                 .map_err(|e| format!("Valor inválido «{value}» para {key}: {e}"))?
@@ -145,6 +146,11 @@ mod tests {
         assert_eq!(s.save_dir, "D:\\Videos");
         apply_setting(&mut s, "save-dir", "").expect("reset");
         assert_eq!(s.save_dir, "");
+        assert!(!s.experimental);
+        apply_setting(&mut s, "experimental", "on").expect("exp");
+        assert!(s.experimental);
+        apply_setting(&mut s, "experimental", "false").expect("exp");
+        assert!(!s.experimental);
     }
 
     #[test]
@@ -157,6 +163,7 @@ mod tests {
             ("audio", "ultra"),
             ("mic", "quizás"),
             ("reveal-on-stop", "quizás"),
+            ("experimental", "quizás"),
             ("notify-big-gb", "3"),
             ("shortcut", "R"),
             ("shortcut", "Shift+R"),

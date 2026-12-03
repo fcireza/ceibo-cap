@@ -10,7 +10,7 @@ const presets = [
 const base = {
   resolution: 'original', fps: 30, codec: 'h264', audio: 'high', systemAudio: true, mic: false,
   notifySaved: true, notifyStart: false, notifyDisk: true, notifyBig: true, notifyBigGb: 5,
-  launchAtLogin: false, revealOnStop: true, lastTarget: 'screen', saveDir: '',
+  launchAtLogin: false, revealOnStop: true, lastTarget: 'screen', saveDir: '', experimental: false,
 };
 
 assert.strictEqual(L.matchPreset(base, presets), 'high');
@@ -157,3 +157,19 @@ const picked = { ...base, saveDir: L.applyPick(base.saveDir, { kind: 'picked', p
 assert.strictEqual(L.isDirty(picked, base), true);
 assert.strictEqual(L.isDirty({ ...picked, saveDir: base.saveDir }, base), false, 'Cancelar vuelve al guardado');
 console.log('logic.js guardar en: ok');
+
+// «Experimental» (S6): apagado por defecto, editable, sección plegada al final con aviso y lista «próximamente».
+assert.strictEqual(contract.settings.experimental.default, false);
+assert.deepStrictEqual(contract.settings.experimental.platforms, ['windows', 'linux']);
+assert.ok(L.EDITABLE_KEYS.includes('experimental'));
+assert.strictEqual(L.isDirty({ ...base, experimental: true }, { ...base, experimental: false }), true);
+assert.strictEqual(L.isDirty({ ...base, experimental: false }, { ...base, experimental: false }), false);
+assert.deepStrictEqual(L.EXPERIMENTAL_UPCOMING, ['Audio por app', 'Ventana tapada en Windows', 'Captura de Wayland']);
+const expAt = html.indexOf('<details class="sec exp">');
+assert.ok(expAt > html.lastIndexOf('<details class="sec"'), 'Experimental es la última sección y está plegada');
+const exp = html.slice(expAt, html.indexOf('</details>', expAt));
+assert.ok(exp.includes('<h2 id="h-x">Experimental</h2>'));
+assert.ok(exp.includes('data-key="experimental" type="checkbox" role="switch"'));
+assert.ok(exp.includes('Estas funciones no se verificaron en máquinas reales. Pueden fallar o dejar grabaciones vacías.'));
+L.EXPERIMENTAL_UPCOMING.forEach((t) => assert.ok(exp.includes(`<li>${t} <span class="muted">(próximamente)</span></li>`), t));
+console.log('logic.js experimental: ok');
