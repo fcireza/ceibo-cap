@@ -5,6 +5,7 @@ use crate::format::format_size;
 use crate::menu_model::tooltip;
 use crate::monitor::AlertState;
 use crate::{notify, tray, AppState};
+use ceibo_core::loopback::{choose_audio_source, pid_for_target, AudioSource};
 use ceibo_core::paths::{effective_save_dir, recording_file_name, Timestamp};
 use ceibo_core::process;
 use ceibo_core::record::{build_record_plan, RecordRequest, Target, TargetOs};
@@ -479,7 +480,21 @@ fn prepare_and_spawn(
     }
     let mut loopback = None;
     if os == TargetOs::Windows && settings.system_audio {
-        match ceibo_core::loopback::Loopback::start() {
+        // Sin el ajuste experimental: `AudioSource::System`, el `Loopback::start()` de siempre.
+        let (source, note) = system_audio_source(
+            settings.experimental,
+            target,
+            app_name,
+            ceibo_core::windows::list_windows,
+        );
+        if let Some(note) = note {
+            eprintln!("ceibo: {note}");
+        }
+        let (started, note) = ceibo_core::loopback::Loopback::start_source(source);
+        if let Some(note) = note {
+            eprintln!("ceibo: {note}");
+        }
+        match started {
             Ok(l) => {
                 req.system_audio_input = Some(l.input());
                 loopback = Some(l);
@@ -558,6 +573,28 @@ fn prepare_and_spawn(
             notify::error(app, &format!("No se pudo iniciar ffmpeg: {e}"));
             None
         }
+    }
+}
+
+/// Fuente del «Audio del sistema» en Windows: audio por app (experimental) solo con el ajuste
+/// activo y el proceso de la ventana o app conocido. Sin el ajuste no lista ventanas. El segundo
+/// valor es la línea para el registro cuando el ajuste está activo pero no hay proceso.
+fn system_audio_source(
+    experimental: bool,
+    target: &Target,
+    app_name: Option<&str>,
+    list: impl FnOnce() -> Vec<ceibo_core::windows::WindowInfo>,
+) -> (AudioSource, Option<&'static str>) {
+    if !experimental || *target == Target::Screen {
+        return (AudioSource::System, None);
+    }
+    let pid = pid_for_target(target, app_name, &list());
+    match choose_audio_source(true, pid) {
+        AudioSource::System => (
+            AudioSource::System,
+            Some("audio por app (experimental): no se conoce el proceso de lo que se graba; se usa el audio de todo el sistema"),
+        ),
+        source => (source, None),
     }
 }
 
@@ -725,6 +762,59 @@ pub fn quit(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ceibo_core::loopback::AudioSource;
+    use ceibo_core::windows::WindowInfo;
+
+    fn listed(pid: Option<u32>) -> Vec<WindowInfo> {
+        vec![WindowInfo {
+            id: "0x000A0B2C".into(),
+            app: "Firefox".into(),
+            title: "Docs".into(),
+            geometry: None,
+            pid,
+        }]
+    }
+
+    #[test]
+    fn system_audio_without_the_flag_is_todays_loopback_and_lists_nothing() {
+        let w = Target::Window("0x000A0B2C".into());
+        let r = system_audio_source(false, &w, None, || panic!("no lista ventanas"));
+        assert_eq!(r, (AudioSource::System, None));
+    }
+
+    #[test]
+    fn system_audio_for_the_screen_is_the_whole_system() {
+        let r = system_audio_source(true, &Target::Screen, None, || panic!("no lista"));
+        assert_eq!(r, (AudioSource::System, None));
+    }
+
+    #[test]
+    fn system_audio_with_the_flag_follows_the_window_process() {
+        let w = Target::Window("0x000A0B2C".into());
+        let r = system_audio_source(true, &w, None, || listed(Some(77)));
+        assert_eq!(r, (AudioSource::Process(77), None));
+        let area = Target::AppArea(ceibo_core::windows::Rect {
+            x: 0,
+            y: 0,
+            width: 2,
+            height: 2,
+        });
+        let r = system_audio_source(true, &area, Some("Firefox"), || listed(Some(77)));
+        assert_eq!(r, (AudioSource::Process(77), None));
+    }
+
+    #[test]
+    fn system_audio_with_the_flag_and_unknown_pid_falls_back_with_a_note() {
+        let w = Target::Window("0x000A0B2C".into());
+        let r = system_audio_source(true, &w, None, || listed(None));
+        assert_eq!(
+            r,
+            (
+                AudioSource::System,
+                Some("audio por app (experimental): no se conoce el proceso de lo que se graba; se usa el audio de todo el sistema")
+            )
+        );
+    }
 
     #[test]
     fn reveal_decision_needs_setting_success_and_file() {

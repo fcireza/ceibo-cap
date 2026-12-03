@@ -5,6 +5,8 @@ pub mod alerts;
 pub mod app_audio;
 pub mod dshow;
 pub mod loopback;
+#[cfg(windows)]
+mod loopback_process;
 pub mod paths;
 pub mod portal;
 pub mod process;

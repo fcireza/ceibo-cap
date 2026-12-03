@@ -1,13 +1,13 @@
 #!/bin/bash
 # Release gate: fails when an expected asset is missing, a checksum file is absent or wrong, or an
-# unexpected file would be published. Usage: check-release-assets.sh <dist-dir> <version> [--linux] [--windows]
+# unexpected file would be published. Usage: check-release-assets.sh <dist-dir> <version> [--linux] [--linux-arm] [--windows]
 set -euo pipefail
-dir="${1:?usage: check-release-assets.sh <dist-dir> <version> [--linux] [--windows]}"
+dir="${1:?usage: check-release-assets.sh <dist-dir> <version> [--linux] [--linux-arm] [--windows]}"
 version="${2:?version required}"
 shift 2
-linux=0; windows=0
+linux=0; linux_arm=0; windows=0
 for a in "$@"; do
-  case "$a" in --linux) linux=1 ;; --windows) windows=1 ;; *) echo "Unknown option: $a" >&2; exit 2 ;; esac
+  case "$a" in --linux) linux=1 ;; --linux-arm) linux_arm=1 ;; --windows) windows=1 ;; *) echo "Unknown option: $a" >&2; exit 2 ;; esac
 done
 cd "$dir"
 shopt -s dotglob   # hidden files count as assets too (every loop over * below includes them on purpose)
@@ -15,17 +15,20 @@ fail=0
 err() { echo "release gate: $*" >&2; fail=1; }
 
 expected=("CeiboCap-${version}.dmg" "CeiboCap-${version}.dSYM.zip" "appcast.xml")   # appcast.xml feeds Sparkle (S6)
-# Linux and Windows packages carry the architecture in the name: at least one of each when enabled,
-# and every match is an expected asset.
+# Packages carry the architecture in the name. Linux names are exact (Builds/linux/build.sh: ARCH from uname -m;
+# build-linux runs on x86_64, build-linux-arm on aarch64), so one architecture never stands in for the other.
+# Windows: at least one match, and every match is an expected asset.
 platform_asset() {
   local found=0
   for f in $1; do [ -e "$f" ] && { expected+=("$f"); found=1; }; done
   [ "$found" = 1 ] || err "no asset matching $1"
 }
 if [ "$linux" = 1 ]; then
-  platform_asset "ceibo-${version}-linux-*.tar.gz"
+  platform_asset "ceibo-${version}-linux-x86_64.tar.gz"
   platform_asset "ceibo-${version}-gnome-extension.zip"   # the GNOME extension is packaged by Builds/linux/build.sh
 fi
+# ARM Linux (BUILD_LINUX_ARM): only the aarch64 package; the GNOME extension zip comes from the x86_64 job.
+if [ "$linux_arm" = 1 ]; then platform_asset "ceibo-${version}-linux-aarch64.tar.gz"; fi
 if [ "$windows" = 1 ]; then platform_asset "ceibo-${version}-windows-*.zip"; fi
 
 for f in "${expected[@]}"; do
