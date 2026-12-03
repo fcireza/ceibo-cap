@@ -95,6 +95,9 @@ pub struct WindowInfo {
     /// Posición y tamaño si se conocen y la ventana está visible (Linux, `xwininfo`; Windows, los
     /// límites que da el script de PowerShell; las minimizadas no los llevan).
     pub geometry: Option<Rect>,
+    /// Proceso dueño de la ventana si se conoce (Windows, `GetWindowThreadProcessId`; X11,
+    /// `_NET_WM_PID`). Base para el audio por app; `None` si falta o no es válido.
+    pub pid: Option<u32>,
 }
 
 /// Una ventana dentro de su app (lo que se serializa).
@@ -309,6 +312,7 @@ public static class CeiboWin {
       try { app = Process.GetProcessById((int)pid).ProcessName; } catch { }
       var row = new List<string> { "0x" + h.ToInt64().ToString("X8"), app, sb.ToString() };
       row.AddRange(Bounds(h));
+      row.Add(pid == 0 ? "" : pid.ToString());
       r.Add(row.ToArray());
       return true;
     }, IntPtr.Zero);
@@ -319,7 +323,7 @@ public static class CeiboWin {
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $s = [CeiboWin]::Screen()
 function Num($v) { if ($v -eq '') { $null } else { [int]$v } }
-$rows = @([CeiboWin]::All() | ForEach-Object { [pscustomobject]@{ id = $_[0]; app = $_[1]; title = $_[2]; x = (Num $_[3]); y = (Num $_[4]); width = (Num $_[5]); height = (Num $_[6]) } })
+$rows = @([CeiboWin]::All() | ForEach-Object { [pscustomobject]@{ id = $_[0]; app = $_[1]; title = $_[2]; x = (Num $_[3]); y = (Num $_[4]); width = (Num $_[5]); height = (Num $_[6]); pid = (Num $_[7]) } })
 $out = [ordered]@{ screen = [ordered]@{ x = $s[0]; y = $s[1]; width = $s[2]; height = $s[3] }; windows = $rows }
 ConvertTo-Json -InputObject $out -Compress -Depth 4
 "#;
@@ -407,6 +411,11 @@ pub fn parse_windows_output(text: &str) -> (Vec<WindowInfo>, Option<Rect>) {
                 app: v.get("app")?.as_str()?.to_string(),
                 title: v.get("title")?.as_str()?.to_string(),
                 geometry: json_rect(v),
+                pid: v
+                    .get("pid")
+                    .and_then(Value::as_u64)
+                    .and_then(|p| u32::try_from(p).ok())
+                    .filter(|&p| p > 0),
             })
         })
         .collect();
@@ -485,6 +494,7 @@ fn list_x11() -> Vec<WindowInfo> {
                 "_NET_WM_NAME",
                 "WM_NAME",
                 "_NET_WM_WINDOW_TYPE",
+                "_NET_WM_PID",
             ])?;
             let mut info = parse_xprop_window(id, &props)?;
             info.geometry = xwininfo(&["-id", id]).and_then(|t| parse_xwininfo(&t));
@@ -594,7 +604,7 @@ const SKIPPED_TYPES: [&str; 5] = [
 /// La app es la clase (segundo valor de `WM_CLASS`); el título prefiere `_NET_WM_NAME`.
 /// `None` si falta la clase o el título, o es un dock/escritorio/notificación.
 pub fn parse_xprop_window(id: &str, text: &str) -> Option<WindowInfo> {
-    let (mut class, mut net_name, mut name) = (None, None, None);
+    let (mut class, mut net_name, mut name, mut pid) = (None, None, None, None);
     for line in text.lines() {
         let Some((key, rest)) = line.split_once('=') else {
             continue;
@@ -604,6 +614,7 @@ pub fn parse_xprop_window(id: &str, text: &str) -> Option<WindowInfo> {
             "WM_CLASS" => class = quoted_values(rest).pop().filter(|c| !c.is_empty()),
             "_NET_WM_NAME" => net_name = quoted_values(rest).pop(),
             "WM_NAME" => name = quoted_values(rest).pop(),
+            "_NET_WM_PID" => pid = rest.trim().parse::<u32>().ok().filter(|&p| p > 0),
             "_NET_WM_WINDOW_TYPE" if SKIPPED_TYPES.iter().any(|t| rest.contains(t)) => return None,
             _ => {}
         }
@@ -614,6 +625,7 @@ pub fn parse_xprop_window(id: &str, text: &str) -> Option<WindowInfo> {
         app: class?,
         title,
         geometry: None,
+        pid,
     })
 }
 
@@ -627,6 +639,7 @@ mod tests {
             app: app.into(),
             title: title.into(),
             geometry: None,
+            pid: None,
         }
     }
 
@@ -949,5 +962,44 @@ mod tests {
     fn os_listing_never_panics() {
         // En este sistema puede devolver cualquier cosa, pero nunca entrar en pánico ni colgarse.
         let _ = list_grouped();
+    }
+
+    #[test]
+    fn xprop_window_reads_net_wm_pid_when_present() {
+        let t = "WM_CLASS(STRING) = \"navigator\", \"Firefox\"\n_NET_WM_NAME(UTF8_STRING) = \"Inicio\"\n_NET_WM_WINDOW_TYPE(ATOM) = _NET_WM_WINDOW_TYPE_NORMAL\n_NET_WM_PID(CARDINAL) = 4321\n";
+        assert_eq!(
+            parse_xprop_window("0x1", t).expect("ventana").pid,
+            Some(4321)
+        );
+    }
+
+    #[test]
+    fn xprop_window_without_or_with_bad_pid_still_lists_with_none() {
+        let base = "WM_CLASS(STRING) = \"a\", \"A\"\nWM_NAME(STRING) = \"t\"\n";
+        for extra in [
+            "",
+            "_NET_WM_PID:  not found.\n",
+            "_NET_WM_PID(CARDINAL) = abc\n",
+            "_NET_WM_PID(CARDINAL) = -3\n",
+        ] {
+            let info = parse_xprop_window("0x2", &format!("{base}{extra}")).expect("ventana");
+            assert_eq!(info.pid, None, "{extra:?}");
+            assert_eq!(info.title, "t");
+        }
+    }
+
+    #[test]
+    fn windows_output_keeps_pid_when_known() {
+        let t = r#"{"windows":[{"id":"0x1","app":"a","title":"b","pid":77},{"id":"0x2","app":"a","title":"c","pid":null},{"id":"0x3","app":"a","title":"d"}]}"#;
+        let pids: Vec<_> = parse_windows_json(t).iter().map(|w| w.pid).collect();
+        assert_eq!(pids, [Some(77), None, None]);
+    }
+
+    #[test]
+    fn grouped_json_does_not_expose_pid() {
+        let mut a = w("0x1", "A", "x");
+        a.pid = Some(9);
+        let json = grouped_json(&group_windows(vec![a]));
+        assert!(!json.contains("pid"), "{json}");
     }
 }
