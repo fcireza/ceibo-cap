@@ -41,7 +41,11 @@ private func withFreshPrefs<R>(_ body: (UserDefaults) throws -> R) throws -> R {
         let known: Set<String> = ["resolution", "fps", "codec", "audio", "systemAudio", "mic", "lastTarget",
                                   "notifySaved", "notifyStart", "notifyDisk", "notifyBig", "notifyBigGb",
                                   "launchAtLogin", "appearance", "autoUpdate", "revealOnStop", "shortcut", "saveDir"]
-        #expect(Set(try settings().keys) == known)
+        // Keys whose `platforms` list leaves out macOS (e.g. `experimental`, Windows/Linux only) have no Prefs.
+        let forMac = try settings().filter { _, entry in
+            (entry["platforms"] as? [String])?.contains("macos") ?? true
+        }
+        #expect(Set(forMac.keys) == known)
     }
 
     @Test func prefsDefaultsMatchTheContract() throws {
