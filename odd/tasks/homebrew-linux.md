@@ -31,10 +31,20 @@ Order: T1 first (decide the glibc baseline); then T2 and T3 in parallel; T4 afte
 - L7: 2026-12-02: «#64 shipped in v0.9.10; bot PR #65 updated cask and formula in one PR, hashes matched SHA256SUMS, tarball contains the helper»
 
 ## Follow-ups (possible technical debt)
-- A clearer message when host libraries are missing (today the user sees the dynamic loader error).
-- `brew install`/apt in the CI job have no retry.
 - Real test on a Linux/GNOME/Wayland-and-X11 host pending.
-- Per-asset integrity check of a zip given by `CEIBO_GNOME_EXTENSION_ZIP` or found next to the helper.
-- `update-brew.sh` `run()` retry PR body may list more files than the leftover branch holds, and its open-PR lookup has no `--limit`.
-- Old `cask/ceibo-cap-<v>` branches are not recognised (none open).
 - Partly resolved: the GNOME extension's `_findProgram` (`Extensions/GNOME/extension.js:496-512`) looks for `ceibo-app` in this order: the `ceibo-path` GSettings key (if set), then GNOME Shell's PATH (`GLib.find_program_in_path`), then `~/.local/bin`; the Homebrew prefix bin is usually not on the Shell's session PATH, so the extension showed «Falta ceibo-app» (`extension.js:674-675`). Addressed by #64 (e9d14b6c, release v0.9.10): `ceibo-gnome-extension` now sets `ceibo-path` when it is empty, to the stable `<prefix>/bin/ceibo-app`. Still unverified: the real behaviour of `gsettings --schemadir`, whether GNOME Shell picks up the key without a reload, and whether the release zip carries `gschemas.compiled`; nothing has been tested on a real GNOME/Homebrew host.
+- The package names in the `bin/ceibo-app` wrapper are unverified on real distros (for example Fedora `libxdo`, `libayatana-appindicator-gtk3`).
+- ldd/dlopen gap: the wrapper checks only link-time libraries via `ldd`; the dlopen'd tray indicator library (and `ffmpeg`/`xprop`/`xwininfo`) are listed as «also needed, not checked», so a missing one is not detected.
+- The wrapper is coupled to the Ruby heredoc that generates it in the formula; the coupling is guarded only by `Builds/linux/test-app-wrapper.sh`.
+- Package names are duplicated inside the wrapper (one list per distro), so a rename must be edited in several places.
+- The retry helper is duplicated in four workflow steps.
+- Red CI runs on bot PR branches (`brew/ceibo-cap-<v>`): GitHub starts a `pull_request` run for actor `github-actions[bot]` with 0 jobs, shown as «workflow file issue», present since v0.9.10. Harmless because bot PRs are admin-merged after the SHA256SUMS check; not fixed because any fix touches branch protection.
+
+### Resolved follow-ups
+- A clearer message when host libraries are missing: #85 (4f4ba50d, v0.9.17), Homebrew wrapper `bin/ceibo-app` reports missing linked libraries with the package per distro; the dlopen'd tray indicator library and `ffmpeg`/`xprop`/`xwininfo` are listed as «also needed, not checked».
+- `brew install`/apt in the CI job have no retry: #69 (4069e3aa) and #84 (cb2a9f6f), apt update and `--download-only` bounded and retried, local install unbounded.
+- Per-asset integrity check of a zip given by `CEIBO_GNOME_EXTENSION_ZIP` or found next to the helper: #74 (efbb269b, v0.9.15), verified against `<zip>.sha256` when present (case-insensitive), refuses on mismatch/malformed/unreadable/missing sha tool; without a checksum file it installs with an «unverified» notice, so it detects corruption, not a deliberately placed zip+checksum pair.
+- `update-brew.sh` `run()` retry PR body listing more files than the leftover branch holds, open-PR lookup without `--limit`, and old `cask/ceibo-cap-<v>` branches not recognised: #71 (acca4d20, v0.9.13).
+
+## Log
+- 2026-12-03: Refreshed the Follow-ups section: moved the items resolved by #85, #69/#84, #74 and #71 to «Resolved follow-ups» and added the open items found later (wrapper package names, ldd/dlopen gap, wrapper/heredoc coupling, duplicated package names, duplicated retry helper, red CI runs on bot PR branches).
