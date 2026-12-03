@@ -339,7 +339,7 @@ rel="https://github.com/fcireza/ceibo-cap/releases/download/v2.0.0"
 grep -qx "  url \"$rel/ceibo-2.0.0-linux-x86_64.tar.gz\"" "$b/Formula/ceibo-cap.rb" && grep -qx "  sha256 \"$h2\"" "$b/Formula/ceibo-cap.rb" \
   && grep -qx "    url \"$rel/ceibo-2.0.0-gnome-extension.zip\"" "$b/Formula/ceibo-cap.rb" \
   && grep -qx "    sha256 \"$h3\"" "$b/Formula/ceibo-cap.rb" || { echo "formula not updated: $(cat "$b/Formula/ceibo-cap.rb")" >&2; exit 1; }
-! grep -q '1\.0\.0\|version' "$b/Formula/ceibo-cap.rb" || { echo "formula kept an old version or gained a version line" >&2; exit 1; }
+! grep -Eq '1\.0\.0|version' "$b/Formula/ceibo-cap.rb" || { echo "formula kept an old version or gained a version line" >&2; exit 1; }
 apply_ok "nothing to do" "$b" "$sums" "nothing to do"
 cp "$b/Casks/ceibo-cap.rb" "$tmp/cask.snap"; cp "$b/Formula/ceibo-cap.rb" "$tmp/formula.snap"
 set +e; "$ub" apply 1.5.0 "$sums" "$b" >/dev/null 2>&1; set -e        # an older release never moves anything back
@@ -374,7 +374,8 @@ bad_formula() { # <label> <sed expression> <wanted reason>
   grep -qx '  version "2.0.0"' "$x/Casks/ceibo-cap.rb" || { echo "bad formula $1: cask not updated" >&2; exit 1; }
   cmp -s "$x/Formula/ceibo-cap.rb" "$tmp/bad.snap" || { echo "bad formula $1: formula edited" >&2; exit 1; }
 }
-bad_formula version-line 's/^  sha256 (.*)$/  version "1.0.0"\n  sha256 \1/' "unexpected version line"
+bad_formula version-line 's/^  sha256 (.*)$/  version "1.0.0"\
+  sha256 \1/' "unexpected version line"
 bad_formula interp-url 's|v1\.0\.0/ceibo-1\.0\.0-linux|v#{version}/ceibo-#{version}-linux|' "expected one class-level url"
 bad_formula no-res-sha 's/^    sha256 .*$//' "expected one sha256 line inside resource"
 bad_formula res-url-mismatch 's|v1\.0\.0/ceibo-1\.0\.0-gnome|v0.9.0/ceibo-0.9.0-gnome|' "expected one gnome-extension url"
@@ -394,7 +395,8 @@ bad_cask() { # <label> <sed expression>
   case "$out" in *"Casks/ceibo-cap.rb: expected"*) ;; *) echo "bad cask $1: wrong error '$out'" >&2; exit 1 ;; esac
   cmp -s "$x/Casks/ceibo-cap.rb" "$tmp/bc.snap" && cmp -s "$x/Formula/ceibo-cap.rb" "$tmp/bf.snap" || { echo "bad cask $1: files edited" >&2; exit 1; }
 }
-bad_cask two-versions 's/^  version (.*)$/  version \1\n  version \1/'
+bad_cask two-versions 's/^  version (.*)$/  version \1\
+  version \1/'
 bad_cask short-sha 's/^  sha256 "[0-9a-f](.*)"$/  sha256 "\1"/'
 bad_cask no-sha 's/^  sha256 .*$//'
 bad_cask bad-version 's/^  version ".*"$/  version "1.0"/'
@@ -450,13 +452,29 @@ bad_arm() { # <label> <sed expression> <wanted reason>
   grep -qx '  version "2.0.0"' "$x/Casks/ceibo-cap.rb" || { echo "bad arm $1: cask not updated" >&2; exit 1; }
   cmp -s "$x/Formula/ceibo-cap.rb" "$tmp/badarm.snap" || { echo "bad arm $1: formula edited" >&2; exit 1; }
 }
+# Multi-line sed fixtures use backslash + real newline (POSIX; `\n` in the replacement is GNU-only, older BSD sed
+# writes a literal n). strict_arm checks the two-blocks and arch-dep fixtures really hold what they are named for.
+strict_arm() { # <label> <wanted line count: grep -cx pattern> <pattern>
+  local x="$tmp/brew-badarm-$1"
+  [ "$(grep -cx -- "$3" "$x/Formula/ceibo-cap.rb" || true)" = "$2" ] || { echo "bad arm $1: fixture lacks $2 x '$3': $(cat "$x/Formula/ceibo-cap.rb")" >&2; exit 1; }
+}
 bad_arm url-mismatch 's|v1\.0\.0/ceibo-1\.0\.0-linux-aarch64|v0.9.0/ceibo-0.9.0-linux-aarch64|' "expected the on_arm block"
 bad_arm short-sha 's/^      sha256 "0(0*)"$/      sha256 "\1"/' "expected the on_arm block"
 bad_arm no-sha 's/^      sha256 .*$//' "expected the on_arm block"
 bad_arm no-on-linux 's/^  on_linux do$//' "expected the on_arm block"
-bad_arm two-blocks 's/^    on_arm do$/    on_arm do\n    end\n    on_arm do/' "expected the on_arm block"
+bad_arm two-blocks 's/^    on_arm do$/    on_arm do\
+    end\
+    on_arm do/' "expected the on_arm block"
+printf '%s\n' "$out" | grep -qxF '::warning::Formula/ceibo-cap.rb skipped: expected the on_arm block (on_linux > on_arm with url "https://github.com/fcireza/ceibo-cap/releases/download/v1.0.0/ceibo-1.0.0-linux-aarch64.tar.gz" and a 64-hex sha256), once' \
+  || { echo "bad arm two-blocks: wrong warning: $out" >&2; exit 1; }
+strict_arm two-blocks 2 '    on_arm do'
 bad_arm top-level 's/^    on_arm do$/  on_arm do/' "expected the on_arm block"
-bad_arm arch-dep 's/^  depends_on :linux$/  depends_on arch: :x86_64\n  depends_on :linux/' "depends_on arch"
+bad_arm arch-dep 's/^  depends_on :linux$/  depends_on arch: :x86_64\
+  depends_on :linux/' "depends_on arch"
+printf '%s\n' "$out" | grep -qxF '::warning::Formula/ceibo-cap.rb skipped: unexpected depends_on arch line next to the on_arm block' \
+  || { echo "bad arm arch-dep: wrong warning: $out" >&2; exit 1; }
+strict_arm arch-dep 1 '  depends_on arch: :x86_64'
+strict_arm arch-dep 1 '  depends_on :linux'
 # The real formula (no arm block yet; v0.9.17 has no aarch64 asset) still applies unchanged without the asset
 # ("real formula" above). When the aarch64 asset first appears, apply ADDS the block after `depends_on :linux`
 # and drops `depends_on arch: :x86_64`; nothing else changes.
