@@ -71,10 +71,10 @@ class CeiboCap < Formula
               case "$fam" in pacman|"") echo "  Arch: sudo pacman -S$pac" ;; esac
             fi
             [ -z "$other" ] || echo "No known package for:$other (search your package manager for it)."
-            echo "Also needed (not checked here): ffmpeg and xprop/xwininfo"
-            case "$fam" in apt|"") echo "  Debian/Ubuntu: sudo apt install ffmpeg x11-utils" ;; esac
-            case "$fam" in dnf|"") echo "  Fedora: sudo dnf install ffmpeg xorg-x11-utils" ;; esac
-            case "$fam" in pacman|"") echo "  Arch: sudo pacman -S ffmpeg xorg-xprop xorg-xwininfo" ;; esac
+            echo "Also needed (not checked here): the tray indicator library (loaded at runtime), ffmpeg and xprop/xwininfo"
+            case "$fam" in apt|"") echo "  Debian/Ubuntu: sudo apt install libayatana-appindicator3-1 ffmpeg x11-utils" ;; esac
+            case "$fam" in dnf|"") echo "  Fedora: sudo dnf install libayatana-appindicator-gtk3 ffmpeg xorg-x11-utils" ;; esac
+            case "$fam" in pacman|"") echo "  Arch: sudo pacman -S libayatana-appindicator ffmpeg xorg-xprop xorg-xwininfo" ;; esac
           } >&2
           exit 127
         fi
@@ -96,7 +96,8 @@ class CeiboCap < Formula
       Ceibo Cap needs these host libraries (install them with your distribution's package manager):
         webkit2gtk-4.1, ayatana-appindicator, ffmpeg, and x11-utils (xprop, xwininfo: window list).
       It records on X11 only: on Wayland it captures nothing and says so.
-      If a library is missing, ceibo-app names it and the package to install instead of starting.
+      If a linked library (such as webkit2gtk-4.1) is missing, ceibo-app names it and the package to install
+      instead of starting. The tray indicator library (loaded at runtime), ffmpeg and x11-utils are not checked.
 
       GNOME extension: Homebrew does not touch your home directory. To install or update it, run as your user:
         ceibo-gnome-extension

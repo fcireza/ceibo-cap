@@ -11,10 +11,28 @@ trap 'rm -rf "$tmp"' EXIT
 # Extract: the lines between the markers (inclusive), dedented by the heredoc indentation of the BEGIN line.
 mkdir -p "$tmp/prefix/bin" "$tmp/prefix/libexec" "$tmp/tools" "$tmp/noldd"
 w="$tmp/prefix/bin/ceibo-app"
-awk '/# BEGIN ceibo-app wrapper$/ { on = 1; match($0, /^ */); ind = RLENGTH }
-     on { print substr($0, ind + 1) }
-     /# END ceibo-app wrapper$/ { on = 0 }' "$formula" > "$tmp/body"
-grep -q '# END ceibo-app wrapper$' "$tmp/body" || { echo "wrapper markers not found in $formula" >&2; exit 1; }
+# extract <formula> <out>: writes the wrapper body; returns 1 with a message when the markers are missing.
+extract() {
+  awk '/# BEGIN ceibo-app wrapper$/ { on = 1; match($0, /^ */); ind = RLENGTH }
+       on { print substr($0, ind + 1) }
+       /# END ceibo-app wrapper$/ { on = 0 }' "$1" > "$2"
+  grep -q '# END ceibo-app wrapper$' "$2" || { echo "wrapper markers not found in $1" >&2; return 1; }
+  # The formula's <<~SH heredoc interpolates #{...}, #$, #@ and processes backslashes, so the raw text
+  # extracted here would differ from what Homebrew installs: refuse it.
+  if grep -n -e '#{' -e '#\$' -e '#@' -e '\\' "$2" >&2; then
+    echo "wrapper in $1 contains #{, #\$, #@ or a backslash: the Ruby heredoc would alter it (installed text != tested text)" >&2
+    return 1
+  fi
+}
+# Negative test: a doctored copy with Ruby-heredoc-sensitive text must be refused.
+for bad in '#{x}' '#$x' '#@x' 'a\\b'; do
+  awk -v bad="$bad" '{ print } /# BEGIN ceibo-app wrapper$/ { print "      echo " bad }' "$formula" > "$tmp/doctored.rb"
+  if extract "$tmp/doctored.rb" "$tmp/doctored" 2>"$tmp/doctored.err"; then
+    echo "FAIL: guard accepted a wrapper containing '$bad'" >&2; exit 1
+  fi
+  grep -q 'Ruby heredoc' "$tmp/doctored.err" || { echo "FAIL: guard message missing for '$bad'" >&2; exit 1; }
+done
+extract "$formula" "$tmp/body" || exit 1
 { echo '#!/bin/sh'; cat "$tmp/body"; } > "$w"
 chmod +x "$w"
 
@@ -77,8 +95,8 @@ LDD_OUT="$miss1" run "$tmp/tools" "$tmp/os-ubuntu" settings
 has "$err" "libayatana-appindicator3.so.1" "one missing"
 has "$err" "sudo apt install libayatana-appindicator3-1" "one missing"
 case "$err" in *dnf*|*pacman*) fail "one missing on Ubuntu: other families shown: $err" ;; esac
-has "$err" "Also needed" "one missing"
-has "$err" "ffmpeg" "one missing"
+has "$err" "Also needed (not checked here): the tray indicator library (loaded at runtime), ffmpeg and xprop/xwininfo" "one missing"
+has "$err" "Debian/Ubuntu: sudo apt install libayatana-appindicator3-1 ffmpeg x11-utils" "one missing"
 
 # Fedora (quoted ID) and Arch (via ID_LIKE).
 LDD_OUT="$miss1" run "$tmp/tools" "$tmp/os-fedora"
@@ -155,5 +173,9 @@ has "$err" "Fedora: sudo dnf install webkit2gtk4.1 libxdo
 " "dedup (dnf)"
 has "$err" "Arch: sudo pacman -S webkit2gtk-4.1 xdotool
 " "dedup (pacman)"
+# The not-checked line, every family when the distro is unknown.
+has "$err" "Debian/Ubuntu: sudo apt install libayatana-appindicator3-1 ffmpeg x11-utils" "also needed (apt)"
+has "$err" "Fedora: sudo dnf install libayatana-appindicator-gtk3 ffmpeg xorg-x11-utils" "also needed (dnf)"
+has "$err" "Arch: sudo pacman -S libayatana-appindicator ffmpeg xorg-xprop xorg-xwininfo" "also needed (pacman)"
 
 echo "test-app-wrapper: all checks passed"
