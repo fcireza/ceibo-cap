@@ -379,6 +379,16 @@ bad_cask two-versions 's/^  version (.*)$/  version \1\n  version \1/'
 bad_cask short-sha 's/^  sha256 "[0-9a-f](.*)"$/  sha256 "\1"/'
 bad_cask no-sha 's/^  sha256 .*$//'
 bad_cask bad-version 's/^  version ".*"$/  version "1.0"/'
+# The real Formula/ceibo-cap.rb (with its inline ceibo-app wrapper heredoc) keeps the update contract: apply
+# rewrites exactly its two url and two sha256 lines and nothing else.
+rf="$tmp/brew-realformula"; brew_tree "$rf" 1.0.0 none; mkdir -p "$rf/Formula"
+cp "$here/../../Formula/ceibo-cap.rb" "$rf/Formula/ceibo-cap.rb"
+apply_ok "real formula" "$rf" "$sums" "updated: Casks/ceibo-cap.rb Formula/ceibo-cap.rb"
+grep -q '^  url "https://github.com/fcireza/ceibo-cap/releases/download/v2.0.0/ceibo-2.0.0-linux-x86_64.tar.gz"$' "$rf/Formula/ceibo-cap.rb" \
+  && grep -q "^  sha256 \"$h2\"$" "$rf/Formula/ceibo-cap.rb" && grep -q "^    sha256 \"$h3\"$" "$rf/Formula/ceibo-cap.rb" \
+  || { echo "real formula: url/sha256 not updated" >&2; exit 1; }
+[ "$(diff "$here/../../Formula/ceibo-cap.rb" "$rf/Formula/ceibo-cap.rb" | grep -c '^>')" = 4 ] \
+  || { echo "real formula: apply changed more than the 4 url/sha256 lines" >&2; exit 1; }
 
 # --- update-brew.sh run: stub gh and git on PATH record their arguments (offline) ---------------
 rs="$tmp/run-stub"; mkdir -p "$rs"

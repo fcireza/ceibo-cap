@@ -19,7 +19,66 @@ class CeiboCap < Formula
   end
 
   def install
-    bin.install "ceibo-app", "ceibo-gnome-extension"
+    # The real binary lives in libexec; bin/ceibo-app is a small sh wrapper that reports missing host libraries
+    # (with the package to install) instead of the raw loader error, then execs the binary unchanged.
+    libexec.install "ceibo-app"
+    bin.install "ceibo-gnome-extension"
+    (bin/"ceibo-app").write <<~SH
+      #!/bin/sh
+      # BEGIN ceibo-app wrapper
+      # Finds the real binary in ../libexec (following the Homebrew symlink), checks its shared libraries with
+      # ldd when available, and execs it with the same arguments (no extra process).
+      self="$0"
+      while [ -L "$self" ]; do
+        target="$(readlink "$self")"
+        case "$target" in /*) self="$target" ;; *) self="$(dirname "$self")/$target" ;; esac
+      done
+      real="$(cd "$(dirname "$self")/../libexec" && pwd)/ceibo-app"
+      if command -v ldd >/dev/null 2>&1; then
+        missing="$(ldd "$real" 2>/dev/null | awk '/=> not found/ { print $1 }')"
+        if [ -n "$missing" ]; then
+          ids="$(. "${CEIBO_OS_RELEASE:-/etc/os-release}" 2>/dev/null; echo "${ID:-} ${ID_LIKE:-}")"
+          fam=""
+          for id in $ids; do
+            case "$id" in
+              debian|ubuntu) fam=apt; break ;;
+              fedora|rhel|centos) fam=dnf; break ;;
+              arch) fam=pacman; break ;;
+            esac
+          done
+          apt="" dnf="" pac="" other=""
+          for lib in $missing; do
+            case "$lib" in
+              libwebkit2gtk-4.1*|libjavascriptcoregtk-4.1*)
+                apt="$apt libwebkit2gtk-4.1-0" dnf="$dnf webkit2gtk4.1" pac="$pac webkit2gtk-4.1" ;;
+              libayatana-appindicator3*)
+                apt="$apt libayatana-appindicator3-1" dnf="$dnf libayatana-appindicator-gtk3" pac="$pac libayatana-appindicator" ;;
+              libxdo*) apt="$apt libxdo3" dnf="$dnf libxdo" pac="$pac xdotool" ;;
+              *) other="$other $lib" ;;
+            esac
+          done
+          {
+            echo "ceibo-app: missing shared libraries:"
+            for lib in $missing; do echo "  $lib"; done
+            if [ -n "$apt" ]; then
+              echo "Install them with your distribution's package manager:"
+              case "$fam" in apt|"") echo "  Debian/Ubuntu: sudo apt install$apt" ;; esac
+              case "$fam" in dnf|"") echo "  Fedora: sudo dnf install$dnf" ;; esac
+              case "$fam" in pacman|"") echo "  Arch: sudo pacman -S$pac" ;; esac
+            fi
+            [ -z "$other" ] || echo "No known package for:$other (search your package manager for it)."
+            echo "Also needed (not checked here): ffmpeg and xprop/xwininfo"
+            case "$fam" in apt|"") echo "  Debian/Ubuntu: sudo apt install ffmpeg x11-utils" ;; esac
+            case "$fam" in dnf|"") echo "  Fedora: sudo dnf install ffmpeg xorg-x11-utils" ;; esac
+            case "$fam" in pacman|"") echo "  Arch: sudo pacman -S ffmpeg xorg-xprop xorg-xwininfo" ;; esac
+          } >&2
+          exit 127
+        fi
+      fi
+      exec "$real" "$@"
+      # END ceibo-app wrapper
+    SH
+    chmod 0755, bin/"ceibo-app"
     pkgshare.install "README.txt"
     ext = resource("gnome-extension")
     ext.fetch
@@ -33,6 +92,7 @@ class CeiboCap < Formula
       Ceibo Cap needs these host libraries (install them with your distribution's package manager):
         webkit2gtk-4.1, ayatana-appindicator, ffmpeg, and x11-utils (xprop, xwininfo: window list).
       It records on X11 only: on Wayland it captures nothing and says so.
+      If a library is missing, ceibo-app names it and the package to install instead of starting.
 
       GNOME extension: Homebrew does not touch your home directory. To install or update it, run as your user:
         ceibo-gnome-extension

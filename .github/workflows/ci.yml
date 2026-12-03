@@ -181,6 +181,8 @@ jobs:
           brew trust ceibo/local
       - name: brew style
         run: brew style ceibo/local/ceibo-cap
+      - name: ceibo-app wrapper test (missing host libraries)
+        run: bash Builds/linux/test-app-wrapper.sh
       - name: brew audit
         run: brew audit --strict --formula ceibo/local/ceibo-cap
       - name: brew install

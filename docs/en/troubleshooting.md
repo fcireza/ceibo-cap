@@ -35,6 +35,7 @@ The app's messages are in Spanish; they are quoted as shown, with their meaning 
 | --- | --- | --- |
 | It does not record and says Wayland is not available | Wayland capture is not supported yet (the tray app and the extension say so and do not record) | Log in with X11. |
 | «No se encontró ffmpeg» | `ffmpeg` is not installed | Install it with your distribution's package manager. |
+| `ceibo-app` does not start: `error while loading shared libraries: libwebkit2gtk-4.1.so.0: cannot open shared object file` | A host library (WebKitGTK, ayatana-appindicator, libxdo) is not installed | Install it with your package manager (Debian/Ubuntu: `sudo apt install libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3`). With the Homebrew formula you get, instead of this error, a message that lists the missing libraries and the package to install for your distribution (apt, dnf or pacman). |
 | Settings shows **Faltan requisitos** (missing requirements) | `ffmpeg` or `x11-utils` (`xprop`, `xwininfo`) is missing, or the session is Wayland | Install what each row says (`sudo apt install ffmpeg x11-utils`) or log in with X11; the row goes away when you come back to the window. See [Settings](settings.md#faltan-requisitos-windows-and-linux). |
 | «Grabar una app» says **Falta xprop (paquete x11-utils)** | `xprop` or `xwininfo` is missing | `sudo apt install x11-utils` and open the menu again. |
 | No icon in GNOME | GNOME does not show tray icons | Install the [GNOME extension](install.md#gnome-extension) or the «AppIndicator» extension. |

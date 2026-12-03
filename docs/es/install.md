@@ -79,7 +79,7 @@ brew trust fcireza/ceibo-cap     # Homebrew 7 o posterior
 brew install ceibo-cap           # sin --cask: en Linux es una fórmula
 ```
 
-Instala `ceibo-app` y el ayudante `ceibo-gnome-extension`. Las bibliotecas del sistema no vienen con Homebrew: instalá `ffmpeg`, `libwebkit2gtk-4.1`, `libayatana-appindicator` y `x11-utils` con el gestor de paquetes de tu distribución. Se actualiza con `brew upgrade ceibo-cap` y se quita con `brew uninstall ceibo-cap`.
+Instala `ceibo-app` y el ayudante `ceibo-gnome-extension`. Las bibliotecas del sistema no vienen con Homebrew: instalá `ffmpeg`, `libwebkit2gtk-4.1`, `libayatana-appindicator` y `x11-utils` con el gestor de paquetes de tu distribución. Si falta una biblioteca, `ceibo-app` no arranca y en cambio lista (en inglés) las que faltan y el paquete que provee cada una (apt, dnf o pacman, según la distribución). Se actualiza con `brew upgrade ceibo-cap` y se quita con `brew uninstall ceibo-cap`.
 
 En GNOME, Homebrew no escribe en tu carpeta personal: la extensión la instalás (o actualizás, después de cada `brew upgrade`) vos corriendo
 

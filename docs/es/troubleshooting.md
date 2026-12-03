@@ -33,6 +33,7 @@
 | --- | --- | --- |
 | No graba y dice que Wayland no está disponible | La captura en Wayland todavía no está soportada (la app de bandeja y la extensión lo avisan y no graban) | Iniciá sesión con X11. |
 | «No se encontró ffmpeg» | `ffmpeg` no está instalado | Instalalo con el gestor de paquetes de tu distribución. |
+| `ceibo-app` no arranca: `error while loading shared libraries: libwebkit2gtk-4.1.so.0: cannot open shared object file` | Falta una biblioteca del sistema (WebKitGTK, ayatana-appindicator, libxdo) | Instalala con el gestor de paquetes (Debian/Ubuntu: `sudo apt install libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3`). Con la fórmula de Homebrew, en lugar de este error sale un mensaje (en inglés) con las bibliotecas que faltan y el paquete a instalar según tu distribución (apt, dnf o pacman). |
 | Ajustes muestra **Faltan requisitos** | Falta `ffmpeg`, `x11-utils` (`xprop`, `xwininfo`) o la sesión es Wayland | Instalá lo que dice cada fila (`sudo apt install ffmpeg x11-utils`) o entrá con X11; la fila se va al volver a la ventana. Ver [Ajustes](settings.md#faltan-requisitos-windows-y-linux). |
 | «Grabar una app» dice **Falta xprop (paquete x11-utils)** | No están `xprop` o `xwininfo` | `sudo apt install x11-utils` y volvé a abrir el menú. |
 | No se ve el ícono en GNOME | GNOME no muestra íconos de bandeja | Instalá la [extensión de GNOME](install.md#extensión-de-gnome) o la extensión «AppIndicator». |
