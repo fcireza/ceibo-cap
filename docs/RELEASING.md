@@ -53,8 +53,10 @@ The CI step mirrors the `retry` helper in `build.sh` (pause `CEIBO_RETRY_PAUSE`,
 `test-release-scripts.sh` tests. Accepted cost: a real compile error also gets one extra attempt (a pause of
 up to 20 s plus a second build) before the job fails.
 
-Apt steps (CI `rust` Linux, `gnome-extension`, `brew-formula`; Release `build-linux`) are bounded: each
-attempt is killed after 5 minutes (`timeout -k 10 300`) and retried, 3 attempts with 10 s/20 s pauses.
+Apt steps (CI `rust` Linux, `gnome-extension`, `brew-formula`; Release `build-linux`) are bounded in the
+update and download (`--download-only`) phases: 5 min per attempt (`timeout -k 10 300`), 3 attempts with
+10 s/20 s pauses. The install phase is local (from the cache) and unbounded by design: killing dpkg
+mid-unpack would leave the package database broken for every retry.
 
 A job cancelled by its own `timeout-minutes` (for example a hung apt mirror) HAD a runner, so it is a
 real failure: the automation deliberately does not rerun it. Recover with `gh run rerun <run-id> --failed`
