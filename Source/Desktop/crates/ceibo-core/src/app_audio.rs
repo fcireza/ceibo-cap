@@ -40,6 +40,9 @@ const BYTES_PER_SEC: u64 = SAMPLE_RATE as u64 * FRAME as u64;
 /// para que ffmpeg no se quede esperando el audio.
 const SLACK: Duration = Duration::from_millis(200);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+/// Plazo duro de cada proceso externo del arranque (`pactl`, listado de ventanas): pasado esto se
+/// mata y se graba todo el monitor, para que un PulseAudio colgado nunca impida grabar.
+pub const SETUP_DEADLINE: Duration = Duration::from_secs(2);
 
 /// Una entrada de `pactl list sink-inputs` (con `LC_ALL=C`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -164,6 +167,8 @@ pub enum Fallback {
     NoPid,
     ToolMissing(&'static str),
     PactlFailed(String),
+    PactlTimeout,
+    WindowsTimeout,
     NoStream,
     CaptureFailed(String),
 }
@@ -189,6 +194,8 @@ pub fn log_line(d: &Decision) -> Option<String> {
             Fallback::NoPid => "no se conoce el proceso de la ventana (_NET_WM_PID)".to_string(),
             Fallback::ToolMissing(t) => format!("falta {t} (paquete pulseaudio-utils)"),
             Fallback::PactlFailed(e) => format!("pactl falló: {e}"),
+            Fallback::PactlTimeout => "pactl no respondió".to_string(),
+            Fallback::WindowsTimeout => "el listado de ventanas no respondió".to_string(),
             Fallback::NoStream => "la app no está reproduciendo audio al empezar".to_string(),
             Fallback::CaptureFailed(e) => format!("no se pudo iniciar parec: {e}"),
             Fallback::FlagOff | Fallback::NoSystemAudio => unreachable!(),
@@ -269,18 +276,77 @@ impl Tools {
     }
 }
 
-fn run_pactl(tools: &Tools) -> Result<String, String> {
-    let out = Command::new(&tools.pactl)
-        .args(pactl_args())
-        .env("LC_ALL", "C")
+enum RunError {
+    Failed(String),
+    Timeout,
+}
+
+/// Ejecuta `cmd` con plazo duro: al vencer lo mata y lo recoge. La lectura va en un hilo aparte
+/// (si un nieto hereda la tubería, ese hilo se abandona en vez de bloquear).
+fn run_with_deadline(mut cmd: Command, deadline: Duration) -> Result<String, RunError> {
+    let mut child = cmd
         .stdin(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::null())
-        .output()
-        .map_err(|e| e.to_string())?;
-    if !out.status.success() {
-        return Err(format!("terminó con {}", out.status));
+        .spawn()
+        .map_err(|e| RunError::Failed(e.to_string()))?;
+    let Some(mut stdout) = child.stdout.take() else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(RunError::Failed("sin salida".into()));
+    };
+    let (tx, rx) = mpsc::channel::<Vec<u8>>();
+    std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = stdout.read_to_end(&mut buf);
+        let _ = tx.send(buf);
+    });
+    let start = Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(s)) => break s,
+            Ok(None) if start.elapsed() < deadline => {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(RunError::Timeout);
+            }
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(RunError::Failed(e.to_string()));
+            }
+        }
+    };
+    let left = deadline.saturating_sub(start.elapsed());
+    let bytes = rx
+        .recv_timeout(left.max(Duration::from_millis(100)))
+        .map_err(|_| RunError::Timeout)?;
+    if !status.success() {
+        return Err(RunError::Failed(format!("terminó con {status}")));
     }
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+fn run_pactl(tools: &Tools, deadline: Duration) -> Result<String, RunError> {
+    let mut cmd = Command::new(&tools.pactl);
+    cmd.args(pactl_args()).env("LC_ALL", "C");
+    run_with_deadline(cmd, deadline)
+}
+
+/// El listado de ventanas con el mismo plazo duro (corre en un hilo que se abandona al vencer).
+fn list_with_deadline(
+    list: impl FnOnce() -> Vec<WindowInfo> + Send + 'static,
+    deadline: Duration,
+) -> Result<Vec<WindowInfo>, Fallback> {
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(list());
+    });
+    rx.recv_timeout(deadline)
+        .map_err(|_| Fallback::WindowsTimeout)
 }
 
 fn proc_parent(pid: u32) -> Option<u32> {
@@ -409,15 +475,100 @@ pub fn setup(
     app_name: Option<&str>,
     tools: &Tools,
     has_tool: impl Fn(&str) -> bool,
-    list_windows: impl FnOnce() -> Vec<WindowInfo>,
+    list_windows: impl FnOnce() -> Vec<WindowInfo> + Send + 'static,
+) -> (Option<AppAudio>, Option<String>) {
+    let (list, pactl) = deadlines();
+    setup_inner(
+        experimental,
+        system_audio,
+        target,
+        app_name,
+        tools,
+        has_tool,
+        list_windows,
+        list,
+        pactl,
+    )
+}
+
+/// Los plazos de `setup` (listado de ventanas, `pactl`): `SETUP_DEADLINE` ambos. SOLO PARA
+/// PRUEBAS: en compilaciones de depuración `CEIBO_TEST_APP_AUDIO_DEADLINE_MS` reemplaza los dos y
+/// `CEIBO_TEST_APP_AUDIO_PACTL_DEADLINE_MS` solo el de `pactl` (mismo patrón que `CEIBO_TEST_OS`),
+/// para que las pruebas no dependan de que un proceso falso arranque a tiempo con la máquina
+/// cargada.
+fn deadlines() -> (Duration, Duration) {
+    #[allow(unused_mut)]
+    let (mut list, mut pactl) = (SETUP_DEADLINE, SETUP_DEADLINE);
+    #[cfg(debug_assertions)]
+    {
+        let ms = |k: &str| {
+            std::env::var(k)
+                .ok()
+                .and_then(|v| v.parse::<u64>().ok())
+                .map(Duration::from_millis)
+        };
+        if let Some(d) = ms("CEIBO_TEST_APP_AUDIO_DEADLINE_MS") {
+            (list, pactl) = (d, d);
+        }
+        if let Some(d) = ms("CEIBO_TEST_APP_AUDIO_PACTL_DEADLINE_MS") {
+            pactl = d;
+        }
+    }
+    (list, pactl)
+}
+
+/// Como `setup`, con el plazo duro de cada proceso externo como parámetro.
+#[allow(clippy::too_many_arguments)]
+pub fn setup_with_deadline(
+    experimental: bool,
+    system_audio: bool,
+    target: &Target,
+    app_name: Option<&str>,
+    tools: &Tools,
+    has_tool: impl Fn(&str) -> bool,
+    list_windows: impl FnOnce() -> Vec<WindowInfo> + Send + 'static,
+    deadline: Duration,
+) -> (Option<AppAudio>, Option<String>) {
+    setup_inner(
+        experimental,
+        system_audio,
+        target,
+        app_name,
+        tools,
+        has_tool,
+        list_windows,
+        deadline,
+        deadline,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn setup_inner(
+    experimental: bool,
+    system_audio: bool,
+    target: &Target,
+    app_name: Option<&str>,
+    tools: &Tools,
+    has_tool: impl Fn(&str) -> bool,
+    list_windows: impl FnOnce() -> Vec<WindowInfo> + Send + 'static,
+    list_deadline: Duration,
+    pactl_deadline: Duration,
 ) -> (Option<AppAudio>, Option<String>) {
     let attempt = || -> Result<AppAudio, Fallback> {
         if !experimental || !system_audio || *target == Target::Screen {
             precheck(experimental, system_audio, target, &[0], &has_tool)?;
         }
-        let pids = target_pids(&list_windows(), target, app_name);
+        let pids = target_pids(
+            &list_with_deadline(list_windows, list_deadline)?,
+            target,
+            app_name,
+        );
         precheck(experimental, system_audio, target, &pids, &has_tool)?;
-        let inputs = parse_sink_inputs(&run_pactl(tools).map_err(Fallback::PactlFailed)?);
+        let out = run_pactl(tools, pactl_deadline).map_err(|e| match e {
+            RunError::Failed(m) => Fallback::PactlFailed(m),
+            RunError::Timeout => Fallback::PactlTimeout,
+        })?;
+        let inputs = parse_sink_inputs(&out);
         let index = choose_stream(&inputs, &pids, proc_parent).ok_or(Fallback::NoStream)?;
         AppAudio::start(tools, index).map_err(Fallback::CaptureFailed)
     };
@@ -660,7 +811,7 @@ Sink Input #51
                 log.display()
             ),
         );
-        let (audio, line) = setup(
+        let (audio, line) = setup_with_deadline(
             true,
             true,
             &Target::Window("0x1".into()),
@@ -668,6 +819,7 @@ Sink Input #51
             &t,
             |_| true,
             || vec![win("0x1", "mpv", Some(999))],
+            Duration::from_secs(30),
         );
         let audio = audio.expect("captura");
         assert!(line.expect("línea").contains("flujo 51"));
@@ -699,7 +851,7 @@ Sink Input #51
         let none = "#!/bin/sh\nexit 0\n";
         let t = tools(d.path(), none, none);
         // flag apagado: ni siquiera se listan ventanas
-        let (a, l) = setup(
+        let (a, l) = setup_with_deadline(
             false,
             true,
             &w,
@@ -707,14 +859,33 @@ Sink Input #51
             &t,
             |_| true,
             || panic!("no se lista"),
+            Duration::from_secs(30),
         );
         assert!(a.is_none() && l.is_none());
-        let (a, l) = setup(true, true, &w, None, &t, |_| true, listed);
+        let (a, l) = setup_with_deadline(
+            true,
+            true,
+            &w,
+            None,
+            &t,
+            |_| true,
+            listed,
+            Duration::from_secs(30),
+        );
         assert!(a.is_none());
         assert!(l.expect("línea").contains("no está reproduciendo"));
-        let (a, l) = setup(true, true, &w, None, &t, |t| t != "pactl", listed);
+        let (a, l) = setup_with_deadline(
+            true,
+            true,
+            &w,
+            None,
+            &t,
+            |t| t != "pactl",
+            listed,
+            Duration::from_secs(30),
+        );
         assert!(a.is_none() && l.expect("línea").contains("falta pactl"));
-        let (a, l) = setup(
+        let (a, l) = setup_with_deadline(
             true,
             true,
             &w,
@@ -722,13 +893,122 @@ Sink Input #51
             &t,
             |_| true,
             || vec![win("0x1", "mpv", None)],
+            Duration::from_secs(30),
         );
         assert!(a.is_none() && l.expect("línea").contains("_NET_WM_PID"));
         let bad = Tools {
             pactl: d.path().join("nope").into(),
             parec: "parec".into(),
         };
-        let (a, l) = setup(true, true, &w, None, &bad, |_| true, listed);
+        let (a, l) = setup_with_deadline(
+            true,
+            true,
+            &w,
+            None,
+            &bad,
+            |_| true,
+            listed,
+            Duration::from_secs(30),
+        );
         assert!(a.is_none() && l.expect("línea").contains("pactl falló"));
+    }
+
+    #[cfg(unix)]
+    fn pid_gone(pid: &str) -> bool {
+        !std::process::Command::new("kill")
+            .args(["-0", pid])
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    }
+
+    /// `pactl` colgado: se mata a los ~2 s y se graba todo el monitor con el aviso.
+    #[cfg(unix)]
+    #[test]
+    fn hung_pactl_is_killed_and_falls_back() {
+        let d = tempfile::tempdir().expect("tmp");
+        let pidf = d.path().join("pid");
+        let t = tools(
+            d.path(),
+            &format!(
+                "#!/bin/sh\necho $$ > '{}'\nexec sleep 1000\n",
+                pidf.display()
+            ),
+            "#!/bin/sh\nexit 0\n",
+        );
+        let started = Instant::now();
+        let (a, l) = setup_with_deadline(
+            true,
+            true,
+            &Target::Window("0x1".into()),
+            None,
+            &t,
+            |_| true,
+            || vec![win("0x1", "mpv", Some(999))],
+            Duration::from_millis(300),
+        );
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "{:?}",
+            started.elapsed()
+        );
+        assert!(a.is_none());
+        assert_eq!(
+            l.as_deref(),
+            Some("Audio por app (experimental): pactl no respondió; se graba todo el audio del sistema.")
+        );
+        // Con la máquina cargada el plazo puede vencer antes de que el script escriba su pid:
+        // entonces se lo mató antes de correr y no hay nada vivo que comprobar.
+        if let Ok(pid) = std::fs::read_to_string(&pidf) {
+            assert!(pid_gone(pid.trim()), "pactl sigue vivo: {pid}");
+        }
+    }
+
+    /// Un `pactl` lento pero dentro del plazo sigue funcionando.
+    #[cfg(unix)]
+    #[test]
+    fn slow_pactl_inside_the_deadline_still_works() {
+        let d = tempfile::tempdir().expect("tmp");
+        let t = tools(
+            d.path(),
+            "#!/bin/sh\nsleep 0.5\nprintf 'Sink Input #51\\n\\tCorked: no\\n\\tProperties:\\n\\t\\tapplication.process.id = \"999\"\\n'\n",
+            "#!/bin/sh\nexec sleep 30\n",
+        );
+        let (a, l) = setup_with_deadline(
+            true,
+            true,
+            &Target::Window("0x1".into()),
+            None,
+            &t,
+            |_| true,
+            || vec![win("0x1", "mpv", Some(999))],
+            Duration::from_secs(30),
+        );
+        assert!(a.is_some(), "{l:?}");
+        assert!(l.expect("línea").contains("flujo 51"));
+    }
+
+    #[test]
+    fn hung_window_listing_falls_back() {
+        let t = Tools::system();
+        let started = Instant::now();
+        let (a, l) = setup_with_deadline(
+            true,
+            true,
+            &Target::Window("0x1".into()),
+            None,
+            &t,
+            |_| true,
+            || {
+                std::thread::sleep(Duration::from_secs(20));
+                Vec::new()
+            },
+            Duration::from_millis(300),
+        );
+        assert!(started.elapsed() < Duration::from_secs(10));
+        assert!(a.is_none());
+        assert!(l
+            .expect("línea")
+            .contains("listado de ventanas no respondió"));
     }
 }

@@ -43,6 +43,17 @@ const PAREC: &str = "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$0.args\"\nexec sleep 
 
 /// `record --window 0x1a00003` con audio del sistema y el flag dado; `pactl` puede reemplazarse.
 fn record(experimental: bool, pactl: &str) -> (Output, Vec<String>, tempfile::TempDir) {
+    // Los fakes tienen que responder: plazo muy generoso para que la carga no lo venza.
+    record_with_deadline(experimental, pactl, 30_000)
+}
+
+/// Como `record`, con el plazo de `pactl` (solo pruebas: `CEIBO_TEST_APP_AUDIO_PACTL_DEADLINE_MS`;
+/// el del listado de ventanas sigue siendo generoso).
+fn record_with_deadline(
+    experimental: bool,
+    pactl: &str,
+    pactl_deadline_ms: u64,
+) -> (Output, Vec<String>, tempfile::TempDir) {
     let dir = tempfile::tempdir().expect("tmp");
     let bin = dir.path().join("bin");
     std::fs::create_dir(&bin).expect("bin");
@@ -69,6 +80,11 @@ fn record(experimental: bool, pactl: &str) -> (Output, Vec<String>, tempfile::Te
     let o = Command::new(env!("CARGO_BIN_EXE_ceibo-app"))
         .env("CEIBO_SETTINGS_PATH", &settings)
         .env("CEIBO_TEST_OS", "linux")
+        .env("CEIBO_TEST_APP_AUDIO_DEADLINE_MS", "30000")
+        .env(
+            "CEIBO_TEST_APP_AUDIO_PACTL_DEADLINE_MS",
+            pactl_deadline_ms.to_string(),
+        )
         .env("DISPLAY", ":0")
         .env_remove("XDG_SESSION_TYPE")
         .env_remove("WAYLAND_DISPLAY")
@@ -135,6 +151,22 @@ fn no_matching_stream_falls_back_to_the_monitor() {
     assert_eq!(o.status.code(), Some(0), "{}", err(&o));
     assert!(args.iter().any(|a| a == "@DEFAULT_MONITOR@"), "{args:?}");
     assert!(err(&o).contains("no está reproduciendo"), "{}", err(&o));
+}
+
+#[test]
+fn a_hung_pactl_never_prevents_recording() {
+    let started = std::time::Instant::now();
+    let (o, args, _dir) = record_with_deadline(true, "#!/bin/sh\nexec sleep 1000\n", 300);
+    assert_eq!(o.status.code(), Some(0), "{}", err(&o));
+    assert!(started.elapsed() < std::time::Duration::from_secs(10));
+    assert!(args.iter().any(|a| a == "@DEFAULT_MONITOR@"), "{args:?}");
+    assert!(
+        err(&o).contains(
+            "Audio por app (experimental): pactl no respondió; se graba todo el audio del sistema."
+        ),
+        "{}",
+        err(&o)
+    );
 }
 
 fn requirements(experimental: bool) -> serde_json::Value {
