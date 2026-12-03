@@ -328,7 +328,7 @@ pub fn available_update(current: &str) -> Option<Release> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -457,11 +457,30 @@ mod tests {
         }
     }
 
+    /// Crea un ejecutable falso sin carrera ETXTBSY ("Text file busy") en Linux.
+    ///
+    /// Si este proceso abre el ejecutable para escribir, otro hilo de test que hace
+    /// `fork` en ese instante hereda el descriptor hasta su `exec` (O_CLOEXEC no cierra
+    /// antes), y un `exec` del script en esa ventana falla con ETXTBSY. Por eso el
+    /// cuerpo va a un archivo auxiliar (que nunca se ejecuta) y el ejecutable lo crea
+    /// `cp` en un proceso hijo: este proceso nunca tiene abierto para escritura el
+    /// archivo que luego se ejecuta.
     #[cfg(unix)]
     pub(crate) fn script(dir: &Path, name: &str, body: &str) -> std::ffi::OsString {
         use std::os::unix::fs::PermissionsExt;
         let f = dir.join(name);
-        std::fs::write(&f, body).expect("w");
+        let src = dir.join(format!(".{name}.src"));
+        {
+            let mut w = std::fs::File::create(&src).expect("w");
+            std::io::Write::write_all(&mut w, body.as_bytes()).expect("w");
+            w.sync_all().expect("sync");
+        }
+        let st = std::process::Command::new("/bin/cp")
+            .arg(&src)
+            .arg(&f)
+            .status()
+            .expect("cp");
+        assert!(st.success(), "cp {st}");
         std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o755)).expect("chmod");
         f.into_os_string()
     }
