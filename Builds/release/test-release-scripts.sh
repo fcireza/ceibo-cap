@@ -406,13 +406,16 @@ bad_cask no-sha 's/^  sha256 .*$//'
 bad_cask bad-version 's/^  version ".*"$/  version "1.0"/'
 # The real Formula/ceibo-cap.rb (with its inline ceibo-app wrapper heredoc) keeps the update contract: apply
 # rewrites exactly its two url and two sha256 lines and nothing else.
+# Frozen copy (fixtures/ceibo-cap.pre-arm.rb = Formula/ceibo-cap.rb at main 60956bba, x86_64-only): the live file
+# changes with every release (and gains the arm block), so these exact-content checks never read it.
+pre_arm="$here/fixtures/ceibo-cap.pre-arm.rb"
 rf="$tmp/brew-realformula"; brew_tree "$rf" 1.0.0 none; mkdir -p "$rf/Formula"
-cp "$here/../../Formula/ceibo-cap.rb" "$rf/Formula/ceibo-cap.rb"
+cp "$pre_arm" "$rf/Formula/ceibo-cap.rb"
 apply_ok "real formula" "$rf" "$sums" "updated: Casks/ceibo-cap.rb Formula/ceibo-cap.rb"
 grep -q '^  url "https://github.com/fcireza/ceibo-cap/releases/download/v2.0.0/ceibo-2.0.0-linux-x86_64.tar.gz"$' "$rf/Formula/ceibo-cap.rb" \
   && grep -q "^  sha256 \"$h2\"$" "$rf/Formula/ceibo-cap.rb" && grep -q "^    sha256 \"$h3\"$" "$rf/Formula/ceibo-cap.rb" \
   || { echo "real formula: url/sha256 not updated" >&2; exit 1; }
-[ "$(diff "$here/../../Formula/ceibo-cap.rb" "$rf/Formula/ceibo-cap.rb" | grep -c '^>')" = 4 ] \
+[ "$(diff "$pre_arm" "$rf/Formula/ceibo-cap.rb" | grep -c '^>')" = 4 ] \
   || { echo "real formula: apply changed more than the 4 url/sha256 lines" >&2; exit 1; }
 
 # --- update-brew.sh: ARM Linux (on_linux > on_arm block with the aarch64 url + sha256) -------------
@@ -483,15 +486,31 @@ strict_arm arch-dep 1 '  depends_on :linux'
 # ("real formula" above). When the aarch64 asset first appears, apply ADDS the block after `depends_on :linux`
 # and drops `depends_on arch: :x86_64`; nothing else changes.
 ra="$tmp/brew-realformula-arm"; brew_tree "$ra" 1.0.0 none; mkdir -p "$ra/Formula"
-cp "$here/../../Formula/ceibo-cap.rb" "$ra/Formula/ceibo-cap.rb"
+cp "$pre_arm" "$ra/Formula/ceibo-cap.rb"
 grep -qx '  depends_on arch: :x86_64' "$ra/Formula/ceibo-cap.rb" && ! grep -q '^ *on_arm' "$ra/Formula/ceibo-cap.rb" \
-  || { echo "real formula: expected depends_on arch: :x86_64 and no arm block until an aarch64 release exists" >&2; exit 1; }
+  || { echo "fixture ceibo-cap.pre-arm.rb: expected depends_on arch: :x86_64 and no arm block" >&2; exit 1; }
 apply_ok "real formula + arm" "$ra" "$armsums" "updated: Casks/ceibo-cap.rb Formula/ceibo-cap.rb"
 blk="$(arm_block 2.0.0 "$h4")" awk '{ print } /^  depends_on :linux$/ { print ""; print ENVIRON["blk"] }' "$rf/Formula/ceibo-cap.rb" \
   | grep -vx '  depends_on arch: :x86_64' > "$tmp/real-arm.want"
 cmp -s "$tmp/real-arm.want" "$ra/Formula/ceibo-cap.rb" \
   || { echo "real formula + arm: unexpected result: $(diff "$tmp/real-arm.want" "$ra/Formula/ceibo-cap.rb")" >&2; exit 1; }
 apply_ok "real formula + arm again" "$ra" "$armsums" "nothing to do"
+# The with-ARM shape (generated above) moves all six url/sha256 lines on the next release.
+ra3="$tmp/brew-realformula-arm3"; brew_tree "$ra3" 2.0.0 none; mkdir -p "$ra3/Formula"; cp "$ra/Formula/ceibo-cap.rb" "$ra3/Formula/ceibo-cap.rb"
+awk '{ h = substr($0, 1, 64); n = substr($0, 67); gsub(/b/, "e", h); gsub(/c/, "f", h); gsub(/d/, "1", h); gsub(/2\.0\.0/, "3.0.0", n); print h "  " n }' \
+  "$armsums" > "$tmp/SHA256SUMS.arm3"   # new version, new hashes
+set +e; out="$("$ub" apply 3.0.0 "$tmp/SHA256SUMS.arm3" "$ra3" 2>&1)"; r=$?; set -e
+[ "$r" = 0 ] && [ "$out" = "updated: Casks/ceibo-cap.rb Formula/ceibo-cap.rb" ] && ! grep -q '2\.0\.0' "$ra3/Formula/ceibo-cap.rb" \
+  && [ "$(diff "$ra/Formula/ceibo-cap.rb" "$ra3/Formula/ceibo-cap.rb" | grep -c '^>')" = 6 ] \
+  || { echo "with-arm shape: next release not applied to exactly 6 lines: exit $r '$out'" >&2; exit 1; }
+# Thin check of the LIVE Formula/ceibo-cap.rb: it keeps the update contract in either shape (with or without the
+# arm block). Applying a far-future release with every asset updates it without a skip; nothing is said about
+# which shape it has.
+lv="$tmp/brew-live"; brew_tree "$lv" 1.0.0 none; mkdir -p "$lv/Formula"; cp "$here/../../Formula/ceibo-cap.rb" "$lv/Formula/ceibo-cap.rb"
+sed 's/2\.0\.0/99.0.0/' "$armsums" > "$tmp/SHA256SUMS.live"
+set +e; out="$("$ub" apply 99.0.0 "$tmp/SHA256SUMS.live" "$lv" 2>&1)"; r=$?; set -e
+[ "$r" = 0 ] && [ "$out" = "updated: Casks/ceibo-cap.rb Formula/ceibo-cap.rb" ] \
+  || { echo "live Formula/ceibo-cap.rb breaks the update-brew.sh contract: exit $r '$out'" >&2; exit 1; }
 # Adding needs the anchor: a formula without `  depends_on :linux` is skipped (cask still updated).
 na="$tmp/brew-arm-noanchor"; brew_tree "$na" 1.0.0 1.0.0; cp "$na/Formula/ceibo-cap.rb" "$tmp/noanchor.snap"
 set +e; out="$("$ub" apply 2.0.0 "$armsums" "$na" 2>&1)"; r=$?; set -e
