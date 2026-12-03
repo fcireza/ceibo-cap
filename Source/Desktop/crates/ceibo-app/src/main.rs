@@ -2,6 +2,7 @@
 
 mod command;
 mod commands;
+mod fd_inherit;
 mod folder_picker;
 mod format;
 mod headless;
@@ -17,6 +18,7 @@ mod setting_keys;
 mod settings_window;
 mod tray;
 mod update_check;
+mod wayland;
 mod window_list;
 
 use ceibo_core::settings::resolve_settings_path;

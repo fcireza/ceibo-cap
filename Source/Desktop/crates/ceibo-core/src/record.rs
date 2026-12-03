@@ -47,6 +47,9 @@ pub struct RecordRequest {
     /// Solo Windows: el audio del sistema (loopback WASAPI) que ffmpeg lee por TCP.
     /// Sin esto, grabar con audio del sistema avisa y sigue sin él.
     pub system_audio_input: Option<SystemAudioInput>,
+    /// Solo Linux: entrada de vídeo ya armada (rawvideo por stdin desde el portal de Wayland,
+    /// `portal::ffmpeg_rawvideo_input_args`); reemplaza a `-f x11grab … -i <display>`.
+    pub video_input: Option<Vec<String>>,
 }
 
 impl RecordRequest {
@@ -59,6 +62,7 @@ impl RecordRequest {
             display: ":0.0".into(),
             mic_device: None,
             system_audio_input: None,
+            video_input: None,
         }
     }
 }
@@ -142,25 +146,29 @@ pub fn build_record_plan(req: &RecordRequest, os: TargetOs) -> Result<RecordPlan
 
     match os {
         TargetOs::Linux => {
-            push(
-                &mut args,
-                &["-f", "x11grab", "-framerate", &s.fps.to_string()],
-            );
-            if let Target::Window(id) = &req.target {
-                push(&mut args, &["-window_id", id]);
-            }
-            if let Target::AppArea(r) = &req.target {
+            if let Some(input) = &req.video_input {
+                args.extend(input.iter().cloned());
+            } else {
                 push(
                     &mut args,
-                    &[
-                        "-video_size",
-                        &format!("{}x{}", r.width, r.height),
-                        "-i",
-                        &format!("{}+{},{}", req.display, r.x, r.y),
-                    ],
+                    &["-f", "x11grab", "-framerate", &s.fps.to_string()],
                 );
-            } else {
-                push(&mut args, &["-i", &req.display]);
+                if let Target::Window(id) = &req.target {
+                    push(&mut args, &["-window_id", id]);
+                }
+                if let Target::AppArea(r) = &req.target {
+                    push(
+                        &mut args,
+                        &[
+                            "-video_size",
+                            &format!("{}x{}", r.width, r.height),
+                            "-i",
+                            &format!("{}+{},{}", req.display, r.x, r.y),
+                        ],
+                    );
+                } else {
+                    push(&mut args, &["-i", &req.display]);
+                }
             }
             if s.mic {
                 push(&mut args, &["-f", "pulse", "-i", "default"]);
@@ -315,6 +323,32 @@ mod tests {
 
     fn v(items: &[&str]) -> Vec<String> {
         items.iter().map(|s| (*s).to_string()).collect()
+    }
+
+    #[test]
+    fn linux_video_input_replaces_x11grab_and_keeps_audio_and_encoding() {
+        let input: Vec<String> = ["-f", "rawvideo", "-video_size", "1920x1080", "-i", "-"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let args = build_ffmpeg_args(
+            &req(|r| {
+                r.video_input = Some(input.clone());
+                r.settings.mic = true;
+            }),
+            TargetOs::Linux,
+        )
+        .expect("args");
+        assert_eq!(args[..input.len()], input[..]);
+        assert!(!args.iter().any(|a| a == "x11grab" || a == ":0.0"));
+        let rest = args[input.len()..].join(" ");
+        assert!(rest.starts_with("-f pulse -i default -map 0:v -map 1:a -c:v libx264"));
+    }
+
+    #[test]
+    fn linux_without_video_input_still_uses_x11grab() {
+        let args = build_ffmpeg_args(&req(|_| {}), TargetOs::Linux).expect("args");
+        assert_eq!(&args[..5], ["-f", "x11grab", "-framerate", "30", "-i"]);
     }
 
     #[test]

@@ -23,6 +23,8 @@ pub struct Active {
     child: Child,
     /// Captura del audio del sistema (Windows); se suelta al terminar la grabación.
     _loopback: Option<ceibo_core::loopback::Loopback>,
+    /// Wayland (experimental): GStreamer y la sesión del portal, que se cierra al soltarlo.
+    wayland: Option<crate::wayland::WaylandHold>,
     output: PathBuf,
     started: Instant,
     alerts: AlertState,
@@ -447,10 +449,15 @@ fn prepare_and_spawn(
         );
         return None;
     };
+    // Wayland: sin `experimental` se rechaza igual que siempre; con él se graba por el portal.
+    let mut wayland = false;
     if os == TargetOs::Linux {
         if let Some(reason) = ceibo_core::windows::wayland_refusal_from_env() {
-            notify::error(app, reason);
-            return None;
+            if !settings.experimental {
+                notify::error(app, reason);
+                return None;
+            }
+            wayland = true;
         }
     }
     // «Guardar en»: una carpeta no disponible cae a la por defecto con un aviso, después de
@@ -459,6 +466,8 @@ fn prepare_and_spawn(
         notify::save_dir_unavailable(app, notice);
     }
     let output = save.dir.join(recording_file_name(Timestamp::now_local()));
+    // En Wayland no hay ventanas que enumerar: siempre la pantalla o ventana que elija el selector.
+    let target = if wayland { &Target::Screen } else { target };
     let mut req = RecordRequest::new(target.clone(), settings.clone(), output.clone());
     if let Ok(d) = std::env::var("DISPLAY") {
         req.display = d;
@@ -488,6 +497,31 @@ fn prepare_and_spawn(
             ),
         }
     }
+    let mut portal_capture = None;
+    if wayland {
+        let state = app.state::<AppState>();
+        let begun = crate::wayland::preflight()
+            .and_then(|()| crate::wayland::connect())
+            .and_then(|bus| {
+                crate::wayland::begin(
+                    bus,
+                    &state.settings_path,
+                    crate::wayland::Timeouts::default(),
+                )
+            })
+            .and_then(|(capture, held)| {
+                crate::wayland::apply_capture(&mut req, &capture).map(|()| (capture, held))
+            });
+        match begun {
+            Ok(c) => portal_capture = Some(c),
+            // Cancelar el selector no es un error: no se graba ni se avisa.
+            Err(crate::wayland::WaylandError::Cancelled) => return None,
+            Err(e) => {
+                notify::error(app, &e.to_string());
+                return None;
+            }
+        }
+    }
     let plan = match build_record_plan(&req, os) {
         Ok(p) => p,
         Err(e) => {
@@ -512,10 +546,28 @@ fn prepare_and_spawn(
             return None;
         }
     }
+    if let Some((capture, held)) = portal_capture {
+        return match crate::wayland::launch(capture, held, req.settings.fps, &plan.args, false) {
+            Ok((child, hold)) => Some(Active {
+                child,
+                _loopback: loopback,
+                wayland: Some(hold),
+                output,
+                started: Instant::now(),
+                alerts: AlertState::default(),
+                last_check: Instant::now(),
+            }),
+            Err(e) => {
+                notify::error(app, &e.to_string());
+                None
+            }
+        };
+    }
     match process::spawn_ffmpeg(&plan.args, false) {
         Ok(child) => Some(Active {
             child,
             _loopback: loopback,
+            wayland: None,
             output,
             started: Instant::now(),
             alerts: AlertState::default(),
@@ -550,7 +602,15 @@ pub fn stop_blocking(app: &AppHandle) {
     let Some((active, result)) = stop_with(
         &state.recorder,
         || tray::show_stopping(app),
-        |a: &mut Active| process::stop_gracefully(&mut a.child),
+        |a: &mut Active| {
+            // Wayland: GStreamer primero (ffmpeg ve el fin de la entrada) y al final la sesión.
+            if let Some(w) = a.wayland.as_mut() {
+                w.gst.stop();
+            }
+            let result = process::stop_gracefully(&mut a.child);
+            drop(a.wayland.take());
+            result
+        },
         || tray::show_idle(app),
     ) else {
         return;
