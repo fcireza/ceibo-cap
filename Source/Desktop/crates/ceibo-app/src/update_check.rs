@@ -37,7 +37,7 @@ fn open_url(app: &AppHandle, url: &str) {
 }
 
 /// Desde «Actualizar a X» en el menú: descarga, verifica, instala y reinicia la app.
-/// Si algo falla (sin `gh`, suma que no coincide, carpeta sin permiso) avisa y abre la página de descarga.
+/// Si algo falla (sin `curl` ni PowerShell, sin conexión, suma que no coincide, carpeta sin permiso) avisa y abre la página de descarga.
 pub fn install_now(app: &AppHandle) {
     let Some(release) = known(app) else {
         return;

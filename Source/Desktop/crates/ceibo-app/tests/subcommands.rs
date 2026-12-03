@@ -397,6 +397,11 @@ mod stubs {
         assert!(out(&o).is_empty());
     }
 
+    /// `curl` falso: responde el JSON de `releases/latest` solo si le piden esa URL de la API.
+    const FAKE_CURL_LATEST: &str = "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\n\
+        [ \"$last\" = https://api.github.com/repos/fcireza/ceibo-cap/releases/latest ] || exit 22\n\
+        echo '{\"tag_name\":\"v99.0.0\",\"html_url\":\"https://x/y\",\"prerelease\":false,\"draft\":false}'\n";
+
     fn update_json(path: &str) -> Output {
         let dir = tempfile::tempdir().expect("tmp");
         app()
@@ -409,8 +414,7 @@ mod stubs {
 
     #[test]
     fn update_json_reports_a_newer_release() {
-        let gh = "#!/bin/sh\necho '{\"tagName\":\"v99.0.0\",\"url\":\"https://x/y\",\"isPrerelease\":false}'\n";
-        let (_keep, path) = with_stub("gh", gh);
+        let (_keep, path) = with_stub("curl", FAKE_CURL_LATEST);
         let o = update_json(&path);
         assert_eq!(o.status.code(), Some(0));
         let v: serde_json::Value = serde_json::from_str(&out(&o)).expect("json");
@@ -421,9 +425,20 @@ mod stubs {
     }
 
     #[test]
-    fn update_json_without_gh_says_nothing_is_available() {
+    fn update_json_without_curl_says_nothing_is_available() {
         let empty = tempfile::tempdir().expect("tmp");
         let o = update_json(&empty.path().display().to_string());
+        assert_eq!(o.status.code(), Some(0));
+        let v: serde_json::Value = serde_json::from_str(&out(&o)).expect("json");
+        assert_eq!(v["available"], false);
+        assert!(v["latest"].is_null() && v["url"].is_null());
+    }
+
+    #[test]
+    fn update_json_treats_rate_limits_and_http_errors_as_no_info() {
+        // `curl --fail` sale con 22 ante 403/429/404: sin aviso y sin error visible.
+        let (_keep, path) = with_stub("curl", "#!/bin/sh\necho 'HTTP 403' >&2\nexit 22\n");
+        let o = update_json(&path);
         assert_eq!(o.status.code(), Some(0));
         let v: serde_json::Value = serde_json::from_str(&out(&o)).expect("json");
         assert_eq!(v["available"], false);
@@ -592,8 +607,7 @@ esac
 
     #[test]
     fn contract_update_json_matches_fixtures() {
-        let gh = "#!/bin/sh\necho '{\"tagName\":\"v99.0.0\",\"url\":\"https://x/y\",\"isPrerelease\":false}'\n";
-        let (_keep, path) = with_stub("gh", gh);
+        let (_keep, path) = with_stub("curl", FAKE_CURL_LATEST);
         let o = update_json(&path);
         assert_eq!(o.status.code(), Some(0));
         assert_eq!(normalize(&out(&o), "\0"), fixture("update-available.json"));
