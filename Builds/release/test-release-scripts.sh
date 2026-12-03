@@ -389,11 +389,13 @@ case "$*" in *"${STUB_GH_FAIL:-@never@}"*) echo "HTTP 502" >&2; exit 1 ;; esac
 case "$1 $2" in
   "api repos/o/r/releases/latest") echo "v2.0.0" ;;
   "release download") while [ $# -gt 0 ]; do [ "$1" = --output ] && cp "$STUB_SUMS" "$2"; shift; done ;;
-  "pr list") h=""; st=""; while [ $# -gt 0 ]; do case "$1" in --head) h="$2" ;; --state) st="$2" ;; esac; shift; done
+  "pr list") h=""; st=""; lim=30; while [ $# -gt 0 ]; do case "$1" in --head) h="$2" ;; --state) st="$2" ;; --limit) lim="$2" ;; esac; shift; done
      case "$st" in open) list="$STUB_OPEN" ;; merged) list="$STUB_MERGED_PR" ;; *) echo "unexpected state $st" >&2; exit 9 ;; esac
-     for o in $list; do [ -z "$h" ] || [ "$o" = "$h" ] && echo "$o"; done ;;
+     # like gh: at most --limit results (default 30), filtered by --head first
+     i=0; for o in $list; do { [ -z "$h" ] || [ "$o" = "$h" ]; } || continue; i=$((i + 1)); [ "$i" -le "$lim" ] && echo "$o"; done; true ;;
   "pr create") ;;
   api\ repos/o/r/compare/*) b="${2#repos/o/r/compare/main...}"
+     case "$*" in *".files"*) printf '%s\n' ${STUB_BRANCH_FILES-Casks/ceibo-cap.rb Formula/ceibo-cap.rb}; exit 0 ;; esac
      case " $STUB_MERGED " in *" $b "*) echo behind ;; *) echo ahead ;; esac ;;
   *) echo "unexpected gh $*" >&2; exit 9 ;;
 esac
@@ -448,8 +450,22 @@ want_log squash "gh pr create --base main --head brew/ceibo-cap-2.0.0-2 "; nolog
 # A closed, unmerged PR (no open, no merged PR, compare ahead) is a leftover: retry on the branch.
 run_case closed 1.0.0 1.0.0 "$sums" "" "brew/ceibo-cap-2.0.0" ""
 want_log closed "gh pr create --base main --head brew/ceibo-cap-2.0.0 "; nolog closed "git push"
+# Leftover holding only the cask while this run would update both: the body lists what the branch holds.
+STUB_BRANCH_FILES="Casks/ceibo-cap.rb" run_case retry-fewer 1.0.0 1.0.0 "$sums" "" "brew/ceibo-cap-2.0.0" ""
+want_log retry-fewer "--head brew/ceibo-cap-2.0.0 --title chore(brew): ceibo-cap 2.0.0 --body Points the Homebrew files (Casks/ceibo-cap.rb) at v2.0.0"
+nolog retry-fewer "git push"
+# More than 30 open PRs (gh's default page): the brew PR at the end is still found.
+many=""; for i in $(seq 1 40); do many="$many other/branch-$i"; done
+run_case many-open 1.0.0 1.0.0 "$sums" "$many brew/ceibo-cap-2.0.0" "brew/ceibo-cap-2.0.0" ""
+nolog many-open "pr create"; nolog many-open "git commit"
+# An open PR from the pre-rename prefix cask/ceibo-cap-<v> counts as open for that version.
+run_case old-prefix 1.0.0 1.0.0 "$sums" "cask/ceibo-cap-2.0.0" "" ""
+nolog old-prefix "pr create"; nolog old-prefix "git commit"
+# ...but not one for another version.
+run_case old-prefix-other 1.0.0 1.0.0 "$sums" "cask/ceibo-cap-1.9.0" "" ""
+want_log old-prefix-other "gh pr create --base main --head brew/ceibo-cap-2.0.0 "
 # A failed lookup never falls through to the retry path: non-zero exit, no PR.
-for fail in "pr list --head brew/ceibo-cap-2.0.0 --state merged" "compare/main...brew/ceibo-cap-2.0.0"; do
+for fail in "pr list --head brew/ceibo-cap-2.0.0 --state merged" "compare/main...brew/ceibo-cap-2.0.0 --jq .status"; do
   x="$tmp/run-fail"; rm -rf "$x"; brew_tree "$x" 1.0.0 1.0.0; log="$x.log"; : > "$log"
   set +e
   out="$(cd "$x" && PATH="$rs:$PATH" REPO=o/r STUB_LOG="$log" STUB_SUMS="$sums" STUB_OPEN="" STUB_REMOTE="brew/ceibo-cap-2.0.0" STUB_MERGED="" STUB_GH_FAIL="$fail" "$ub" run 2>&1)"

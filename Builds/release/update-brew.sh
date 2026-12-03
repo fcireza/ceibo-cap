@@ -172,7 +172,7 @@ spent() {
 
 run() {
   : "${REPO:?REPO is required}"
-  local tag version sums out files skip base branch n open title body
+  local tag version sums out files skip base branch n open title body held
   tag="$(gh api "repos/$REPO/releases/latest" --jq '.tag_name')"   # newest published, non-prerelease
   version="${tag#v}"
   validate_version "$version" || die "Unexpected tag: $tag"
@@ -180,11 +180,13 @@ run() {
   gh release download "$tag" --repo "$REPO" --pattern SHA256SUMS --output "$sums" --clobber
   base="brew/ceibo-cap-$version"
   title="chore(brew): ceibo-cap $version"
-  # Any open PR for this version (brew/ceibo-cap-<v> or a follow-up -<n>) ends the job: a later run, after it
-  # is merged, opens the follow-up (for example the formula once the Linux assets land).
-  open="$(gh pr list --state open --json headRefName --jq '.[].headRefName')"
+  # Any open PR for this version (brew/ceibo-cap-<v>, a follow-up -<n>, or the pre-rename cask/ceibo-cap-<v>)
+  # ends the job: a later run, after it is merged, opens the follow-up (for example the formula once the
+  # Linux assets land). An explicit --limit: gh's default (30) could hide the brew PR behind other ones.
+  open="$(gh pr list --state open --limit 1000 --json headRefName --jq '.[].headRefName')" \
+    || die "Could not list open PRs (gh pr list failed): stopping."
   for b in $open; do
-    case "$b" in "$base"|"$base"-[0-9]*) echo "A PR for $b is already open."; exit 0 ;; esac
+    case "$b" in "$base"|"$base"-[0-9]*|"cask/ceibo-cap-$version") echo "A PR for $b is already open."; exit 0 ;; esac
   done
   out="$(apply "$version" "$sums" .)"
   echo "$out"
@@ -197,6 +199,12 @@ run() {
   branch="$base"; n=1
   while git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; do
     if ! spent "$branch"; then
+      # The body lists what the leftover branch holds against main, not what this run computed.
+      held="$(gh api "repos/$REPO/compare/main...$branch" --jq '.files[].filename')" \
+        || die "Could not list the files of $branch (gh api compare failed): stopping."
+      held="$(printf '%s\n' "$held" | grep -xF -e "$cask_file" -e "$formula_file" | tr '\n' ' ' | sed 's/ $//')" || true
+      [ -n "$held" ] || die "$branch holds no Homebrew file changes against main: stopping (delete it by hand)."
+      body="Points the Homebrew files ($held) at $tag (SHA-256 from the release's SHA256SUMS). Checks do not run on bot PRs: merge with your admin bypass."
       gh pr create --base main --head "$branch" --title "$title" --body "$body"
       exit 0
     fi
