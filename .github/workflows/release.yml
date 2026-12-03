@@ -163,9 +163,24 @@ jobs:
         with:
           persist-credentials: false
       - name: Linux system libraries (Tauri) and zip
+        # apt bounded: 300 s per attempt (timeout -k 10 sends TERM to sudo, which relays it to apt; KILL after 10 s more), 3 attempts.
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf libglib2.0-dev-bin zip
+          set -euo pipefail
+          retry() {
+            local attempt=1 max=3 rc
+            until "$@"; do
+              rc=$?
+              if [ "$attempt" -ge "$max" ]; then
+                echo "::error::failed after $max attempts (exit $rc): $*"
+                return "$rc"
+              fi
+              echo "::warning::attempt $attempt/$max failed (exit $rc): $*; retrying in $((attempt * 10))s"
+              sleep "$((attempt * 10))"
+              attempt=$((attempt + 1))
+            done
+          }
+          retry timeout -k 10 300 sudo apt-get update
+          retry timeout -k 10 300 sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf libglib2.0-dev-bin zip
       - name: Toolchain
         run: rustup toolchain install stable --profile minimal
       - name: Build (expects ./Builds/linux/build.sh to write the packages into ./Builds/out/dist)

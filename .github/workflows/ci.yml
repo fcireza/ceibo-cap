@@ -67,9 +67,24 @@ jobs:
           persist-credentials: false
       - name: Linux system libraries (Tauri)
         if: runner.os == 'Linux'
+        # apt bounded: 300 s per attempt (timeout -k 10 sends TERM to sudo, which relays it to apt; KILL after 10 s more), 3 attempts.
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
+          set -euo pipefail
+          retry() {
+            local attempt=1 max=3 rc
+            until "$@"; do
+              rc=$?
+              if [ "$attempt" -ge "$max" ]; then
+                echo "::error::failed after $max attempts (exit $rc): $*"
+                return "$rc"
+              fi
+              echo "::warning::attempt $attempt/$max failed (exit $rc): $*; retrying in $((attempt * 10))s"
+              sleep "$((attempt * 10))"
+              attempt=$((attempt + 1))
+            done
+          }
+          retry timeout -k 10 300 sudo apt-get update
+          retry timeout -k 10 300 sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
       - name: Toolchain
         run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
       - name: UI logic check
@@ -112,9 +127,24 @@ jobs:
         with:
           persist-credentials: false
       - name: Tools
+        # apt bounded: 300 s per attempt (timeout -k 10 sends TERM to sudo, which relays it to apt; KILL after 10 s more), 3 attempts.
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libglib2.0-dev-bin zip
+          set -euo pipefail
+          retry() {
+            local attempt=1 max=3 rc
+            until "$@"; do
+              rc=$?
+              if [ "$attempt" -ge "$max" ]; then
+                echo "::error::failed after $max attempts (exit $rc): $*"
+                return "$rc"
+              fi
+              echo "::warning::attempt $attempt/$max failed (exit $rc): $*; retrying in $((attempt * 10))s"
+              sleep "$((attempt * 10))"
+              attempt=$((attempt + 1))
+            done
+          }
+          retry timeout -k 10 300 sudo apt-get update
+          retry timeout -k 10 300 sudo apt-get install -y --no-install-recommends libglib2.0-dev-bin zip
       - name: Validate (syntax, schema, scripts)
         run: |
           cp Extensions/GNOME/extension.js "$RUNNER_TEMP/extension.mjs"
@@ -203,7 +233,7 @@ jobs:
           retry brew install --formula ceibo/local/ceibo-cap
       - name: Host runtime libraries (the formula's caveats leave them to the user)
         # Runtime counterparts of the -dev packages in the rust job (libxdo-dev -> libxdo3).
-        # Bounded retry (3 attempts, 10s/20s sleeps) for transient mirror failures only.
+        # Bounded retry (3 attempts, 10s/20s sleeps, 300 s per attempt via timeout -k 10) for transient mirror failures and hangs only.
         run: |
           set -euo pipefail
           retry() {
@@ -219,8 +249,8 @@ jobs:
               attempt=$((attempt + 1))
             done
           }
-          retry sudo apt-get update
-          retry sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3 ffmpeg x11-utils
+          retry timeout -k 10 300 sudo apt-get update
+          retry timeout -k 10 300 sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3 ffmpeg x11-utils
       - name: brew test
         run: brew test ceibo/local/ceibo-cap
       - name: brew linkage (report; host libraries are expected)

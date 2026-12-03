@@ -53,6 +53,14 @@ The CI step mirrors the `retry` helper in `build.sh` (pause `CEIBO_RETRY_PAUSE`,
 `test-release-scripts.sh` tests. Accepted cost: a real compile error also gets one extra attempt (a pause of
 up to 20 s plus a second build) before the job fails.
 
+Apt steps (CI `rust` Linux, `gnome-extension`, `brew-formula`; Release `build-linux`) are bounded: each
+attempt is killed after 5 minutes (`timeout -k 10 300`) and retried, 3 attempts with 10 s/20 s pauses.
+
+A job cancelled by its own `timeout-minutes` (for example a hung apt mirror) HAD a runner, so it is a
+real failure: the automation deliberately does not rerun it. Recover with `gh run rerun <run-id> --failed`
+once (at most twice). The `publish` asset gate fails when a build is missing, so no broken release ships
+(release run 47016953868, v0.9.14).
+
 To rerun by hand: `gh run rerun <run-id> --failed`. To check what the automation would decide for a
 run without changing anything:
 
