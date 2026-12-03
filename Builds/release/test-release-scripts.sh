@@ -65,6 +65,25 @@ expect_fail "Unknown option: --bogus" "$w" 2.0.0 --bogus
 mkdir "$tmp/empty"
 if "$here/release-checksums.sh" "$tmp/empty" >/dev/null 2>&1; then echo "release-checksums.sh should fail on an empty directory" >&2; exit 1; fi
 
+# --- ARM Linux (BUILD_LINUX_ARM): --linux-arm expects ceibo-<v>-linux-aarch64.tar.gz -------------
+a="$tmp/arm"; mkdir "$a"
+echo a > "$a/CeiboCap-3.0.0.dmg"; echo "<rss/>" > "$a/appcast.xml"; echo b > "$a/CeiboCap-3.0.0.dSYM.zip"
+echo r > "$a/ceibo-3.0.0-linux-aarch64.tar.gz"
+"$here/release-checksums.sh" "$a" >/dev/null
+[ -s "$a/ceibo-3.0.0-linux-aarch64.tar.gz.sha256" ] && grep -q '  ceibo-3.0.0-linux-aarch64.tar.gz$' "$a/SHA256SUMS" \
+  || { echo "release-checksums.sh did not checksum the aarch64 tarball" >&2; exit 1; }
+"$here/check-release-assets.sh" "$a" 3.0.0 --linux-arm >/dev/null || { echo "gate failed on a complete arm-only release" >&2; exit 1; }
+expect_fail "unexpected asset: ceibo-3.0.0-linux-aarch64.tar.gz" "$a" 3.0.0              # arm file while BUILD_LINUX_ARM is off
+expect_fail "no asset matching ceibo-3.0.0-gnome-extension.zip" "$a" 3.0.0 --linux --linux-arm
+echo l > "$a/ceibo-3.0.0-linux-x86_64.tar.gz"; echo e > "$a/ceibo-3.0.0-gnome-extension.zip"
+"$here/release-checksums.sh" "$a" >/dev/null
+out="$("$here/check-release-assets.sh" "$a" 3.0.0 --linux --linux-arm)" || { echo "gate failed on a complete linux+arm release" >&2; exit 1; }
+[ "$out" = "release gate: 6 expected assets present and verified." ] || { echo "linux+arm: arm asset counted twice: $out" >&2; exit 1; }
+rm "$a/ceibo-3.0.0-linux-aarch64.tar.gz"; "$here/release-checksums.sh" "$a" >/dev/null
+expect_fail "no asset matching ceibo-3.0.0-linux-aarch64.tar.gz" "$a" 3.0.0 --linux --linux-arm   # enabled, asset missing
+"$here/check-release-assets.sh" "$a" 3.0.0 --linux >/dev/null || { echo "gate failed on linux without arm" >&2; exit 1; }
+expect_fail "usage: check-release-assets.sh <dist-dir> <version> [--linux] [--linux-arm] [--windows]" ""
+
 # --- appcast generation (fake generate_appcast; checks arguments, key handling and cleanup) ---
 a="$tmp/appcast"; mkdir -p "$a/in" "$a/bin"
 echo dmg > "$a/in/CeiboCap-1.2.3.dmg"; echo stray > "$a/in/other.zip"
@@ -389,6 +408,74 @@ grep -q '^  url "https://github.com/fcireza/ceibo-cap/releases/download/v2.0.0/c
   || { echo "real formula: url/sha256 not updated" >&2; exit 1; }
 [ "$(diff "$here/../../Formula/ceibo-cap.rb" "$rf/Formula/ceibo-cap.rb" | grep -c '^>')" = 4 ] \
   || { echo "real formula: apply changed more than the 4 url/sha256 lines" >&2; exit 1; }
+
+# --- update-brew.sh: ARM Linux (on_linux > on_arm block with the aarch64 url + sha256) -------------
+h4=$(printf 'd%.0s' $(seq 64))
+armsums="$tmp/SHA256SUMS.arm"; { cat "$sums"; printf '%s  ceibo-2.0.0-linux-aarch64.tar.gz\n' "$h4"; } > "$armsums"
+arm_block() { # <version> <sha>: the exact block update-brew.sh writes and maintains
+  printf '  on_linux do\n    on_arm do\n      url "https://github.com/fcireza/ceibo-cap/releases/download/v%s/ceibo-%s-linux-aarch64.tar.gz"\n      sha256 "%s"\n    end\n  end\n' "$1" "$1" "$2"
+}
+# arm_tree <dir> <cask v> <formula v>: fixture formula that already has the arm block (no depends_on arch).
+arm_tree() {
+  brew_tree "$1" "$2" "$3"
+  blk="$(arm_block "$3" "$h0")" awk '/^  resource "gnome-extension" do$/ { print "  depends_on :linux"; print ""; print ENVIRON["blk"]; print "" } { print }' \
+    "$1/Formula/ceibo-cap.rb" > "$1/f.tmp" && mv "$1/f.tmp" "$1/Formula/ceibo-cap.rb"
+}
+# Both assets: x86_64, aarch64 and the extension all move to 2.0.0.
+ab="$tmp/brew-arm-both"; arm_tree "$ab" 1.0.0 1.0.0
+apply_ok "arm both assets" "$ab" "$armsums" "updated: Casks/ceibo-cap.rb Formula/ceibo-cap.rb"
+[ "$(blk="$(arm_block 2.0.0 "$h4")" awk 'BEGIN { n = split(ENVIRON["blk"], w, "\n") } { l[NR] = $0 } END { for (i = 1; i <= NR; i++) { ok = 1; for (j = 1; j <= n; j++) if (l[i + j - 1] != w[j]) ok = 0; if (ok) c++ } print c + 0 }' "$ab/Formula/ceibo-cap.rb")" = 1 ] \
+  && grep -qx "  sha256 \"$h2\"" "$ab/Formula/ceibo-cap.rb" && grep -qx "    sha256 \"$h3\"" "$ab/Formula/ceibo-cap.rb" \
+  && ! grep -q '1\.0\.0' "$ab/Formula/ceibo-cap.rb" || { echo "arm formula not fully updated: $(cat "$ab/Formula/ceibo-cap.rb")" >&2; exit 1; }
+apply_ok "arm nothing to do" "$ab" "$armsums" "nothing to do"
+# Arm block present, aarch64 asset missing (BUILD_LINUX_ARM off): the whole formula is skipped (both arches
+# stay on the same release), with the warning; the cask is still updated.
+am="$tmp/brew-arm-missing"; arm_tree "$am" 1.0.0 1.0.0; cp "$am/Formula/ceibo-cap.rb" "$tmp/armmiss.snap"
+set +e; out="$("$ub" apply 2.0.0 "$sums" "$am" 2>&1)"; r=$?; set -e
+[ "$r" = 0 ] || { echo "arm missing: exit $r ($out)" >&2; exit 1; }
+case "$out" in *"::warning::Formula/ceibo-cap.rb skipped: aarch64 asset of 2.0.0 missing from SHA256SUMS"*"updated: Casks/ceibo-cap.rb"*"skipped: Formula/ceibo-cap.rb (aarch64 asset of 2.0.0 missing"*) ;;
+  *) echo "arm missing: wanted warning + cask updated + formula skipped, got '$out'" >&2; exit 1 ;; esac
+grep -qx '  version "2.0.0"' "$am/Casks/ceibo-cap.rb" && cmp -s "$am/Formula/ceibo-cap.rb" "$tmp/armmiss.snap" \
+  || { echo "arm missing: cask not updated or formula edited" >&2; exit 1; }
+# No arm block and no aarch64 asset: today's behaviour (x86_64 + extension only), checked above by "both".
+# A malformed arm block never blocks the cask: warning, formula byte-identical, cask updated.
+bad_arm() { # <label> <sed expression> <wanted reason>
+  local x="$tmp/brew-badarm-$1"; arm_tree "$x" 1.0.0 1.0.0
+  sed -i.bak -E "$2" "$x/Formula/ceibo-cap.rb"; rm -f "$x/Formula/ceibo-cap.rb.bak"
+  cp "$x/Formula/ceibo-cap.rb" "$tmp/badarm.snap"
+  set +e; out="$("$ub" apply 2.0.0 "$armsums" "$x" 2>&1)"; r=$?; set -e
+  [ "$r" = 0 ] || { echo "bad arm $1: exit $r ($out)" >&2; exit 1; }
+  case "$out" in *"::warning::"*"$3"*"updated: Casks/ceibo-cap.rb"*"skipped: Formula/ceibo-cap.rb ("*"$3"*) ;;
+    *) echo "bad arm $1: wanted warning '$3' + cask updated + formula skipped, got '$out'" >&2; exit 1 ;; esac
+  grep -qx '  version "2.0.0"' "$x/Casks/ceibo-cap.rb" || { echo "bad arm $1: cask not updated" >&2; exit 1; }
+  cmp -s "$x/Formula/ceibo-cap.rb" "$tmp/badarm.snap" || { echo "bad arm $1: formula edited" >&2; exit 1; }
+}
+bad_arm url-mismatch 's|v1\.0\.0/ceibo-1\.0\.0-linux-aarch64|v0.9.0/ceibo-0.9.0-linux-aarch64|' "expected the on_arm block"
+bad_arm short-sha 's/^      sha256 "0(0*)"$/      sha256 "\1"/' "expected the on_arm block"
+bad_arm no-sha 's/^      sha256 .*$//' "expected the on_arm block"
+bad_arm no-on-linux 's/^  on_linux do$//' "expected the on_arm block"
+bad_arm two-blocks 's/^    on_arm do$/    on_arm do\n    end\n    on_arm do/' "expected the on_arm block"
+bad_arm top-level 's/^    on_arm do$/  on_arm do/' "expected the on_arm block"
+bad_arm arch-dep 's/^  depends_on :linux$/  depends_on arch: :x86_64\n  depends_on :linux/' "depends_on arch"
+# The real formula (no arm block yet; v0.9.17 has no aarch64 asset) still applies unchanged without the asset
+# ("real formula" above). When the aarch64 asset first appears, apply ADDS the block after `depends_on :linux`
+# and drops `depends_on arch: :x86_64`; nothing else changes.
+ra="$tmp/brew-realformula-arm"; brew_tree "$ra" 1.0.0 none; mkdir -p "$ra/Formula"
+cp "$here/../../Formula/ceibo-cap.rb" "$ra/Formula/ceibo-cap.rb"
+grep -qx '  depends_on arch: :x86_64' "$ra/Formula/ceibo-cap.rb" && ! grep -q '^ *on_arm' "$ra/Formula/ceibo-cap.rb" \
+  || { echo "real formula: expected depends_on arch: :x86_64 and no arm block until an aarch64 release exists" >&2; exit 1; }
+apply_ok "real formula + arm" "$ra" "$armsums" "updated: Casks/ceibo-cap.rb Formula/ceibo-cap.rb"
+blk="$(arm_block 2.0.0 "$h4")" awk '{ print } /^  depends_on :linux$/ { print ""; print ENVIRON["blk"] }' "$rf/Formula/ceibo-cap.rb" \
+  | grep -vx '  depends_on arch: :x86_64' > "$tmp/real-arm.want"
+cmp -s "$tmp/real-arm.want" "$ra/Formula/ceibo-cap.rb" \
+  || { echo "real formula + arm: unexpected result: $(diff "$tmp/real-arm.want" "$ra/Formula/ceibo-cap.rb")" >&2; exit 1; }
+apply_ok "real formula + arm again" "$ra" "$armsums" "nothing to do"
+# Adding needs the anchor: a formula without `  depends_on :linux` is skipped (cask still updated).
+na="$tmp/brew-arm-noanchor"; brew_tree "$na" 1.0.0 1.0.0; cp "$na/Formula/ceibo-cap.rb" "$tmp/noanchor.snap"
+set +e; out="$("$ub" apply 2.0.0 "$armsums" "$na" 2>&1)"; r=$?; set -e
+case "$r:$out" in 0:*"::warning::"*"depends_on :linux"*"updated: Casks/ceibo-cap.rb"*"skipped: Formula/ceibo-cap.rb"*) ;;
+  *) echo "arm no anchor: got exit $r '$out'" >&2; exit 1 ;; esac
+cmp -s "$na/Formula/ceibo-cap.rb" "$tmp/noanchor.snap" || { echo "arm no anchor: formula edited" >&2; exit 1; }
 
 # --- update-brew.sh run: stub gh and git on PATH record their arguments (offline) ---------------
 rs="$tmp/run-stub"; mkdir -p "$rs"
