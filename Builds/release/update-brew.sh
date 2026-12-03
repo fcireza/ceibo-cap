@@ -4,6 +4,11 @@
 #   Formula/ceibo-cap.rb  (Linux, only if the file exists): url + sha256 of ceibo-<v>-linux-x86_64.tar.gz
 #                         and, inside `resource "gnome-extension"`, url + sha256 of ceibo-<v>-gnome-extension.zip
 #                         (no version line: the version is read from the class-level url)
+#                         and, inside `  on_linux do` > `    on_arm do`, url + sha256 of ceibo-<v>-linux-aarch64.tar.gz
+#                         (ARM Linux, BUILD_LINUX_ARM). Without that block, the first release that ships the aarch64
+#                         asset ADDS it after `  depends_on :linux` and drops `  depends_on arch: :x86_64`. With the
+#                         block, a release without the aarch64 asset skips the whole formula (both arches always
+#                         point at the same release).
 # A file is only updated when it is behind (never moved backwards). The formula is skipped (the cask is
 # not), with a ::warning::, when its Linux assets are missing from SHA256SUMS or the file breaks the contract below.
 # Subcommands (all but `run` are offline and used by test-release-scripts.sh):
@@ -68,6 +73,10 @@ edit_cask() { # <file> <version> <sha>
 #                 `    url "<rel>/vX.Y.Z/ceibo-X.Y.Z-gnome-extension.zip"` and `    sha256 "<hex>"`, once each
 rel_base="https://github.com/fcireza/ceibo-cap/releases/download"
 
+#   optional ARM Linux block (exact shape, after `  depends_on :linux`; never with a `  depends_on arch:` line):
+#                 `  on_linux do` / `    on_arm do` / `      url "<rel>/vX.Y.Z/ceibo-X.Y.Z-linux-aarch64.tar.gz"` /
+#                 `      sha256 "<hex>"` / `    end` / `  end`   (brew style rejects url/sha256 directly in on_arm)
+
 # formula_count <file> <class|res> <ERE> [length]: lines matching <ERE> (and exactly [length] chars, when
 # given: mawk-safe stand-in for {64}) outside or inside the gnome-extension resource.
 formula_count() {
@@ -110,21 +119,65 @@ formula_version() {
   echo "$ve"
 }
 
-edit_formula() { # <file> <version> <tarball sha> <zip sha>
+# formula_arm <file> <X.Y.Z>: prints "none" (no arm block) or "present" (block matches the contract for that
+# version); otherwise prints what is wrong and returns 1.
+formula_arm() {
+  local f="$1" ve="$2" n want
+  n="$(grep -c '^ *on_arm' "$f" || true)"
+  if [ "$n" = 0 ]; then echo none; return 0; fi
+  want="      url \"$rel_base/v$ve/ceibo-$ve-linux-aarch64.tar.gz\""
+  # The six lines of the block, in order, exactly once; the sha256 line is checked for 64 hex below.
+  n="$(awk -v u="$want" '
+    { l[NR] = $0 }
+    END {
+      for (i = 1; i <= NR; i++)
+        if (l[i] == "  on_linux do" && l[i + 1] == "    on_arm do" && l[i + 2] == u \
+            && l[i + 3] ~ /^      sha256 "[0-9a-f]+"$/ && length(l[i + 3]) == 79 && l[i + 4] == "    end" && l[i + 5] == "  end") c++
+      print c + 0
+    }' "$f")"
+  { [ "$n" = 1 ] && [ "$(grep -c '^ *on_arm' "$f")" = 1 ]; } \
+    || { echo "expected the on_arm block (on_linux > on_arm with url \"$rel_base/v$ve/ceibo-$ve-linux-aarch64.tar.gz\" and a 64-hex sha256), once"; return 1; }
+  [ "$(grep -c '^ *depends_on arch:' "$f" || true)" = 0 ] \
+    || { echo "unexpected depends_on arch line next to the on_arm block"; return 1; }
+  echo present
+}
+
+# formula_can_add_arm <file>: the anchor and the x86_64-only line the arm block replaces; prints why not, returns 1.
+formula_can_add_arm() {
+  [ "$(grep -c '^  depends_on :linux$' "$1" || true)" = 1 ] \
+    || { echo "cannot add the on_arm block: expected one \"  depends_on :linux\" line"; return 1; }
+  [ "$(grep -c '^ *depends_on arch:' "$1" || true)" = "$(grep -c '^  depends_on arch: :x86_64$' "$1" || true)" ] \
+    && [ "$(grep -c '^  depends_on arch: :x86_64$' "$1" || true)" -le 1 ] \
+    || { echo "cannot add the on_arm block: unexpected depends_on arch line"; return 1; }
+}
+
+# edit_formula <file> <version> <tarball sha> <zip sha> [<aarch64 sha> <none|present>]: with an aarch64 sha,
+# updates the arm block (present) or adds it (none).
+edit_formula() {
   replace_in "$1" '
+    add && /^  depends_on arch: :x86_64$/ { next }
+    add && /^  depends_on :linux$/ {
+      print; print ""; print "  on_linux do"; print "    on_arm do"
+      print "      url \"" b "/v" v "/ceibo-" v "-linux-aarch64.tar.gz\""; print "      sha256 \"" a "\""
+      print "    end"; print "  end"; next
+    }
+    /^    on_arm do$/ { m = 1; print; next }
+    m && /^    end$/ { m = 0; print; next }
+    m && /^      url "/    { print "      url \"" b "/v" v "/ceibo-" v "-linux-aarch64.tar.gz\""; next }
+    m && /^      sha256 "/ { print "      sha256 \"" a "\""; next }
     /^  resource "gnome-extension" do$/ { r = 1; print; next }
     r && /^  end$/ { r = 0; print; next }
     r && /^    url "/    { print "    url \"" b "/v" v "/ceibo-" v "-gnome-extension.zip\""; next }
     r && /^    sha256 "/ { print "    sha256 \"" z "\""; next }
     !r && /^  url "/      { print "  url \"" b "/v" v "/ceibo-" v "-linux-x86_64.tar.gz\""; next }
     !r && /^  sha256 "/   { print "  sha256 \"" t "\""; next }
-    { print }' -v b="$rel_base" -v v="$2" -v t="$3" -v z="$4"
+    { print }' -v b="$rel_base" -v v="$2" -v t="$3" -v z="$4" -v a="${5:-}" -v add="$([ -n "${5:-}" ] && [ "${6:-}" = none ] && echo 1 || echo 0)"
 }
 
 # apply <version> <sums file> <root>: every lookup happens before any edit.
 apply() {
   local version="$1" sums="$2" root="$3" cur cask_sha="" tar_sha="" zip_sha="" updated=""
-  local do_cask=0 do_formula=0 skipped=""
+  local do_cask=0 do_formula=0 skipped="" arm="" arm_sha="" why
   validate_version "$version" || die "Unexpected version: $version"
   cur="$(cask_version "$root/$cask_file")" || exit 1
   if is_newer "$cur" "$version"; then
@@ -137,20 +190,28 @@ apply() {
   if [ -f "$root/$formula_file" ]; then
     if ! cur="$(formula_version "$root/$formula_file")"; then
       skipped="$cur"
+    elif ! arm="$(formula_arm "$root/$formula_file" "$cur")"; then
+      skipped="$arm"
     elif ! is_newer "$cur" "$version"; then
       echo "Formula at $cur: not behind $version." >&2
-    elif tar_sha="$(sha_of "$sums" "ceibo-$version-linux-x86_64.tar.gz")" \
-         && zip_sha="$(sha_of "$sums" "ceibo-$version-gnome-extension.zip")"; then
-      do_formula=1
-    else
+    elif ! { tar_sha="$(sha_of "$sums" "ceibo-$version-linux-x86_64.tar.gz")" \
+             && zip_sha="$(sha_of "$sums" "ceibo-$version-gnome-extension.zip")"; }; then
       skipped="Linux assets of $version missing from SHA256SUMS"
+    elif arm_sha="$(sha_of "$sums" "ceibo-$version-linux-aarch64.tar.gz")"; then
+      # aarch64 asset present: update the arm block, or add it the first time.
+      if [ "$arm" = none ] && ! why="$(formula_can_add_arm "$root/$formula_file")"; then skipped="$why"; else do_formula=1; fi
+    elif [ "$arm" = present ]; then
+      # Never move x86_64 alone: the arm lines would stay on an older release than the rest of the formula.
+      skipped="aarch64 asset of $version missing from SHA256SUMS (the on_arm block would be left on $cur)"
+    else
+      arm_sha=""; do_formula=1   # no arm block, no aarch64 asset: x86_64 + extension, as before ARM Linux
     fi
     # On stdout: GitHub Actions reads workflow commands there (run() echoes apply's output).
     [ -z "$skipped" ] || echo "::warning::$formula_file skipped: $skipped"
   fi
   if [ "$do_cask" = 1 ]; then edit_cask "$root/$cask_file" "$version" "$cask_sha"; updated="$cask_file"; fi
   if [ "$do_formula" = 1 ]; then
-    edit_formula "$root/$formula_file" "$version" "$tar_sha" "$zip_sha"
+    edit_formula "$root/$formula_file" "$version" "$tar_sha" "$zip_sha" "$arm_sha" "$arm"
     updated="${updated:+$updated }$formula_file"
   fi
   if [ -n "$updated" ]; then echo "updated: $updated"; else echo "nothing to do"; fi

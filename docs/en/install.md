@@ -71,7 +71,7 @@ Requirements: `ffmpeg`, Rust and, for the tray app, `libwebkit2gtk-4.1` and `lib
 
 ### With Homebrew
 
-There is a `ceibo-cap` formula (same tap as the macOS cask) for Linux x86_64 with **X11**. It is new and has not been tested on a real Linux machine, GNOME or Homebrew yet: the first real test is pending.
+There is a `ceibo-cap` formula (same tap as the macOS cask) for Linux x86_64 with **X11**. ARM Linux (aarch64): there is no aarch64 release yet, so on ARM `brew install` stops with Homebrew's architecture error; the formula gains ARM support automatically with the first release that ships `ceibo-<version>-linux-aarch64.tar.gz` (unverified on real ARM hardware). It is new and has not been tested on a real Linux machine, GNOME or Homebrew yet: the first real test is pending.
 
 ```sh
 brew tap fcireza/ceibo-cap https://github.com/fcireza/ceibo-cap

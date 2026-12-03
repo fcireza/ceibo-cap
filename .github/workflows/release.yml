@@ -149,7 +149,7 @@ jobs:
 
   # Contract for future platforms: a job that uploads an artifact named dist-<platform>
   # containing the files to attach to the release. The publish job picks up every dist-*.
-  # Enable one by setting the repository variable BUILD_LINUX / BUILD_WINDOWS to "true".
+  # Enable one by setting the repository variable BUILD_LINUX / BUILD_LINUX_ARM / BUILD_WINDOWS to "true".
   build-linux:
     if: ${{ needs.prepare.outputs.release == 'true' && vars.BUILD_LINUX == 'true' }}
     needs: prepare
@@ -194,6 +194,67 @@ jobs:
         with:
           name: dist-linux
           path: Builds/out/dist/*
+          if-no-files-found: error
+
+  # ARM Linux (aarch64), off until the repository variable BUILD_LINUX_ARM is "true". Same build script as
+  # build-linux; uploads only ceibo-<v>-linux-aarch64.tar.gz (the GNOME extension zip comes from build-linux,
+  # so the two artifacts never carry the same file name). Runner label and glibc baseline are variables so they
+  # can be fixed without editing this file: LINUX_ARM_RUNNER (default ubuntu-22.04-arm, GitHub-hosted arm64,
+  # public repositories) and LINUX_ARM_GLIBC_MAX (default 2.35, the glibc of Ubuntu 22.04).
+  build-linux-arm:
+    if: ${{ needs.prepare.outputs.release == 'true' && vars.BUILD_LINUX_ARM == 'true' }}
+    needs: prepare
+    runs-on: ${{ vars.LINUX_ARM_RUNNER || 'ubuntu-22.04-arm' }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the runner architecture
+        run: |
+          arch=$(uname -m)
+          [ "$arch" = aarch64 ] || { echo "::error::build-linux-arm needs an aarch64 runner, got $arch (check LINUX_ARM_RUNNER)"; exit 1; }
+          ldd --version | head -n 1
+      - name: Linux system libraries (Tauri) and zip
+        # Same bounded three-phase apt pattern as build-linux: network phases killed after 300 s and retried 3x,
+        # the final install is local from the cache, never killed.
+        run: |
+          set -euo pipefail
+          retry() {
+            local attempt=1 max=3 rc
+            until "$@"; do
+              rc=$?
+              if [ "$attempt" -ge "$max" ]; then
+                echo "::error::failed after $max attempts (exit $rc): $*"
+                return "$rc"
+              fi
+              echo "::warning::attempt $attempt/$max failed (exit $rc): $*; retrying in $((attempt * 10))s"
+              sleep "$((attempt * 10))"
+              attempt=$((attempt + 1))
+            done
+          }
+          retry timeout -k 10 300 sudo apt-get update
+          retry timeout -k 10 300 sudo apt-get install -y --no-install-recommends --download-only libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf libglib2.0-dev-bin zip
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf libglib2.0-dev-bin zip
+      - name: Toolchain
+        # The arm64 images are not guaranteed to ship rustup: fail clearly instead of guessing an installer.
+        run: |
+          command -v rustup >/dev/null || { echo "::error::rustup is not installed on $(uname -m) runner image"; exit 1; }
+          rustup toolchain install stable --profile minimal
+      - name: Build (Builds/linux/build.sh names the package after uname -m, here aarch64)
+        env:
+          CEIBO_VERSION: ${{ needs.prepare.outputs.version }}
+          CEIBO_GLIBC_MAX: ${{ vars.LINUX_ARM_GLIBC_MAX || '2.35' }}
+        run: |
+          set -euo pipefail
+          ./Builds/linux/build.sh
+          test -s "Builds/out/dist/ceibo-${CEIBO_VERSION}-linux-aarch64.tar.gz"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-linux-arm
+          path: Builds/out/dist/ceibo-*-linux-aarch64.tar.gz
           if-no-files-found: error
 
   build-windows:
@@ -261,7 +322,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [prepare, build-macos, appcast, build-linux, build-windows]
+    needs: [prepare, build-macos, appcast, build-linux, build-linux-arm, build-windows]
     if: ${{ !cancelled() && needs.prepare.outputs.release == 'true' && needs.build-macos.result == 'success' && needs.appcast.result == 'success' && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -288,10 +349,12 @@ jobs:
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
           BUILD_LINUX: ${{ vars.BUILD_LINUX }}
+          BUILD_LINUX_ARM: ${{ vars.BUILD_LINUX_ARM }}
           BUILD_WINDOWS: ${{ vars.BUILD_WINDOWS }}
         run: |
           flags=()
           [ "$BUILD_LINUX" = "true" ] && flags+=(--linux)
+          [ "$BUILD_LINUX_ARM" = "true" ] && flags+=(--linux-arm)
           [ "$BUILD_WINDOWS" = "true" ] && flags+=(--windows)
           ./Builds/release/check-release-assets.sh dist "$VERSION" "${flags[@]}"
       - name: Appcast gate (signature, length, url, build number above the previous release)
