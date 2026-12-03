@@ -2,7 +2,9 @@
 # Installs or updates the Ceibo Cap GNOME Shell extension for the current user (idempotent).
 # Run it as the user, not as root: it writes only to the user's GNOME profile, via `gnome-extensions`.
 # Zip lookup: $CEIBO_GNOME_EXTENSION_ZIP, then <prefix>/share/ceibo-cap/ceibo-gnome-extension.zip
-# (Homebrew), then a ceibo-*-gnome-extension.zip next to this script.
+# (Homebrew), then a ceibo-*-gnome-extension.zip next to this script. Override and sibling zips are checked
+# against <zip>.sha256 when present (mismatch or no sha256 tool: exit 1, nothing installed); without it a
+# notice says the zip is installed unverified. The Homebrew zip is already pinned by the formula's sha256.
 # Afterwards (every run) it points the extension at ceibo-app by setting the GSettings key `ceibo-path`
 # (schema org.gnome.shell.extensions.ceibo, from the installed extension's schemas dir), ONLY if the key is
 # empty: ceibo-app next to this script as invoked (Homebrew's stable <prefix>/bin link), then next to the
@@ -32,12 +34,61 @@ if ! command -v gnome-extensions >/dev/null 2>&1; then
 fi
 
 zip="${CEIBO_GNOME_EXTENSION_ZIP:-}"
-if [ -z "$zip" ]; then
-  for c in "$here/../share/ceibo-cap/ceibo-gnome-extension.zip" "$here"/ceibo-*-gnome-extension.zip; do
-    [ -f "$c" ] && { zip="$c"; break; }
-  done
+verify=1  # override and sibling zips are checked; the Homebrew zip is pinned by the formula's sha256
+if [ -n "$zip" ]; then
+  [ -e "$zip" ] || { echo "ceibo-gnome-extension: extension zip not found: $zip" >&2; exit 1; }
+  [ -f "$zip" ] && [ -r "$zip" ] || { echo "ceibo-gnome-extension: CEIBO_GNOME_EXTENSION_ZIP is not a regular readable file: $zip" >&2; exit 1; }
+  case "$zip" in *.zip) ;; *) echo "ceibo-gnome-extension: CEIBO_GNOME_EXTENSION_ZIP must be a .zip file: $zip" >&2; exit 1 ;; esac
+else
+  brewzip="$here/../share/ceibo-cap/ceibo-gnome-extension.zip"
+  if [ -f "$brewzip" ]; then
+    zip="$brewzip"; verify=0
+  else
+    for c in "$here"/ceibo-*-gnome-extension.zip; do
+      [ -f "$c" ] && { zip="$c"; break; }
+    done
+  fi
 fi
 [ -n "$zip" ] && [ -f "$zip" ] || { echo "ceibo-gnome-extension: extension zip not found${zip:+: $zip}" >&2; exit 1; }
+
+# Integrity: verify against <zip>.sha256 (the release's per-asset "<hash>  <name>" file) when present.
+# Lowercases hex without external tools (bash 3.2 has no ${v,,}; the PATH may lack tr).
+lower() {
+  local s="$1" r="" c i
+  for ((i = 0; i < ${#s}; i++)); do
+    c="${s:i:1}"
+    case "$c" in A) c=a ;; B) c=b ;; C) c=c ;; D) c=d ;; E) c=e ;; F) c=f ;; esac
+    r="$r$c"
+  done
+  printf '%s' "$r"
+}
+if [ "$verify" = 1 ]; then
+  sumfile="$zip.sha256"
+  if [ -f "$sumfile" ]; then
+    [ -r "$sumfile" ] || { echo "ceibo-gnome-extension: cannot read $sumfile; refusing to install an unverified zip." >&2; exit 1; }
+    want=""; read -r want _ < "$sumfile" || true
+    want="$(lower "$want")"
+    case "$want" in
+      *[!0-9a-f]*|"") ok=0 ;;
+      *) [ "${#want}" -eq 64 ] && ok=1 || ok=0 ;;
+    esac
+    [ "$ok" = 1 ] || { echo "ceibo-gnome-extension: $sumfile is not a valid sha256 checksum file (expected 64 hex characters); nothing installed." >&2; exit 1; }
+    if command -v sha256sum >/dev/null 2>&1; then got="$(sha256sum "$zip")"
+    elif command -v shasum >/dev/null 2>&1; then got="$(shasum -a 256 "$zip")"
+    else
+      echo "ceibo-gnome-extension: $sumfile exists but neither sha256sum nor shasum was found; refusing to install an unverified zip." >&2
+      exit 1
+    fi
+    got="$(lower "${got%% *}")"
+    if [ "$got" != "$want" ]; then
+      echo "ceibo-gnome-extension: checksum mismatch for $zip (expected $want, got $got); nothing installed." >&2
+      exit 1
+    fi
+    echo "Extension zip checksum verified ($sumfile)."
+  else
+    echo "Note: no ${zip##*/}.sha256 next to $zip; installing it unverified (to verify, put the release's ${zip##*/}.sha256 next to it and run: sha256sum -c ${zip##*/}.sha256)."
+  fi
+fi
 
 gnome-extensions install --force "$zip"
 if gnome-extensions enable "$UUID"; then
