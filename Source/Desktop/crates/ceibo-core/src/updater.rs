@@ -497,8 +497,8 @@ mod tests {
         let curl = d.path().join("curl");
         // Toma `--output <ruta>` y la URL final; sirve SHA256SUMS o el paquete.
         let body = format!(
-            "#!/bin/sh\nout=\nwhile [ $# -gt 0 ]; do case \"$1\" in --output) out=\"$2\"; shift;; esac; last=\"$1\"; shift; done\n\
-             echo \"$out $last\" >> '{log}'\n\
+            "#!/bin/sh\nout=\nt=\nwhile [ $# -gt 0 ]; do case \"$1\" in --output) out=\"$2\"; shift;; --max-time|--speed-limit|--speed-time) t=\"$t $1 $2\"; shift;; esac; last=\"$1\"; shift; done\n\
+             echo \"$out $last |$t\" >> '{log}'\n\
              case \"$last\" in */SHA256SUMS) printf '{ABC}  {NAME}\\n' > \"$out\";; */{NAME}) printf abc > \"$out\";; *) exit 22;; esac\n",
             log = log.display()
         );
@@ -517,6 +517,20 @@ mod tests {
             assert!(line.starts_with(&dir.display().to_string()), "{line}");
         }
         assert_eq!(log.lines().count(), 2);
+        // SHA256SUMS: tope total corto; el paquete: corte por estancamiento y tope total amplio.
+        let lines: Vec<&str> = log.lines().collect();
+        assert!(
+            lines[0].ends_with("/SHA256SUMS | --max-time 30"),
+            "{}",
+            lines[0]
+        );
+        assert!(
+            lines[1].ends_with(&format!(
+                "/{NAME} | --max-time 3600 --speed-limit 10240 --speed-time 60"
+            )),
+            "{}",
+            lines[1]
+        );
     }
 
     /// Corre el script de Linux de verdad con un paquete falso: reemplaza el binario y no deja basura.

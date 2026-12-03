@@ -18,16 +18,47 @@ pub const LATEST_URL: &str = "https://api.github.com/repos/fcireza/ceibo-cap/rel
 const MAX_API_BYTES: u64 = 1024 * 1024;
 const USER_AGENT: &str = "ceibo-cap-updater";
 const ACCEPT: &str = "application/vnd.github+json";
-/// Tiempo máximo de una descarga a archivo (paquetes), en segundos.
-const MAX_SECONDS: u64 = 300;
-/// Tiempo máximo de un pedido en memoria (la API): el chequeo no debe quedar colgado.
-const API_SECONDS: u64 = 30;
+/// Tiempo total máximo de un pedido chico (la API de releases, `SHA256SUMS`): el chequeo no debe
+/// quedar colgado.
+const SMALL_SECONDS: u64 = 30;
+/// Un pedido con tope mayor que este es la descarga de un paquete (ver `MAX_ASSET_BYTES` en
+/// `updater.rs`, 512 MiB); hasta acá es un pedido chico (API 1 MiB, `SHA256SUMS` 64 KiB).
+const SMALL_TRANSFER_BYTES: u64 = MAX_API_BYTES;
+/// Paquetes con curl: se cortan solo si se estancan, más lentos que `STALL_BYTES_PER_SEC` durante
+/// `STALL_SECONDS` seguidos; una conexión lenta pero viva sigue.
+const STALL_BYTES_PER_SEC: u64 = 10 * 1024;
+const STALL_SECONDS: u64 = 60;
+/// Tope total de un paquete, solo de respaldo: 1 h alcanza el tope de 512 MiB a ~146 KiB/s, y los
+/// paquetes reales son mucho más chicos. PowerShell no tiene corte por estancamiento
+/// (`Invoke-WebRequest -TimeoutSec` es el único límite), así que ahí este tope es el único.
+const PACKAGE_MAX_SECONDS: u64 = 3600;
 
-fn timeout_for(dest: Option<&Path>) -> u64 {
-    if dest.is_some() {
-        MAX_SECONDS
+fn is_package(max_bytes: u64) -> bool {
+    max_bytes > SMALL_TRANSFER_BYTES
+}
+
+/// Argumentos de tiempo de curl según el tamaño del pedido.
+fn curl_timing(max_bytes: u64) -> Vec<String> {
+    if is_package(max_bytes) {
+        vec![
+            "--max-time".into(),
+            PACKAGE_MAX_SECONDS.to_string(),
+            "--speed-limit".into(),
+            STALL_BYTES_PER_SEC.to_string(),
+            "--speed-time".into(),
+            STALL_SECONDS.to_string(),
+        ]
     } else {
-        API_SECONDS
+        vec!["--max-time".into(), SMALL_SECONDS.to_string()]
+    }
+}
+
+/// `-TimeoutSec` de PowerShell (sin corte por estancamiento: el tope total es el único límite).
+fn powershell_timeout(max_bytes: u64) -> u64 {
+    if is_package(max_bytes) {
+        PACKAGE_MAX_SECONDS
+    } else {
+        SMALL_SECONDS
     }
 }
 
@@ -117,8 +148,6 @@ impl SystemHttp {
             "=https",
             "--max-redirs",
             "5",
-            "--max-time",
-            &timeout_for(dest).to_string(),
             "--max-filesize",
             &max.to_string(),
             "-H",
@@ -126,6 +155,7 @@ impl SystemHttp {
             "-H",
             &format!("Accept: {ACCEPT}"),
         ]);
+        c.args(curl_timing(max));
         if let Some(d) = dest {
             c.arg("--output").arg(d);
         }
@@ -194,7 +224,8 @@ impl Http for SystemHttp {
                 &scratch
             }
         };
-        let status = match self.powershell(ps, url, file, max_bytes, timeout_for(dest)) {
+        let status = match self.powershell(ps, url, file, max_bytes, powershell_timeout(max_bytes))
+        {
             Ok(s) => s,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(HttpError::NoTool),
             Err(_) => return Err(failed()),
@@ -375,6 +406,13 @@ mod tests {
     }
 
     #[test]
+    fn powershell_uses_a_generous_total_timeout_only_for_packages() {
+        assert_eq!(powershell_timeout(512 * 1024 * 1024), 3600);
+        assert_eq!(powershell_timeout(64 * 1024), 30);
+        assert_eq!(powershell_timeout(MAX_API_BYTES), 30);
+    }
+
+    #[test]
     fn only_https_github_hosts_are_allowed() {
         assert!(allowed_url(LATEST_URL));
         assert!(allowed_url(
@@ -464,6 +502,10 @@ mod tests {
             assert!(args.contains(want), "{want} in {args}");
         }
         assert!(args.ends_with(&format!("--\n{LATEST_URL}\n")));
+        assert!(
+            !args.contains("--speed-limit") && !args.contains("--speed-time"),
+            "{args}"
+        );
         // Más grande que el tope: error.
         assert!(matches!(
             http.get(LATEST_URL, None, 3),
