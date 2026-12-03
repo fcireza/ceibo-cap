@@ -12,6 +12,8 @@ use ceibo_core::settings::Settings;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::Child;
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::{Mutex, TryLockError};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 
@@ -27,10 +29,12 @@ pub struct Active {
     last_check: Instant,
 }
 
-/// Estado de la grabación. `Stopping` dura hasta que ffmpeg termina de guardar.
+/// Estado de la grabación. `Starting` dura mientras se prepara ffmpeg (sin el candado tomado);
+/// `Stopping` dura hasta que ffmpeg termina de guardar.
 #[derive(Debug)]
 pub enum RecorderState<T> {
     Idle,
+    Starting,
     Recording(T),
     Stopping,
 }
@@ -40,14 +44,30 @@ impl<T> RecorderState<T> {
         matches!(self, Self::Idle)
     }
 
-    /// Solo se puede empezar desde reposo (no durante `Recording` ni `Stopping`).
+    /// Solo se puede empezar desde reposo (no durante `Starting`, `Recording` ni `Stopping`).
     pub fn request_start(&self) -> bool {
         self.is_idle()
     }
 
-    /// Un arranque exitoso pasa a `Recording`; uno fallido no llama a esto y sigue en reposo.
+    /// Reserva el inicio: de reposo pasa a `Starting`; en cualquier otro estado no hace nada.
+    pub fn claim_start(&mut self) -> bool {
+        let ok = self.request_start();
+        if ok {
+            *self = Self::Starting;
+        }
+        ok
+    }
+
+    /// Un arranque exitoso pasa a `Recording`.
     pub fn start_succeeded(&mut self, active: T) {
         *self = Self::Recording(active);
+    }
+
+    /// Un arranque fallido vuelve a reposo (solo desde `Starting`).
+    pub fn start_failed(&mut self) {
+        if matches!(self, Self::Starting) {
+            *self = Self::Idle;
+        }
     }
 
     /// Pasa a `Stopping` y entrega la grabación; en cualquier otro estado no hace nada.
@@ -64,6 +84,190 @@ impl<T> RecorderState<T> {
     pub fn stop_finished(&mut self) {
         *self = Self::Idle;
     }
+
+    pub fn phase(&self) -> Phase {
+        match self {
+            Self::Idle => Phase::Idle,
+            Self::Starting => Phase::Starting,
+            Self::Recording(_) => Phase::Recording,
+            Self::Stopping => Phase::Stopping,
+        }
+    }
+}
+
+/// Copia sin datos del estado, legible sin candado (`Recorder::phase`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Phase {
+    Idle = 0,
+    Starting = 1,
+    Recording = 2,
+    Stopping = 3,
+}
+
+impl Phase {
+    fn from_u8(v: u8) -> Self {
+        match v {
+            0 => Self::Idle,
+            1 => Self::Starting,
+            2 => Self::Recording,
+            _ => Self::Stopping,
+        }
+    }
+}
+
+/// El grabador y el protocolo de candados que evita el bloqueo mutuo con el hilo principal.
+///
+/// Los cambios de la bandeja de tauri (`set_menu`, `set_icon`, `set_tooltip`, `set_text`), fuera
+/// del hilo principal, se encargan a ese hilo y se ESPERA la respuesta (`run_item_main_thread!` en
+/// tauri 2). Por eso ningún candado que el hilo principal pueda esperar se mantiene durante esos
+/// cambios:
+/// - `state` (el estado y la grabación) se toma solo para leer o cambiar de estado, nunca durante
+///   la bandeja, los avisos, ffmpeg, dshow ni el loopback. Tras cada cambio se copia a `phase`.
+/// - `phase` (atómico) es lo que miran los hilos de eventos (`is_idle`, `toggle`, `start`): nunca
+///   esperan.
+/// - `ui` ordena los cambios de la bandeja hechos desde hilos de trabajo (`render`): se mantiene
+///   durante la bandeja, por eso el hilo de eventos solo lo intenta (`try_render`) y nunca lo espera.
+///
+/// Orden de candados: `state` nunca se toma junto con otro. `ui` -> `windows` / `recording_menu`
+/// (estos dos se toman un instante, solo para copiar, y nunca durante la bandeja ni al revés).
+pub struct Recorder<T> {
+    state: Mutex<RecorderState<T>>,
+    phase: AtomicU8,
+    ui: Mutex<()>,
+}
+
+impl<T> Default for Recorder<T> {
+    fn default() -> Self {
+        Self {
+            state: Mutex::new(RecorderState::Idle),
+            phase: AtomicU8::new(Phase::Idle as u8),
+            ui: Mutex::new(()),
+        }
+    }
+}
+
+impl<T> Recorder<T> {
+    /// Nunca bloquea: sirve en el hilo de eventos.
+    pub fn phase(&self) -> Phase {
+        Phase::from_u8(self.phase.load(Ordering::SeqCst))
+    }
+
+    pub fn is_idle(&self) -> bool {
+        self.phase() == Phase::Idle
+    }
+
+    /// Toma `state` un instante, aplica `f` y actualiza `phase`. No llamar a la bandeja dentro de `f`.
+    pub fn transition<R>(&self, f: impl FnOnce(&mut RecorderState<T>) -> R) -> Option<R> {
+        let mut guard = self.state.lock().ok()?;
+        let r = f(&mut guard);
+        self.phase.store(guard.phase() as u8, Ordering::SeqCst);
+        Some(r)
+    }
+
+    /// Cambia la bandeja desde un hilo de trabajo según la fase que haya AL hacerlo (los cambios
+    /// quedan en orden y el último refleja el último estado). Puede esperar: nunca en el hilo de eventos.
+    pub fn render(&self, f: impl FnOnce(Phase)) {
+        let _ui = self.ui.lock().unwrap_or_else(|e| e.into_inner());
+        f(self.phase());
+    }
+
+    /// Como `render` pero sin esperar (hilo de eventos): `false` si otro hilo está cambiando la
+    /// bandeja en ese momento y no se hizo nada.
+    pub fn try_render(&self, f: impl FnOnce(Phase)) -> bool {
+        let _ui = match self.ui.try_lock() {
+            Ok(g) => g,
+            Err(TryLockError::Poisoned(e)) => e.into_inner(),
+            Err(TryLockError::WouldBlock) => return false,
+        };
+        f(self.phase());
+        true
+    }
+}
+
+/// Protocolo de inicio (genérico para probarlo): reserva `Starting`, prepara SIN candado y pasa a
+/// `Recording` (o vuelve a reposo si `prepare` falla); la bandeja va después, fuera de `state`.
+/// `false` si otro inicio ganó la reserva o `prepare` falló.
+fn start_with<T>(
+    rec: &Recorder<T>,
+    prepare: impl FnOnce() -> Option<T>,
+    show_recording: impl FnOnce(),
+) -> bool {
+    if rec.transition(|s| s.claim_start()) != Some(true) {
+        return false;
+    }
+    let Some(active) = prepare() else {
+        rec.transition(|s| s.start_failed());
+        return false;
+    };
+    rec.transition(|s| s.start_succeeded(active));
+    rec.render(|phase| {
+        // Si ya se pidió detener, el menú de «guardando» manda.
+        if phase == Phase::Recording {
+            show_recording();
+        }
+    });
+    true
+}
+
+/// Protocolo de detener (genérico para probarlo): toma la grabación, muestra «guardando», espera a
+/// `finish` y vuelve a reposo; ningún paso de la bandeja ni la espera tienen `state` tomado.
+fn stop_with<T, R>(
+    rec: &Recorder<T>,
+    show_stopping: impl FnOnce(),
+    finish: impl FnOnce(&mut T) -> R,
+    show_idle: impl FnOnce(),
+) -> Option<(T, R)> {
+    let mut active = rec.transition(|s| s.request_stop()).flatten()?;
+    rec.render(|phase| {
+        if phase == Phase::Stopping {
+            show_stopping();
+        }
+    });
+    let result = finish(&mut active);
+    rec.transition(|s| s.stop_finished());
+    rec.render(|phase| {
+        if phase == Phase::Idle {
+            show_idle();
+        }
+    });
+    Some((active, result))
+}
+
+/// Protocolo del cronómetro: `poll` corre con `state` tomado (rápido, sin bandeja) y `show` después.
+fn tick_with<T, P>(
+    rec: &Recorder<T>,
+    poll: impl FnOnce(&mut T) -> P,
+    show: impl FnOnce(&P),
+) -> Option<P> {
+    let polled = rec
+        .transition(|s| match s {
+            RecorderState::Recording(a) => Some(poll(a)),
+            _ => None,
+        })
+        .flatten()?;
+    rec.render(|phase| {
+        if phase == Phase::Recording {
+            show(&polled);
+        }
+    });
+    Some(polled)
+}
+
+/// Menú de reposo desde el hilo de eventos: nunca espera. `Some(true)` si se rehízo, `Some(false)`
+/// si no está en reposo (nada que hacer), `None` si otro hilo cambiaba la bandeja: quien llama lo
+/// repite en un hilo de trabajo con `render`.
+pub fn refresh_idle_with<T>(rec: &Recorder<T>, rebuild: impl FnOnce()) -> Option<bool> {
+    if !rec.is_idle() {
+        return Some(false);
+    }
+    let mut done = false;
+    let rendered = rec.try_render(|phase| {
+        if phase == Phase::Idle {
+            rebuild();
+            done = true;
+        }
+    });
+    rendered.then_some(done)
 }
 
 /// Nuevo `last_target` a persistir tras un arranque exitoso (`None` si no cambia).
@@ -99,20 +303,16 @@ fn host_os() -> Option<TargetOs> {
 }
 
 /// `true` solo en reposo (ni grabando ni guardando).
+/// Nunca espera un candado (lee la copia atómica): se puede llamar desde el hilo de eventos.
 pub fn is_idle(app: &AppHandle) -> bool {
-    app.state::<AppState>()
-        .recorder
-        .lock()
-        .map(|r| r.is_idle())
-        .unwrap_or(false)
+    app.state::<AppState>().recorder.is_idle()
 }
 
 /// Alterna: detiene si graba; si guarda no hace nada; en reposo graba lo último elegido.
 pub fn toggle(app: &AppHandle) {
-    let (recording, idle) = match app.state::<AppState>().recorder.lock() {
-        Ok(r) => (matches!(*r, RecorderState::Recording(_)), r.is_idle()),
-        Err(_) => return,
-    };
+    // Copia atómica: el hilo de eventos nunca espera al grabador (ver `Recorder`).
+    let phase = app.state::<AppState>().recorder.phase();
+    let (recording, idle) = (phase == Phase::Recording, phase == Phase::Idle);
     if recording {
         stop_async(app);
     } else if idle {
@@ -156,26 +356,22 @@ pub enum StartDecision {
     Ignore,
 }
 
-/// La decisión pura a partir del estado del grabador (`None`: el candado está ocupado o roto y no
-/// se sabe todavía; se decide en el hilo de trabajo, que sí puede esperar el candado).
-fn start_decision<T>(state: Option<&RecorderState<T>>) -> StartDecision {
-    match state {
-        Some(s) if !s.request_start() => StartDecision::Ignore,
-        _ => StartDecision::Proceed,
+/// La decisión pura a partir de la fase del grabador.
+fn start_decision(phase: Phase) -> StartDecision {
+    if phase == Phase::Idle {
+        StartDecision::Proceed
+    } else {
+        StartDecision::Ignore
     }
 }
 
 /// Inicio desde el menú, el ícono o el atajo: nunca espera en el hilo de eventos. Si ya se graba
 /// o se guarda, se ignora enseguida; si no, la carpeta de «Guardar en» (que puede tardar hasta
 /// `SAVE_DIR_PROBE_TIMEOUT` en un montaje colgado) se resuelve y la grabación arranca en otro hilo.
-/// Aquí solo se usa `try_lock`: el hilo de eventos no debe esperar a un hilo que tiene el candado
-/// mientras cambia el menú (eso también pasa por el hilo de eventos).
+/// Aquí solo se lee la copia atómica: el hilo de eventos no debe esperar a un hilo que cambia el
+/// menú (eso también pasa por el hilo de eventos).
 pub fn start(app: &AppHandle, target: Target) {
-    let decision = {
-        let state = app.state::<AppState>();
-        let guard = state.recorder.try_lock();
-        start_decision(guard.as_deref().ok())
-    };
+    let decision = start_decision(app.state::<AppState>().recorder.phase());
     if decision == StartDecision::Ignore {
         return;
     }
@@ -212,37 +408,49 @@ pub fn start_app_area(app: &AppHandle, name: String) {
 
 /// Arranca la grabación; bloquea (llamarla fuera del hilo de eventos). Primero mira el estado
 /// sin probar la carpeta: un inicio que se va a rechazar no paga la prueba. Después resuelve
-/// «Guardar en» SIN el candado (la prueba puede tardar y no debe frenar el tick ni el detener) y
-/// vuelve a comprobar con el candado tomado, porque otro inicio pudo ganar mientras tanto.
+/// «Guardar en», reserva el inicio (`Starting`, otro inicio que ganó mientras tanto lo descarta)
+/// y prepara ffmpeg SIN el candado: avisos, dshow, loopback y la bandeja van fuera de él.
 fn start_named(app: &AppHandle, target: Target, app_name: Option<&str>) {
     let state = app.state::<AppState>();
-    let decision = match state.recorder.lock() {
-        Ok(g) => start_decision(Some(&*g)),
-        Err(_) => return,
-    };
-    if decision == StartDecision::Ignore {
+    if start_decision(state.recorder.phase()) == StartDecision::Ignore {
         return;
     }
     let settings = Settings::load(&state.settings_path);
     let save = effective_save_dir(&settings.save_dir);
-    let Ok(mut guard) = state.recorder.lock() else {
-        return;
-    };
     // Otro inicio pudo arrancar mientras se probaba la carpeta: este se descarta sin avisar.
-    if !guard.request_start() {
-        return;
+    let started = start_with(
+        &state.recorder,
+        || prepare_and_spawn(app, &target, &settings, &save),
+        || tray::show_recording(app, 0),
+    );
+    if started {
+        if let Some(last) = last_target_to_persist(&settings.last_target, &target, app_name) {
+            persist_last_target(&state.settings_path, last);
+        }
+        if settings.notify_start {
+            notify::info(app, "Grabando", "Grabación iniciada.");
+        }
     }
+}
+
+/// La parte lenta del inicio, sin ningún candado: avisa y devuelve `None` si no se pudo arrancar.
+fn prepare_and_spawn(
+    app: &AppHandle,
+    target: &Target,
+    settings: &Settings,
+    save: &ceibo_core::paths::SaveDir,
+) -> Option<Active> {
     let Some(os) = host_os() else {
         notify::error(
             app,
             "Este sistema no está soportado: usa la app de barra de menú de macOS.",
         );
-        return;
+        return None;
     };
     if os == TargetOs::Linux {
         if let Some(reason) = ceibo_core::windows::wayland_refusal_from_env() {
             notify::error(app, reason);
-            return;
+            return None;
         }
     }
     // «Guardar en»: una carpeta no disponible cae a la por defecto con un aviso, después de
@@ -289,7 +497,7 @@ fn start_named(app: &AppHandle, target: Target, app_name: Option<&str>) {
                     "{e} Define la variable CEIBO_MIC_DEVICE o desactiva el micrófono en Ajustes."
                 ),
             );
-            return;
+            return None;
         }
     };
     for w in &plan.warnings {
@@ -301,33 +509,29 @@ fn start_named(app: &AppHandle, target: Target, app_name: Option<&str>) {
                 app,
                 &format!("No se pudo crear la carpeta de grabaciones: {e}"),
             );
-            return;
+            return None;
         }
     }
     match process::spawn_ffmpeg(&plan.args, false) {
-        Ok(child) => {
-            guard.start_succeeded(Active {
-                child,
-                _loopback: loopback,
-                output,
-                started: Instant::now(),
-                alerts: AlertState::default(),
-                last_check: Instant::now(),
-            });
-            tray::show_recording(app, 0);
-            drop(guard);
-            if let Some(last) = last_target_to_persist(&settings.last_target, &target, app_name) {
-                persist_last_target(&state.settings_path, last);
-            }
-            if settings.notify_start {
-                notify::info(app, "Grabando", "Grabación iniciada.");
-            }
+        Ok(child) => Some(Active {
+            child,
+            _loopback: loopback,
+            output,
+            started: Instant::now(),
+            alerts: AlertState::default(),
+            last_check: Instant::now(),
+        }),
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            notify::error(
+                app,
+                "No se encontró ffmpeg. Instálalo (Linux: sudo apt install ffmpeg; Windows: winget install ffmpeg) y vuelve a intentar.",
+            );
+            None
         }
-        Err(e) if e.kind() == ErrorKind::NotFound => notify::error(
-            app,
-            "No se encontró ffmpeg. Instálalo (Linux: sudo apt install ffmpeg; Windows: winget install ffmpeg) y vuelve a intentar.",
-        ),
-        Err(e) => notify::error(app, &format!("No se pudo iniciar ffmpeg: {e}")),
+        Err(e) => {
+            notify::error(app, &format!("No se pudo iniciar ffmpeg: {e}"));
+            None
+        }
     }
 }
 
@@ -341,26 +545,16 @@ pub fn stop_async(app: &AppHandle) {
 /// ffmpeg termina; solo entonces vuelve a reposo.
 pub fn stop_blocking(app: &AppHandle) {
     let state = app.state::<AppState>();
-    let taken = match state.recorder.lock() {
-        Ok(mut g) => {
-            let t = g.request_stop();
-            if t.is_some() {
-                tray::show_stopping(app);
-            }
-            t
-        }
-        Err(_) => None,
-    };
-    let Some(mut active) = taken else {
+    // La bandeja va fuera del candado del estado; `render` mira la fase al cambiarla, así que un
+    // `tick` o un inicio que se cuele entre medias no deja un menú viejo.
+    let Some((active, result)) = stop_with(
+        &state.recorder,
+        || tray::show_stopping(app),
+        |a: &mut Active| process::stop_gracefully(&mut a.child),
+        || tray::show_idle(app),
+    ) else {
         return;
     };
-    let result = process::stop_gracefully(&mut active.child);
-    if let Ok(mut g) = state.recorder.lock() {
-        g.stop_finished();
-        // Con el candado tomado, para que un `tick` o un inicio no se cuelen entre medias;
-        // `show_idle` no vuelve a bloquear el estado (ver su documentación).
-        tray::show_idle(app);
-    }
     let size = std::fs::metadata(&active.output)
         .map(|m| m.len())
         .unwrap_or(0);
@@ -454,16 +648,12 @@ fn file_name(p: &Path) -> String {
 /// Una vez por segundo: cronómetro, y cada 30 s los avisos de disco y tamaño.
 pub fn tick(app: &AppHandle) {
     let state = app.state::<AppState>();
-    let mut ended = false;
-    let mut alerts = Vec::new();
-    if let Ok(mut guard) = state.recorder.lock() {
-        if let RecorderState::Recording(a) = &mut *guard {
-            if matches!(a.child.try_wait(), Ok(Some(_))) {
-                ended = true;
-            }
+    let polled = tick_with(
+        &state.recorder,
+        |a: &mut Active| {
+            let ended = matches!(a.child.try_wait(), Ok(Some(_)));
             let secs = a.started.elapsed().as_secs();
-            // Se actualiza con el candado tomado: un stop no puede cambiar el menú en medio.
-            tray::update_timer(app, secs, &tooltip(Some(secs)));
+            let mut alerts = Vec::new();
             if a.last_check.elapsed() >= CHECK_EVERY {
                 a.last_check = Instant::now();
                 let settings = Settings::load(&state.settings_path);
@@ -471,8 +661,14 @@ pub fn tick(app: &AppHandle) {
                 let size = std::fs::metadata(&a.output).map(|m| m.len()).unwrap_or(0);
                 alerts = a.alerts.check(&settings, free, size);
             }
-        }
-    }
+            (ended, secs, alerts)
+        },
+        // Fuera del candado del estado; no se muestra si ya se pidió detener.
+        |(_, secs, _)| tray::update_timer(app, *secs, &tooltip(Some(*secs))),
+    );
+    let Some((ended, _, alerts)) = polled else {
+        return;
+    };
     for alert in alerts {
         let (t, b) = alert.title_and_body();
         notify::info(app, &t, &b);
@@ -482,17 +678,19 @@ pub fn tick(app: &AppHandle) {
     }
 }
 
-/// Salir: si graba, detiene y guarda primero.
+/// Salir: si graba, detiene y guarda primero (también si un inicio en curso termina grabando).
 pub fn quit(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
-        stop_blocking(&app);
-        // Si ya se estaba guardando, espera a que termine antes de salir.
+        // Si ya se estaba guardando o arrancando, espera a que termine antes de salir.
         for _ in 0..300 {
-            if is_idle(&app) {
-                break;
+            match app.state::<AppState>().recorder.phase() {
+                Phase::Idle => break,
+                Phase::Recording => stop_blocking(&app),
+                Phase::Starting | Phase::Stopping => {
+                    std::thread::sleep(Duration::from_millis(100));
+                }
             }
-            std::thread::sleep(Duration::from_millis(100));
         }
         app.exit(0);
     });
@@ -556,19 +754,11 @@ mod tests {
     }
 
     #[test]
-    fn start_decision_ignores_unless_idle_and_defers_when_unknown() {
-        let idle: RecorderState<u8> = RecorderState::Idle;
-        assert_eq!(start_decision(Some(&idle)), StartDecision::Proceed);
-        assert_eq!(
-            start_decision(Some(&RecorderState::Recording(1))),
-            StartDecision::Ignore
-        );
-        assert_eq!(
-            start_decision(Some(&RecorderState::<u8>::Stopping)),
-            StartDecision::Ignore
-        );
-        // Candado ocupado: no se sabe; el hilo de trabajo vuelve a mirar con el candado.
-        assert_eq!(start_decision::<u8>(None), StartDecision::Proceed);
+    fn start_decision_ignores_unless_idle() {
+        assert_eq!(start_decision(Phase::Idle), StartDecision::Proceed);
+        assert_eq!(start_decision(Phase::Starting), StartDecision::Ignore);
+        assert_eq!(start_decision(Phase::Recording), StartDecision::Ignore);
+        assert_eq!(start_decision(Phase::Stopping), StartDecision::Ignore);
     }
 
     #[test]
@@ -576,9 +766,10 @@ mod tests {
         // Dos inicios pasan la primera mirada en reposo; el primero arranca y el segundo, al
         // volver a mirar con el candado tras resolver la carpeta, se descarta.
         let mut s: RecorderState<u8> = RecorderState::Idle;
-        assert_eq!(start_decision(Some(&s)), StartDecision::Proceed);
-        assert_eq!(start_decision(Some(&s)), StartDecision::Proceed);
-        assert!(s.request_start());
+        assert_eq!(start_decision(s.phase()), StartDecision::Proceed);
+        assert_eq!(start_decision(s.phase()), StartDecision::Proceed);
+        assert!(s.claim_start());
+        assert!(!s.claim_start(), "el segundo pierde la reserva");
         s.start_succeeded(1);
         assert!(!s.request_start());
         assert!(matches!(s, RecorderState::Recording(1)));
@@ -632,5 +823,181 @@ mod tests {
             None
         );
         assert_eq!(last_target_to_persist("0x1", &area, None), None);
+    }
+
+    #[test]
+    fn a_failed_start_releases_the_reservation() {
+        let mut s: RecorderState<u8> = RecorderState::Idle;
+        assert!(s.claim_start());
+        assert_eq!(s.phase(), Phase::Starting);
+        assert!(!s.is_idle());
+        assert_eq!(s.request_stop(), None, "no se detiene lo que no arrancó");
+        s.start_failed();
+        assert!(s.is_idle());
+        s.start_succeeded(1);
+        s.start_failed();
+        assert_eq!(
+            s.phase(),
+            Phase::Recording,
+            "start_failed solo actúa en Starting"
+        );
+    }
+
+    /// Imita a tauri 2: un cambio de la bandeja fuera del hilo principal se encarga a ese hilo y
+    /// se espera la respuesta (`run_item_main_thread!`).
+    mod deadlock {
+        use super::super::*;
+        use std::sync::mpsc::{channel, Receiver, Sender};
+        use std::sync::Arc;
+
+        type Job = Box<dyn FnOnce() + Send>;
+        const LIMIT: Duration = Duration::from_secs(5);
+
+        fn native_call(main: &Sender<Job>) {
+            let (done_tx, done_rx) = channel();
+            main.send(Box::new(move || {
+                let _ = done_tx.send(());
+            }))
+            .expect("hilo principal vivo");
+            done_rx.recv().expect("el hilo principal responde");
+        }
+
+        /// El «hilo principal»: antes de atender cada cambio encargado (con el hilo de trabajo
+        /// esperándolo), atiende un evento que mira el grabador como hacen el menú, el atajo y
+        /// los comandos (`is_idle`, `toggle`, `refresh_idle_menu`). Termina cuando `work` acaba.
+        fn run_main(rec: Arc<Recorder<u8>>, jobs: Receiver<Job>, finished: Receiver<()>) -> usize {
+            let mut events = 0;
+            loop {
+                if finished.try_recv().is_ok() {
+                    return events;
+                }
+                let Ok(job) = jobs.recv_timeout(Duration::from_millis(10)) else {
+                    continue;
+                };
+                let _ = rec.is_idle();
+                let _ = rec.phase() == Phase::Recording;
+                let _ = refresh_idle_with(&rec, || {});
+                events += 1;
+                job();
+            }
+        }
+
+        /// Corre `work` en un hilo de trabajo frente al hilo principal falso y exige que ambos
+        /// terminen antes de `LIMIT`. Devuelve los eventos atendidos durante cambios de bandeja.
+        fn both_finish(
+            rec: Arc<Recorder<u8>>,
+            work: impl FnOnce(&Recorder<u8>, &Sender<Job>) + Send + 'static,
+        ) -> usize {
+            let (jobs_tx, jobs_rx) = channel::<Job>();
+            let (fin_tx, fin_rx) = channel();
+            let (out_tx, out_rx) = channel();
+            let worker_rec = rec.clone();
+            std::thread::spawn(move || {
+                work(&worker_rec, &jobs_tx);
+                let _ = fin_tx.send(());
+            });
+            std::thread::spawn(move || {
+                let _ = out_tx.send(run_main(rec, jobs_rx, fin_rx));
+            });
+            out_rx
+                .recv_timeout(LIMIT)
+                .expect("bloqueo mutuo: el hilo de trabajo y el principal no terminaron")
+        }
+
+        fn recording(v: u8) -> Arc<Recorder<u8>> {
+            let rec = Arc::new(Recorder::default());
+            assert_eq!(rec.transition(|s| s.claim_start()), Some(true));
+            rec.transition(|s| s.start_succeeded(v));
+            rec
+        }
+
+        #[test]
+        fn stopping_never_hangs_the_main_thread() {
+            let rec = recording(7);
+            let events = both_finish(rec.clone(), |rec, main| {
+                let out = stop_with(rec, || native_call(main), |a| *a, || native_call(main));
+                assert_eq!(out, Some((7, 7)));
+            });
+            assert_eq!(
+                events, 2,
+                "«guardando» y reposo pasan por el hilo principal"
+            );
+            assert!(rec.is_idle());
+        }
+
+        #[test]
+        fn starting_never_hangs_the_main_thread() {
+            let rec = Arc::new(Recorder::default());
+            let events = both_finish(rec.clone(), |rec, main| {
+                // `prepare` también puede esperar al hilo principal (avisos).
+                let ok = start_with(
+                    rec,
+                    || {
+                        native_call(main);
+                        Some(3)
+                    },
+                    || native_call(main),
+                );
+                assert!(ok);
+            });
+            assert_eq!(events, 2);
+            assert_eq!(rec.phase(), Phase::Recording);
+        }
+
+        #[test]
+        fn the_timer_never_hangs_the_main_thread() {
+            let rec = recording(1);
+            let events = both_finish(rec.clone(), |rec, main| {
+                let polled = tick_with(rec, |a| *a + 1, |_| native_call(main));
+                assert_eq!(polled, Some(2));
+            });
+            assert_eq!(events, 1);
+        }
+
+        #[test]
+        fn the_idle_menu_from_a_worker_never_hangs_the_main_thread() {
+            // `rebuild_idle_menu_if_idle` (hilo de la lista de ventanas).
+            let rec = Arc::new(Recorder::default());
+            let events = both_finish(rec, |rec, main| {
+                rec.render(|phase| {
+                    assert_eq!(phase, Phase::Idle);
+                    native_call(main);
+                });
+            });
+            assert_eq!(events, 1);
+        }
+
+        #[test]
+        fn the_event_thread_defers_the_idle_menu_while_a_worker_changes_the_tray() {
+            let rec: Recorder<u8> = Recorder::default();
+            assert_eq!(refresh_idle_with(&rec, || {}), Some(true));
+            rec.render(|_| {
+                let mut ran = false;
+                assert_eq!(refresh_idle_with(&rec, || ran = true), None);
+                assert!(!ran);
+            });
+            let busy = recording(1);
+            assert_eq!(
+                refresh_idle_with(&busy, || panic!("no en reposo")),
+                Some(false)
+            );
+        }
+
+        #[test]
+        fn the_last_tray_change_reflects_the_last_state() {
+            // Un cronómetro que llega tarde (ya se pidió detener) no pisa el menú de «guardando».
+            let rec = recording(1);
+            let polled = rec
+                .transition(|s| matches!(s, RecorderState::Recording(_)))
+                .expect("candado sano");
+            assert!(polled);
+            let _ = rec.transition(|s| s.request_stop());
+            let mut shown = false;
+            rec.render(|phase| shown = phase == Phase::Recording);
+            assert!(!shown);
+            let mut timer_shown = false;
+            assert_eq!(tick_with(&rec, |a| *a, |_| timer_shown = true), None);
+            assert!(!timer_shown);
+        }
     }
 }

@@ -29,7 +29,8 @@ use tauri_plugin_global_shortcut::ShortcutState;
 
 pub struct AppState {
     pub settings_path: PathBuf,
-    pub recorder: Mutex<recorder::RecorderState<recorder::Active>>,
+    /// Grabador; ver en `recorder::Recorder` el protocolo de candados con la bandeja.
+    pub recorder: recorder::Recorder<recorder::Active>,
     pub recording_menu: Mutex<Option<Menu<Wry>>>,
     /// Apps y ventanas del menú «Grabar una app» (se lista fuera del hilo de la interfaz).
     pub windows: Mutex<window_list::WindowCache>,
@@ -88,7 +89,7 @@ fn main() {
         )
         .manage(AppState {
             settings_path,
-            recorder: Mutex::new(recorder::RecorderState::Idle),
+            recorder: recorder::Recorder::default(),
             recording_menu: Mutex::new(None),
             windows: Mutex::new(window_list::WindowCache::default()),
             update: Mutex::new(None),
