@@ -23,6 +23,8 @@ pub struct Active {
     child: Child,
     /// Captura del audio del sistema (Windows); se suelta al terminar la grabación.
     _loopback: Option<ceibo_core::loopback::Loopback>,
+    /// Audio de una sola app (Linux X11, experimental); se suelta al terminar la grabación.
+    _app_audio: Option<ceibo_core::app_audio::AppAudio>,
     output: PathBuf,
     started: Instant,
     alerts: AlertState,
@@ -420,7 +422,7 @@ fn start_named(app: &AppHandle, target: Target, app_name: Option<&str>) {
     // Otro inicio pudo arrancar mientras se probaba la carpeta: este se descarta sin avisar.
     let started = start_with(
         &state.recorder,
-        || prepare_and_spawn(app, &target, &settings, &save),
+        || prepare_and_spawn(app, &target, app_name, &settings, &save),
         || tray::show_recording(app, 0),
     );
     if started {
@@ -437,6 +439,7 @@ fn start_named(app: &AppHandle, target: Target, app_name: Option<&str>) {
 fn prepare_and_spawn(
     app: &AppHandle,
     target: &Target,
+    app_name: Option<&str>,
     settings: &Settings,
     save: &ceibo_core::paths::SaveDir,
 ) -> Option<Active> {
@@ -488,6 +491,28 @@ fn prepare_and_spawn(
             ),
         }
     }
+    // Audio por app (experimental, Linux X11, `ceibo_core::app_audio`): con el flag apagado no
+    // hace nada; sin pid, flujo o pactl/parec se graba el monitor de siempre con una línea de
+    // registro. Nunca impide grabar.
+    let mut app_audio = None;
+    if os == TargetOs::Linux {
+        let (audio, line) = ceibo_core::app_audio::setup(
+            settings.experimental,
+            settings.system_audio,
+            target,
+            app_name,
+            &ceibo_core::app_audio::Tools::system(),
+            ceibo_core::requirements::is_installed,
+            ceibo_core::windows::list_windows,
+        );
+        if let Some(line) = line {
+            eprintln!("{line}");
+        }
+        if let Some(a) = &audio {
+            req.system_audio_input = Some(a.input());
+        }
+        app_audio = audio;
+    }
     let plan = match build_record_plan(&req, os) {
         Ok(p) => p,
         Err(e) => {
@@ -516,6 +541,7 @@ fn prepare_and_spawn(
         Ok(child) => Some(Active {
             child,
             _loopback: loopback,
+            _app_audio: app_audio,
             output,
             started: Instant::now(),
             alerts: AlertState::default(),
