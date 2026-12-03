@@ -1,34 +1,61 @@
 #!/usr/bin/env bash
 # check-cover.sh — does `x11grab -window_id` capture a window's own content
-# when another window covers it? (Linux X11 only; no sudo.)
+# when another window covers it? (Linux X11 only; no sudo.) See usage() below.
 #
-# It opens two solid-colour windows (xterm, or python3 + Tkinter as fallback),
-# the BACK one blue (#2040a0) and the COVER one magenta (#ff00ff) partly on top,
-# records ~2 s of the BACK window with the capture arguments ceibo-app uses,
-# extracts one frame and counts magenta pixels inside it.
-#
-# Exit codes: 0 PASS, 1 FAIL, 2 prerequisites missing.
-# Usage: check-cover.sh [--print-plan | --self-test]
-#
-# Keep CAPTURE_ARGS in sync with Source/Desktop/crates/ceibo-core/src/record.rs
-# (TargetOs::Linux, Target::Window): -f x11grab -framerate <fps> -window_id <id> -i <display>
+# CAPTURE_ARGS (built by set_capture_args) mirrors the window capture of
+# Source/Desktop/crates/ceibo-core/src/record.rs (TargetOs::Linux, Target::Window):
+# -f x11grab -framerate <fps> -window_id <id> -i <display>. Keep the two in sync;
+# both the real ffmpeg run and --print-plan use CAPTURE_ARGS.
 set -u
 
 FPS=30
 SECONDS_TO_RECORD=2
 BACK_COLOR="#2040a0"
 COVER_COLOR="#ff00ff"
-# Fraction (percent) of sampled pixels that must be magenta to call it covered.
+# Percent of sampled pixels that must be magenta to call the capture covered.
 COVER_THRESHOLD_PERCENT=5
+# Percent of sampled pixels that must be the back window's blue for a usable capture.
+BACK_THRESHOLD_PERCENT=50
+COMPOSITOR_PROCS="picom compton gnome-shell kwin_x11 kwin xfwm4 mutter marco compiz"
+
+usage() {
+  cat <<EOF
+Usage: check-cover.sh [--print-plan | --self-test | --help]
+
+Opens two solid-colour windows (xterm, or python3 + Tkinter as fallback): the
+BACK one blue ($BACK_COLOR) and the COVER one magenta ($COVER_COLOR) partly on
+top, records ~${SECONDS_TO_RECORD} s of the BACK window with the capture arguments
+ceibo-app uses, extracts one frame and classifies its pixels.
+
+Exit codes:
+  0 PASS  the frame is mostly the back window's blue and has no cover magenta
+  1 FAIL  the cover's magenta appears in the frame
+  2       prerequisites missing, or capture unusable (empty/black/garbage frame)
+  130/143 interrupted (INT/TERM)
+
+  --print-plan  print what would run (nothing is run)
+  --self-test   test the pixel classifier offline
+EOF
+}
+
+# set_capture_args WINDOW_ID DISPLAY OUTPUT -> fills the CAPTURE_ARGS array.
+set_capture_args() {
+  CAPTURE_ARGS=(-y -f x11grab -framerate "$FPS" -window_id "$1" -i "$2" -t "$SECONDS_TO_RECORD" "$3")
+}
 
 # is_cover_pixel R G B -> 0 when the pixel is close to the cover colour (#ff00ff).
 is_cover_pixel() {
   [ "$1" -ge 200 ] && [ "$2" -le 60 ] && [ "$3" -ge 200 ]
 }
 
-# classify_pixels "R G B R G B ..." -> prints "covered" or "clean".
+# is_back_pixel R G B -> 0 when the pixel is close to the back colour (#2040a0).
+is_back_pixel() {
+  [ "$1" -le 80 ] && [ "$2" -ge 30 ] && [ "$2" -le 110 ] && [ "$3" -ge 120 ] && [ "$3" -le 210 ]
+}
+
+# classify_pixels "R G B R G B ..." -> prints "covered", "back" or "unusable".
 classify_pixels() {
-  local total=0 cover=0 r g b
+  local total=0 cover=0 back=0 r g b
   # shellcheck disable=SC2086
   set -- $1
   while [ "$#" -ge 3 ]; do
@@ -36,55 +63,68 @@ classify_pixels() {
     shift 3
     total=$((total + 1))
     if is_cover_pixel "$r" "$g" "$b"; then cover=$((cover + 1)); fi
+    if is_back_pixel "$r" "$g" "$b"; then back=$((back + 1)); fi
   done
-  if [ "$total" -gt 0 ] && [ $((cover * 100)) -ge $((total * COVER_THRESHOLD_PERCENT)) ]; then
+  if [ "$total" -eq 0 ]; then
+    echo unusable
+  elif [ $((cover * 100)) -ge $((total * COVER_THRESHOLD_PERCENT)) ]; then
     echo covered
+  elif [ $((back * 100)) -ge $((total * BACK_THRESHOLD_PERCENT)) ]; then
+    echo back
   else
-    echo clean
+    echo unusable
   fi
 }
 
 self_test() {
-  local fails=0 got
-  got=$(classify_pixels "32 64 160 32 64 160 32 64 160 32 64 160")
-  [ "$got" = clean ] || { echo "not ok: all back pixels -> $got"; fails=1; }
-  got=$(classify_pixels "32 64 160 255 0 255 32 64 160 32 64 160")
-  [ "$got" = covered ] || { echo "not ok: one cover pixel in four -> $got"; fails=1; }
-  got=$(classify_pixels "250 10 245 250 10 245")
-  [ "$got" = covered ] || { echo "not ok: near-magenta -> $got"; fails=1; }
-  got=$(classify_pixels "255 255 255 0 0 0")
-  [ "$got" = clean ] || { echo "not ok: white/black -> $got"; fails=1; }
-  got=$(classify_pixels "")
-  [ "$got" = clean ] || { echo "not ok: empty -> $got"; fails=1; }
+  local fails=0 got blue4="32 64 160 32 64 160 32 64 160 32 64 160"
+  check() { # expected label pixels
+    got=$(classify_pixels "$3")
+    [ "$got" = "$1" ] || { echo "not ok: $2 -> $got (want $1)"; fails=1; }
+  }
+  check unusable "empty input" ""
+  check unusable "all black" "0 0 0 0 0 0 0 0 0 0 0 0"
+  check unusable "all white" "255 255 255 255 255 255"
+  check back "blue only" "$blue4"
+  check covered "magenta only" "255 0 255 255 0 255"
+  check covered "near-magenta" "250 10 245 250 10 245"
+  check covered "one cover pixel in four (mixed blue/magenta)" "32 64 160 255 0 255 32 64 160 32 64 160"
+  check back "mixed: mostly blue, one black" "32 64 160 32 64 160 32 64 160 0 0 0"
+  check unusable "mixed: blue minority, rest black" "32 64 160 0 0 0 0 0 0 0 0 0"
   if [ "$fails" -eq 0 ]; then echo "self-test: ok"; fi
   return "$fails"
 }
 
 print_plan() {
+  local CAPTURE_ARGS
+  set_capture_args "<back-id>" '$DISPLAY' "<tmp>/back.mkv"
   cat <<EOF
 Plan (nothing is run):
 1. Check DISPLAY is set and not a Wayland-only session; need ffmpeg, xwininfo, xdotool,
    and xterm or python3 with Tkinter. Missing -> message, exit 2.
-2. Report compositor context: xprop -root _NET_SUPPORTING_WM_CHECK (WM name),
-   xprop -root _NET_WM_CM_S0 owner via xprop -root / pgrep picom|compton|gnome-shell|kwin_x11|kwin|xfwm4|mutter|marco.
+2. Report compositor context: window manager name from xprop -root _NET_SUPPORTING_WM_CHECK
+   (+ xprop -id <wm> _NET_WM_NAME), and running compositing-capable processes via
+   pgrep -x for: $COMPOSITOR_PROCS.
 3. Open BACK window (bg $BACK_COLOR, 600x400+100+100, title ceibo-cover-back).
 4. Open COVER window (bg $COVER_COLOR, 300x200+250+200, title ceibo-cover-front), raise it.
 5. Record the BACK window:
-   ffmpeg -y -f x11grab -framerate $FPS -window_id <back-id> -i \$DISPLAY -t $SECONDS_TO_RECORD <tmp>/back.mkv
+   ffmpeg ${CAPTURE_ARGS[*]}
 6. Extract the frame at 1 s, scale to 32x32, read rgb24 pixels.
 7. If >= ${COVER_THRESHOLD_PERCENT}% of pixels are near $COVER_COLOR:
-   print "FAIL: the cover appears in the capture" (exit 1), else
-   print "PASS: window content captured despite the cover" (exit 0).
-8. Close both windows and delete the temp directory.
+     "FAIL: the cover appears in the capture" (exit 1);
+   else if >= ${BACK_THRESHOLD_PERCENT}% are near $BACK_COLOR:
+     "PASS: window content captured despite the cover" (exit 0);
+   else "capture unusable" (exit 2).
+8. Close both windows and delete the temp directory (on exit; INT/TERM exit 130/143).
 EOF
 }
 
 case "${1:-}" in
   --print-plan) print_plan; exit 0 ;;
   --self-test) self_test; exit $? ;;
-  -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
+  -h|--help) usage; exit 0 ;;
   "") ;;
-  *) echo "unknown option: $1" >&2; exit 2 ;;
+  *) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
 esac
 
 missing() { echo "Missing prerequisite: $1"; exit 2; }
@@ -117,7 +157,7 @@ else
   echo "Window manager: unknown (xprop not installed)"
 fi
 compositor=""
-for p in picom compton gnome-shell kwin_x11 kwin xfwm4 mutter marco compiz; do
+for p in $COMPOSITOR_PROCS; do
   if pgrep -x "$p" >/dev/null 2>&1; then compositor="$compositor $p"; fi
 done
 echo "Compositing-capable processes:${compositor:- none}"
@@ -129,7 +169,9 @@ cleanup() {
   for pid in $PIDS; do kill "$pid" >/dev/null 2>&1; done
   rm -rf "$TMP"
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 open_window() { # title colour geometry(WxH+X+Y)
   if [ "$WINDOW_TOOL" = xterm ]; then
@@ -164,9 +206,8 @@ sleep 1
 echo "Back window $back_id, cover window $front_id"
 xwininfo -id "$back_id" | grep -E 'Absolute|Width|Height|Map State'
 
-# Same capture arguments as record.rs (Linux, Target::Window).
-if ! ffmpeg -hide_banner -loglevel error -y -f x11grab -framerate "$FPS" -window_id "$back_id" \
-    -i "$DISPLAY" -t "$SECONDS_TO_RECORD" "$TMP/back.mkv"; then
+set_capture_args "$back_id" "$DISPLAY" "$TMP/back.mkv"
+if ! ffmpeg -hide_banner -loglevel error "${CAPTURE_ARGS[@]}"; then
   echo "ffmpeg capture failed"; exit 2
 fi
 if ! ffmpeg -hide_banner -loglevel error -y -ss 1 -i "$TMP/back.mkv" -frames:v 1 \
@@ -175,9 +216,8 @@ if ! ffmpeg -hide_banner -loglevel error -y -ss 1 -i "$TMP/back.mkv" -frames:v 1
 fi
 pixels=$(od -An -v -tu1 "$TMP/frame.rgb" | tr -s ' \n' ' ')
 
-if [ "$(classify_pixels "$pixels")" = covered ]; then
-  echo "FAIL: the cover appears in the capture"
-  exit 1
-fi
-echo "PASS: window content captured despite the cover"
-exit 0
+case "$(classify_pixels "$pixels")" in
+  covered) echo "FAIL: the cover appears in the capture"; exit 1 ;;
+  back) echo "PASS: window content captured despite the cover"; exit 0 ;;
+  *) echo "capture unusable: the frame is not the back window ($BACK_COLOR); empty, black or garbage"; exit 2 ;;
+esac
