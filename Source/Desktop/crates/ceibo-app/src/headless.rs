@@ -165,7 +165,7 @@ fn set_setting(key: &str, value: &str) -> Result<(), Failure> {
     Ok(())
 }
 
-/// `{"current","latest","available","url"}`; sin `gh` con sesión `latest` y `url` son null.
+/// `{"current","latest","available","url"}`; si no se pudo consultar (sin `curl`, 403/429, sin red) `latest` y `url` son null.
 fn update_json() -> String {
     let current = ceibo_core::update::current_version();
     let latest = ceibo_core::update::fetch_latest();
