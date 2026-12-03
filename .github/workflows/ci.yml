@@ -184,12 +184,43 @@ jobs:
       - name: brew audit
         run: brew audit --strict --formula ceibo/local/ceibo-cap
       - name: brew install
-        run: brew install --formula ceibo/local/ceibo-cap
+        # Bounded retry (3 attempts, 10s/20s sleeps) for transient download failures only.
+        run: |
+          set -euo pipefail
+          retry() {
+            local attempt=1 max=3 rc
+            until "$@"; do
+              rc=$?
+              if [ "$attempt" -ge "$max" ]; then
+                echo "::error::failed after $max attempts (exit $rc): $*"
+                return "$rc"
+              fi
+              echo "::warning::attempt $attempt/$max failed (exit $rc): $*; retrying in $((attempt * 10))s"
+              sleep "$((attempt * 10))"
+              attempt=$((attempt + 1))
+            done
+          }
+          retry brew install --formula ceibo/local/ceibo-cap
       - name: Host runtime libraries (the formula's caveats leave them to the user)
         # Runtime counterparts of the -dev packages in the rust job (libxdo-dev -> libxdo3).
+        # Bounded retry (3 attempts, 10s/20s sleeps) for transient mirror failures only.
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3 ffmpeg x11-utils
+          set -euo pipefail
+          retry() {
+            local attempt=1 max=3 rc
+            until "$@"; do
+              rc=$?
+              if [ "$attempt" -ge "$max" ]; then
+                echo "::error::failed after $max attempts (exit $rc): $*"
+                return "$rc"
+              fi
+              echo "::warning::attempt $attempt/$max failed (exit $rc): $*; retrying in $((attempt * 10))s"
+              sleep "$((attempt * 10))"
+              attempt=$((attempt + 1))
+            done
+          }
+          retry sudo apt-get update
+          retry sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3 ffmpeg x11-utils
       - name: brew test
         run: brew test ceibo/local/ceibo-cap
       - name: brew linkage (report; host libraries are expected)
