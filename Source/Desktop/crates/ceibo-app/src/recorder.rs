@@ -24,6 +24,9 @@ pub struct Active {
     child: Child,
     /// Captura del audio del sistema (Windows); se suelta al terminar la grabación.
     _loopback: Option<ceibo_core::loopback::Loopback>,
+    /// Captura de la ventana con Windows Graphics Capture (Windows, experimental); se suelta al
+    /// terminar la grabación.
+    _window_video: Option<ceibo_core::wgc_logic::WindowCapture>,
     output: PathBuf,
     started: Instant,
     alerts: AlertState,
@@ -504,6 +507,22 @@ fn prepare_and_spawn(
             ),
         }
     }
+    // Sin el ajuste experimental no hace nada: gdigrab, sin ninguna línea.
+    let mut window_video = None;
+    if os == TargetOs::Windows {
+        let (capture, note) = ceibo_core::wgc_logic::start_window_video(
+            settings.experimental,
+            target,
+            req.settings.fps,
+        );
+        if let Some(note) = note {
+            eprintln!("ceibo: {note}");
+        }
+        if let Some(c) = capture {
+            c.apply(&mut req);
+            window_video = Some(c);
+        }
+    }
     let plan = match build_record_plan(&req, os) {
         Ok(p) => p,
         Err(e) => {
@@ -532,6 +551,7 @@ fn prepare_and_spawn(
         Ok(child) => Some(Active {
             child,
             _loopback: loopback,
+            _window_video: window_video,
             output,
             started: Instant::now(),
             alerts: AlertState::default(),

@@ -1,13 +1,15 @@
 //! Reglas del crate que no puede comprobar el compilador.
 //!
-//! 1. `unsafe` solo en `src/loopback_process.rs` (COM del loopback de proceso de Windows), que
-//!    debe permitirlo a nivel de archivo. Excepción local a `unsafe_code = "forbid"`.
+//! 1. `unsafe` solo en `src/loopback_process.rs` (COM del loopback de proceso de Windows) y
+//!    `src/wgc.rs` (Windows Graphics Capture + D3D11), que deben permitirlo a nivel de archivo.
+//!    Excepciones locales a `unsafe_code = "forbid"`; la parte pura de WGC vive en
+//!    `src/wgc_logic.rs`, sin `unsafe`.
 //! 2. `[lints]` de ceibo-core es la copia de `[workspace.lints]` salvo `unsafe_code` = "deny".
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-const ALLOWED: &str = "loopback_process.rs";
+const ALLOWED: [&str; 2] = ["loopback_process.rs", "wgc.rs"];
 
 fn manifest_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -158,16 +160,8 @@ fn the_scanner_handles_byte_strings_and_byte_chars() {
     assert!(has_unsafe("let abr = 1; let s = abr; unsafe {}"));
 }
 
-#[test]
-fn unsafe_only_in_the_process_loopback_file() {
-    let src = manifest_dir().join("src");
-    let allowed = src.join(ALLOWED);
-    let text = std::fs::read_to_string(&allowed).expect("existe src/loopback_process.rs");
-    assert!(
-        text.lines().any(|l| l.trim() == "#![allow(unsafe_code)]"),
-        "{ALLOWED} debe permitir unsafe a nivel de archivo"
-    );
-    // Todo el crate: src, tests, build.rs, benches, examples.
+/// Archivos del crate donde se busca `unsafe`: src, tests, build.rs, benches, examples.
+fn crate_files() -> Vec<PathBuf> {
     let mut files = Vec::new();
     for d in ["src", "tests", "benches", "examples"] {
         rust_files(&manifest_dir().join(d), &mut files);
@@ -176,16 +170,62 @@ fn unsafe_only_in_the_process_loopback_file() {
     if build.exists() {
         files.push(build);
     }
-    let bad: Vec<_> = files
+    files
+}
+
+/// Archivos con `unsafe` que no están en `allowed`.
+fn unsafe_outside(files: &[PathBuf], allowed: &[PathBuf]) -> Vec<String> {
+    files
         .iter()
-        .filter(|p| **p != allowed)
+        .filter(|p| !allowed.contains(p))
         .filter(|p| has_unsafe(&std::fs::read_to_string(p).expect("read")))
         .map(|p| p.display().to_string())
-        .collect();
+        .collect()
+}
+
+/// Falta el archivo permitido o no tiene `#![allow(unsafe_code)]` a nivel de archivo.
+fn allowed_problems(dir: &Path, allowed: &[&str]) -> Vec<String> {
+    allowed
+        .iter()
+        .filter_map(|name| match std::fs::read_to_string(dir.join(name)) {
+            Err(_) => Some(format!("{name}: falta el archivo")),
+            Ok(t) if !t.lines().any(|l| l.trim() == "#![allow(unsafe_code)]") => Some(format!(
+                "{name}: falta #![allow(unsafe_code)] a nivel de archivo"
+            )),
+            Ok(_) => None,
+        })
+        .collect()
+}
+
+#[test]
+fn unsafe_only_in_the_two_allowed_files() {
+    let src = manifest_dir().join("src");
+    let problems = allowed_problems(&src, &ALLOWED);
+    assert!(problems.is_empty(), "{problems:?}");
+    let allowed: Vec<PathBuf> = ALLOWED.iter().map(|n| src.join(n)).collect();
+    let bad = unsafe_outside(&crate_files(), &allowed);
     assert!(
         bad.is_empty(),
-        "unsafe (o allow(unsafe_code)) fuera de {ALLOWED}: {bad:?}"
+        "unsafe (o allow(unsafe_code)) fuera de {ALLOWED:?}: {bad:?}"
     );
+}
+
+#[test]
+fn the_policy_detects_unsafe_elsewhere_and_missing_or_unallowed_files() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let p = |n: &str| dir.path().join(n);
+    std::fs::write(p("a.rs"), "#![allow(unsafe_code)]\nfn f() { unsafe {} }\n").expect("a");
+    std::fs::write(p("b.rs"), "fn g() {}\n").expect("b");
+    std::fs::write(p("c.rs"), "fn h() { unsafe {} }\n").expect("c");
+    // `a.rs` está permitido; `c.rs` tiene unsafe sin permiso; `b.rs` no lo tiene.
+    let files = vec![p("a.rs"), p("b.rs"), p("c.rs")];
+    let bad = unsafe_outside(&files, &[p("a.rs")]);
+    assert_eq!(bad.len(), 1);
+    assert!(bad[0].ends_with("c.rs"));
+    assert!(allowed_problems(dir.path(), &["a.rs"]).is_empty());
+    // Sin el permiso a nivel de archivo, o con el archivo ausente, se informa.
+    assert_eq!(allowed_problems(dir.path(), &["b.rs"]).len(), 1);
+    assert_eq!(allowed_problems(dir.path(), &["a.rs", "nada.rs"]).len(), 1);
 }
 
 /// `tabla.lint` → valor, de las secciones `[<prefix>.<tabla>]` (lector de líneas mínimo).

@@ -128,6 +128,22 @@ fn record(opts: &RecordOpts) -> Result<(), Failure> {
             eprintln!("Aviso: {warning}");
         }
     }
+    // Windows Graphics Capture (experimental): sin el ajuste no hace nada y se usa gdigrab.
+    let mut window_video = None;
+    if os == TargetOs::Windows {
+        let (capture, note) = ceibo_core::wgc_logic::start_window_video(
+            req.settings.experimental,
+            &req.target,
+            req.settings.fps,
+        );
+        if let Some(note) = note {
+            eprintln!("ceibo: {note}");
+        }
+        if let Some(c) = capture {
+            c.apply(&mut req);
+            window_video = Some(c);
+        }
+    }
     let plan = build_record_plan(&req, os).map_err(|e| Failure::Invalid(e.to_string()))?;
     for w in &plan.warnings {
         eprintln!("Aviso: {w}");
@@ -142,7 +158,7 @@ fn record(opts: &RecordOpts) -> Result<(), Failure> {
     })?;
     println!("Grabando… presiona Enter para detener.");
     let waited = process_wait::wait_for_stop(&mut child, opts.seconds);
-    match waited.and_then(|()| process::stop_gracefully(&mut child)) {
+    let result = match waited.and_then(|()| process::stop_gracefully(&mut child)) {
         Ok(true) => {
             println!("Grabación guardada: {}", output.display());
             Ok(())
@@ -151,7 +167,9 @@ fn record(opts: &RecordOpts) -> Result<(), Failure> {
             "ffmpeg terminó con error; el archivo puede faltar o estar incompleto.".into(),
         )),
         Err(e) => Err(Failure::Runtime(format!("Error al detener ffmpeg: {e}"))),
-    }
+    };
+    drop(window_video);
+    result
 }
 
 fn set_setting(key: &str, value: &str) -> Result<(), Failure> {
