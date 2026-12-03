@@ -5,6 +5,7 @@ pub mod alerts;
 pub mod dshow;
 pub mod loopback;
 pub mod paths;
+pub mod portal;
 pub mod process;
 pub mod quality;
 pub mod record;
