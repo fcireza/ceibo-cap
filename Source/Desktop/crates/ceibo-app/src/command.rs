@@ -33,7 +33,7 @@ pub struct RecordOpts {
 }
 
 /// Uso de `ceibo-app settings` con las claves de `set` (ver `setting_keys::apply_setting`).
-pub const SETTINGS_USAGE: &str = "Uso: ceibo-app settings [set <clave> <valor>]. Claves: quality, resolution, fps, codec, audio, system-audio, mic, notify-saved, notify-start, notify-disk, notify-big, notify-big-gb, launch-at-login, auto-update, reveal-on-stop, shortcut, appearance, save-dir (ruta completa; \"\" vuelve a la carpeta por defecto).";
+pub const SETTINGS_USAGE: &str = "Uso: ceibo-app settings [set <clave> <valor>]. Claves: quality, resolution, fps, codec, audio, system-audio, mic, notify-saved, notify-start, notify-disk, notify-big, notify-big-gb, launch-at-login, auto-update, reveal-on-stop, experimental, shortcut, appearance, save-dir (ruta completa; \"\" vuelve a la carpeta por defecto).";
 
 /// ¿El primer argumento nombra un subcomando? (`--settings` sigue siendo la ventana de Ajustes.)
 pub fn is_subcommand(args: &[String]) -> bool {

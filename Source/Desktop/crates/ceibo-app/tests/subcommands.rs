@@ -743,10 +743,38 @@ fn settings_set_save_dir_rejected_without_a_file_writes_nothing() {
 }
 
 #[test]
+fn settings_set_experimental_persists_and_rejects_invalid() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let s = dir.path().join("s.json");
+    let o = run(&s, &["settings"]);
+    assert!(out(&o).contains("\"experimental\": false"));
+    let o = run(&s, &["settings", "set", "experimental", "quizás"]);
+    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(err(&o), "Error: Valor inválido «quizás»: usa on u off\n");
+    assert!(out(&o).is_empty());
+    assert!(!s.exists());
+    for (v, want) in [("true", true), ("off", false), ("sí", true), ("0", false)] {
+        let o = run(&s, &["settings", "set", "experimental", v]);
+        assert_eq!(o.status.code(), Some(0), "{v}");
+        assert_eq!(out(&o), format!("Ajuste guardado: experimental = {v}\n"));
+        let o = run(&s, &["settings"]);
+        assert!(
+            out(&o).contains(&format!("\"experimental\": {want}")),
+            "{v}"
+        );
+    }
+    let before = std::fs::read_to_string(&s).expect("read");
+    let o = run(&s, &["settings", "set", "experimental", "x"]);
+    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(std::fs::read_to_string(&s).expect("read"), before);
+}
+
+#[test]
 fn settings_usage_lists_the_keys_including_save_dir() {
     let dir = tempfile::tempdir().expect("tmp");
     let o = run(&dir.path().join("s.json"), &["settings", "otra"]);
     assert_eq!(o.status.code(), Some(2));
     assert!(err(&o).starts_with("Error: Uso: ceibo-app settings [set <clave> <valor>]."));
     assert!(err(&o).contains("save-dir (ruta completa;"));
+    assert!(err(&o).contains("reveal-on-stop, experimental, shortcut,"));
 }

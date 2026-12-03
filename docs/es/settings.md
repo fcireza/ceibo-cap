@@ -39,6 +39,10 @@ Si la carpeta elegida se borra, se desmonta o no se puede escribir, Ceibo Cap gr
 
 Los interruptores **Audio del sistema** y **Micrófono** del menú son atajos a los mismos ajustes.
 
+## Experimental (Windows y Linux)
+
+La última sección de Ajustes, **Experimental** (plegada), tiene un interruptor **apagado por defecto**. Activará funciones que **no se verificaron en máquinas reales** y pueden fallar o dejar grabaciones vacías: audio por app, ventana tapada en Windows y captura de Wayland. Ninguna existe todavía: la sección las lista como «próximamente», así que activarlo hoy no cambia nada. Sin ventana: `ceibo-app settings set experimental on|off` (los mismos valores que los demás interruptores; otro valor sale con código 2). Se guarda como `experimental` (Windows y Linux; un valor que no es booleano se lee como apagado). macOS no tiene este ajuste.
+
 ## Permisos (macOS)
 
 Al abrirse por primera vez, Ceibo Cap pide los permisos que necesita, en secuencia: **Grabación de pantalla**, **Micrófono** y **Notificaciones**. El aviso de pantalla no espera tu respuesta: Ceibo Cap la espera hasta 60 s (o hasta que la des) antes de pedir el micrófono, y después las notificaciones. Un permiso denegado no se vuelve a pedir (macOS lo ignora). Si falta alguno, Ajustes muestra arriba el bloque **Faltan permisos**, solo con una fila y un botón **Abrir Ajustes** por permiso (sin párrafo explicativo), que abre el panel correspondiente de Ajustes del Sistema. El micrófono solo se lista si activaste la opción **Micrófono**. El bloque se actualiza al abrir Ajustes y al volver a la app, y desaparece cuando están todos. Mientras falta un permiso, los ajustes que dependen de él están ocultos: sin **Grabación de pantalla**, las secciones **Calidad**, **Sonido** y **Video** (el selector Claro/Auto/Oscuro siempre se ve); sin permiso de **Micrófono**, la fila **Micrófono**; sin **Notificaciones**, esa sección. En el menú, **Audio del sistema** se oculta sin **Grabación de pantalla** y **Micrófono** sin su permiso. Vuelven a aparecer cuando lo das; ocultar nunca cambia los valores guardados. Windows y Linux no piden permisos del sistema.

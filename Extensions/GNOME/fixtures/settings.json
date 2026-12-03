@@ -17,5 +17,6 @@
   "revealOnStop": true,
   "shortcut": "Ctrl+Alt+R",
   "saveDir": "",
+  "experimental": false,
   "notifiedVersion": ""
 }

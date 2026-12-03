@@ -106,7 +106,7 @@ test('contrato settings: salida completa por defecto', () => {
     assert.deepEqual(s, {
         resolution: 'original', fps: 30, codec: 'h264', audio: 'high', systemAudio: true, mic: false,
         lastTarget: 'screen', notifySaved: true, notifyStart: false, notifyDisk: true, notifyBig: true,
-        notifyBigGb: 5, launchAtLogin: false, appearance: 'auto', autoUpdate: false, revealOnStop: true, shortcut: 'Ctrl+Alt+R', saveDir: '', notifiedVersion: '',
+        notifyBigGb: 5, launchAtLogin: false, appearance: 'auto', autoUpdate: false, revealOnStop: true, shortcut: 'Ctrl+Alt+R', saveDir: '', experimental: false, notifiedVersion: '',
     });
     assert.deepEqual(notifyFlags(s), {notifyStart: false, notifySaved: true, notifyBig: true, notifyBigGb: 5, notifyDisk: true, revealOnStop: true});
 });
