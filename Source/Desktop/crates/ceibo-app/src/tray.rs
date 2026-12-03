@@ -143,18 +143,15 @@ fn rebuild_idle_menu(app: &AppHandle) {
     }
 }
 
-/// Como `rebuild_idle_menu`, pero solo si sigue en reposo y con el bloqueo del grabador tomado
-/// mientras se cambia el menú: `recorder::start` también cambia el menú con ese bloqueo, así que
-/// el menú de reposo nunca puede pisar al de grabación (comprobar y actuar sin bloqueo dejaba
-/// ese hueco). `idle_menu` y `set_menu` no bloquean el grabador.
+/// Como `rebuild_idle_menu`, pero solo si sigue en reposo al cambiar el menú (hilo de trabajo):
+/// `Recorder::render` ordena este cambio con los de grabar/detener, así que el menú de reposo nunca
+/// pisa al de grabación, y no tiene tomado el estado del grabador (ver `recorder::Recorder`).
 fn rebuild_idle_menu_if_idle(app: &AppHandle) {
-    let state = app.state::<AppState>();
-    let Ok(guard) = state.recorder.lock() else {
-        return;
-    };
-    if guard.is_idle() {
-        rebuild_idle_menu(app);
-    }
+    app.state::<AppState>().recorder.render(|phase| {
+        if phase == recorder::Phase::Idle {
+            rebuild_idle_menu(app);
+        }
+    });
 }
 
 /// Lista las apps y ventanas en un hilo aparte (nunca bloquea la interfaz) y, si la lista cambió y
@@ -203,18 +200,23 @@ pub fn refresh_windows_async(app: &AppHandle) {
 
 /// Reconstruye el menú en reposo (tras cambiar ajustes); no toca el de grabación. También pide
 /// una lista de ventanas nueva (en segundo plano).
+/// Se llama desde el hilo de eventos: nunca espera. Si otro hilo está cambiando la bandeja, se
+/// rehace en un hilo de trabajo cuando termine.
 pub fn refresh_idle_menu(app: &AppHandle) {
-    if !recorder::is_idle(app) {
-        return;
+    match recorder::refresh_idle_with(&app.state::<AppState>().recorder, || rebuild_idle_menu(app))
+    {
+        Some(false) => return,
+        Some(true) => {}
+        None => {
+            let app = app.clone();
+            std::thread::spawn(move || rebuild_idle_menu_if_idle(&app));
+        }
     }
-    rebuild_idle_menu(app);
     refresh_windows_async(app);
 }
 
-/// Pone el menú de reposo SIN consultar el estado del grabador: quien llama ya tiene bloqueado
-/// `AppState::recorder` (`std::sync::Mutex` no es reentrante), así que volver a bloquearlo aquí
-/// dejaría la aplicación colgada. Para el resto de los casos usa `refresh_idle_menu`.
-/// (`refresh_windows_async` no toca el grabador: lo hace en su hilo.)
+/// Pone el menú de reposo SIN consultar el estado: lo llama `recorder::stop_blocking` dentro de
+/// `Recorder::render`, que ya comprobó el reposo. Para el resto de los casos usa `refresh_idle_menu`.
 pub fn show_idle(app: &AppHandle) {
     rebuild_idle_menu(app);
     refresh_windows_async(app);
@@ -247,10 +249,15 @@ pub fn show_recording(app: &AppHandle, secs: u64) {
 
 /// Actualiza el texto «Detener grabación  mm:ss» y el tooltip sin rehacer el menú.
 pub fn update_timer(app: &AppHandle, secs: u64, tip: &str) {
-    if let Ok(slot) = app.state::<AppState>().recording_menu.lock() {
-        if let Some(MenuItemKind::MenuItem(i)) = slot.as_ref().and_then(|m| m.get(ID_STOP)) {
-            let _ = i.set_text(crate::menu_model::stop_label(secs));
-        }
+    // Se copia el ítem y se suelta el candado antes de `set_text` (que espera al hilo principal).
+    let item = app
+        .state::<AppState>()
+        .recording_menu
+        .lock()
+        .ok()
+        .and_then(|slot| slot.as_ref().and_then(|m| m.get(ID_STOP)));
+    if let Some(MenuItemKind::MenuItem(i)) = item {
+        let _ = i.set_text(crate::menu_model::stop_label(secs));
     }
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         let _ = tray.set_tooltip(Some(tip));
@@ -281,12 +288,13 @@ pub fn apply_appearance(app: &AppHandle, appearance: Appearance) {
 fn set_appearance(app: &AppHandle, appearance: Appearance) {
     toggle_setting(app, |s| s.appearance = appearance);
     apply_appearance(app, appearance);
-    let state = app.state::<AppState>();
-    let slot = state.recording_menu.lock().ok();
-    let sub = slot
-        .as_ref()
-        .and_then(|m| m.as_ref())
-        .and_then(|m| m.get(ID_APPEARANCE));
+    // Copia y suelta el candado antes de tocar el menú (mismo criterio que `update_timer`).
+    let sub = app
+        .state::<AppState>()
+        .recording_menu
+        .lock()
+        .ok()
+        .and_then(|slot| slot.as_ref().and_then(|m| m.get(ID_APPEARANCE)));
     if let Some(MenuItemKind::Submenu(sub)) = sub {
         for (a, key, _) in crate::menu_model::APPEARANCES {
             if let Some(MenuItemKind::Check(c)) = sub.get(&format!("{ID_APPEARANCE_PREFIX}{key}")) {
