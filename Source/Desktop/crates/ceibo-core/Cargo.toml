@@ -13,9 +13,26 @@ sha2 = "0.10"
 
 [target.'cfg(windows)'.dependencies]
 cpal = "0.15"
+# Loopback de proceso (audio por app, experimental). La misma versión que ya usa cpal 0.15: no
+# suma crates al Cargo.lock, solo funciones (las que cpal ya activa más `Win32_System_Com`).
+windows = { version = "0.54", features = [
+    "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_Security",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Threading",
+] }
 
 [dev-dependencies]
 tempfile = "3"
 
-[lints]
-workspace = true
+# Copia de `[workspace.lints]` (unsafe_code = "forbid", clippy unwrap_used = "warn") con una
+# sola diferencia: `unsafe_code` es "deny" para que el módulo COM del loopback de proceso
+# (`src/loopback_process.rs`, solo Windows) pueda permitirlo localmente. Una prueba
+# (`tests/policy.rs`) falla si `unsafe` aparece en otro lugar.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+unwrap_used = "warn"
