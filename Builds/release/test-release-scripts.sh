@@ -75,12 +75,16 @@ echo r > "$a/ceibo-3.0.0-linux-aarch64.tar.gz"
 "$here/check-release-assets.sh" "$a" 3.0.0 --linux-arm >/dev/null || { echo "gate failed on a complete arm-only release" >&2; exit 1; }
 expect_fail "unexpected asset: ceibo-3.0.0-linux-aarch64.tar.gz" "$a" 3.0.0              # arm file while BUILD_LINUX_ARM is off
 expect_fail "no asset matching ceibo-3.0.0-gnome-extension.zip" "$a" 3.0.0 --linux --linux-arm
-echo l > "$a/ceibo-3.0.0-linux-x86_64.tar.gz"; echo e > "$a/ceibo-3.0.0-gnome-extension.zip"
+# --linux expects exactly the x86_64 package: an aarch64 one never stands in for it.
+echo e > "$a/ceibo-3.0.0-gnome-extension.zip"; "$here/release-checksums.sh" "$a" >/dev/null
+expect_fail "no asset matching ceibo-3.0.0-linux-x86_64.tar.gz" "$a" 3.0.0 --linux --linux-arm   # only aarch64 present
+expect_fail "no asset matching ceibo-3.0.0-linux-x86_64.tar.gz" "$a" 3.0.0 --linux               # --linux alone, only aarch64
+echo l > "$a/ceibo-3.0.0-linux-x86_64.tar.gz"
 "$here/release-checksums.sh" "$a" >/dev/null
 out="$("$here/check-release-assets.sh" "$a" 3.0.0 --linux --linux-arm)" || { echo "gate failed on a complete linux+arm release" >&2; exit 1; }
-[ "$out" = "release gate: 6 expected assets present and verified." ] || { echo "linux+arm: arm asset counted twice: $out" >&2; exit 1; }
+[ "$out" = "release gate: 6 expected assets present and verified." ] || { echo "linux+arm: wrong asset count: $out" >&2; exit 1; }
 rm "$a/ceibo-3.0.0-linux-aarch64.tar.gz"; "$here/release-checksums.sh" "$a" >/dev/null
-expect_fail "no asset matching ceibo-3.0.0-linux-aarch64.tar.gz" "$a" 3.0.0 --linux --linux-arm   # enabled, asset missing
+expect_fail "no asset matching ceibo-3.0.0-linux-aarch64.tar.gz" "$a" 3.0.0 --linux --linux-arm   # enabled, asset missing (only x86_64)
 "$here/check-release-assets.sh" "$a" 3.0.0 --linux >/dev/null || { echo "gate failed on linux without arm" >&2; exit 1; }
 expect_fail "usage: check-release-assets.sh <dist-dir> <version> [--linux] [--linux-arm] [--windows]" ""
 

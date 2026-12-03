@@ -15,19 +15,16 @@ fail=0
 err() { echo "release gate: $*" >&2; fail=1; }
 
 expected=("CeiboCap-${version}.dmg" "CeiboCap-${version}.dSYM.zip" "appcast.xml")   # appcast.xml feeds Sparkle (S6)
-# Linux and Windows packages carry the architecture in the name: at least one of each when enabled,
-# and every match is an expected asset.
+# Packages carry the architecture in the name. Linux names are exact (Builds/linux/build.sh: ARCH from uname -m;
+# build-linux runs on x86_64, build-linux-arm on aarch64), so one architecture never stands in for the other.
+# Windows: at least one match, and every match is an expected asset.
 platform_asset() {
   local found=0
-  for f in $1; do
-    [ -e "$f" ] || continue
-    found=1
-    [[ " ${expected[*]} " == *" $f "* ]] || expected+=("$f")   # --linux's glob also matches the aarch64 package
-  done
+  for f in $1; do [ -e "$f" ] && { expected+=("$f"); found=1; }; done
   [ "$found" = 1 ] || err "no asset matching $1"
 }
 if [ "$linux" = 1 ]; then
-  platform_asset "ceibo-${version}-linux-*.tar.gz"
+  platform_asset "ceibo-${version}-linux-x86_64.tar.gz"
   platform_asset "ceibo-${version}-gnome-extension.zip"   # the GNOME extension is packaged by Builds/linux/build.sh
 fi
 # ARM Linux (BUILD_LINUX_ARM): only the aarch64 package; the GNOME extension zip comes from the x86_64 job.

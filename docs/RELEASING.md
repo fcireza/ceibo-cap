@@ -30,7 +30,7 @@ The tag is created with the workflow token, so it does not trigger a second run.
 | Platform | File | Status |
 |---|---|---|
 | macOS (Apple Silicon and Intel, macOS 15+) | `CeiboCap-<version>.dmg` | Ad-hoc signed, not notarized; first open needs System Settings → Privacy & Security → Open Anyway (see [Installation](es/install.md)) |
-| Linux | `ceibo-<version>-linux-<arch>.tar.gz` (`ceibo-app` tray app) and `ceibo-<version>-gnome-extension.zip` (GNOME extension) | Script written, set repo variable `BUILD_LINUX=true` to include it; untested on a real machine |
+| Linux | `ceibo-<version>-linux-x86_64.tar.gz` (`ceibo-app` tray app) and `ceibo-<version>-gnome-extension.zip` (GNOME extension) | Script written, set repo variable `BUILD_LINUX=true` to include it; untested on a real machine |
 | Linux ARM (aarch64) | `ceibo-<version>-linux-aarch64.tar.gz` (same package, built on an arm64 runner; the GNOME extension zip comes from the x86_64 job) | Job `build-linux-arm`, off by default: set repo variable `BUILD_LINUX_ARM=true` (see [ARM Linux](#arm-linux-aarch64)); never run on GitHub nor on a real ARM machine |
 | Windows | `ceibo-<version>-windows-<arch>.zip` (`ceibo-app.exe` tray app) | Script written, set repo variable `BUILD_WINDOWS=true` to include it; untested on a real machine |
 
