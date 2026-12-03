@@ -1,10 +1,11 @@
-//! Instalar una versión nueva en Windows y Linux: descarga el paquete del release con `gh`, verifica
-//! su SHA-256 contra `SHA256SUMS` y deja un script auxiliar que espera a que el programa termine,
+//! Instalar una versión nueva en Windows y Linux: descarga el paquete del release desde
+//! `https://github.com/<repo>/releases/download/v<versión>/` con `curl` (o PowerShell en Windows, ver
+//! [`crate::update::SystemHttp`]), sin sesión ni `gh`, verifica su SHA-256 contra `SHA256SUMS` y deja un script auxiliar que espera a que el programa termine,
 //! reemplaza `ceibo-app` y, si se pide, vuelve a abrir la app.
 //!
 //! Lo puro (nombres, sumas, scripts) se prueba aparte; descargar y lanzar el script hacen E/S.
 
-use crate::update::REPO;
+use crate::update::{parse_version, Http, HttpError, SystemHttp, REPO};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -153,43 +154,78 @@ pub fn install_dir() -> Result<PathBuf, String> {
     Ok(dir)
 }
 
+/// Tope de `SHA256SUMS`.
+const MAX_SUMS_BYTES: u64 = 64 * 1024;
+/// Tope de un paquete del release.
+const MAX_ASSET_BYTES: u64 = 512 * 1024 * 1024;
+
+/// URL directa de un archivo del release `v<version>`.
+pub fn release_asset_url(version: &str, name: &str) -> String {
+    format!("https://github.com/{REPO}/releases/download/v{version}/{name}")
+}
+
+fn http_error(e: HttpError, failed: String) -> String {
+    match e {
+        HttpError::NoTool => e.to_string(),
+        _ => failed,
+    }
+}
+
 /// Descarga el paquete de `version` y verifica su SHA-256. Devuelve la ruta del paquete.
 pub fn download_and_verify(version: &str) -> Result<PathBuf, String> {
     let os = host_os().ok_or("este sistema se actualiza desde la app de macOS")?;
-    let name = asset_name(version, os, package_arch());
     let dir = std::env::temp_dir().join(format!("ceibo-update-{version}"));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir)
-        .map_err(|e| format!("no se pudo crear la carpeta temporal: {e}"))?;
-    let status = Command::new("gh")
-        .args([
-            "release",
-            "download",
-            &format!("v{version}"),
-            "--repo",
-            REPO,
-            "--pattern",
-            &name,
-            "--pattern",
-            "SHA256SUMS",
-            "--dir",
-        ])
-        .arg(&dir)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .map_err(|_| "hace falta la CLI `gh` con sesión para descargar".to_string())?;
-    if !status.success() {
-        return Err(format!("no se pudo descargar {name}"));
+    download_and_verify_with(&SystemHttp::default(), version, os, package_arch(), &dir)
+}
+
+/// Como [`download_and_verify`], con la red y la carpeta inyectables. Solo escribe dentro de `dir`
+/// (que vacía antes); ante cualquier falla de verificación borra `dir` y no devuelve nada que instalar.
+pub fn download_and_verify_with(
+    http: &dyn Http,
+    version: &str,
+    os: Os,
+    arch: &str,
+    dir: &Path,
+) -> Result<PathBuf, String> {
+    if version.starts_with('v') || parse_version(version).is_none() {
+        return Err(format!("versión inválida: {version}"));
     }
-    let sums = std::fs::read_to_string(dir.join("SHA256SUMS"))
+    let name = asset_name(version, os, arch);
+    let _ = std::fs::remove_dir_all(dir);
+    std::fs::create_dir_all(dir)
+        .map_err(|e| format!("no se pudo crear la carpeta temporal: {e}"))?;
+    let result = fetch_and_check(http, version, &name, dir);
+    if result.is_err() {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    result
+}
+
+fn fetch_and_check(
+    http: &dyn Http,
+    version: &str,
+    name: &str,
+    dir: &Path,
+) -> Result<PathBuf, String> {
+    let sums_path = dir.join("SHA256SUMS");
+    http.get(
+        &release_asset_url(version, "SHA256SUMS"),
+        Some(&sums_path),
+        MAX_SUMS_BYTES,
+    )
+    .map_err(|e| http_error(e, "el release no trae SHA256SUMS".to_string()))?;
+    let sums = std::fs::read_to_string(&sums_path)
         .map_err(|_| "el release no trae SHA256SUMS".to_string())?;
-    let want = expected_hash(&sums, &name).ok_or_else(|| format!("SHA256SUMS no lista {name}"))?;
-    let asset = dir.join(&name);
+    let want = expected_hash(&sums, name).ok_or_else(|| format!("SHA256SUMS no lista {name}"))?;
+    let asset = dir.join(name);
+    http.get(
+        &release_asset_url(version, name),
+        Some(&asset),
+        MAX_ASSET_BYTES,
+    )
+    .map_err(|e| http_error(e, format!("no se pudo descargar {name}")))?;
     let got = sha256_hex(&asset).map_err(|e| format!("no se pudo leer {name}: {e}"))?;
     if got != want {
-        let _ = std::fs::remove_dir_all(&dir);
         return Err(format!(
             "la suma de {name} no coincide: se descartó la descarga"
         ));
@@ -302,6 +338,199 @@ mod tests {
         assert!(ps.contains("Wait-Process -Id 7"));
         assert!(ps.contains(r"'C:\Ceibo''s'"));
         assert!(!ps.contains("Start-Process"));
+    }
+
+    /// `Http` falso: sirve archivos por URL (escribe en `dest`) y anota lo pedido.
+    struct Fake {
+        files: Vec<(String, Result<Vec<u8>, HttpError>)>,
+        asked: std::cell::RefCell<Vec<String>>,
+    }
+    impl Http for Fake {
+        fn get(&self, url: &str, dest: Option<&Path>, _: u64) -> Result<Vec<u8>, HttpError> {
+            self.asked.borrow_mut().push(url.to_string());
+            let body = self
+                .files
+                .iter()
+                .find(|(u, _)| u == url)
+                .map(|(_, b)| b.clone())
+                .unwrap_or_else(|| Err(HttpError::Failed(url.into())))?;
+            match dest {
+                Some(d) => {
+                    std::fs::write(d, &body).expect("w");
+                    Ok(Vec::new())
+                }
+                None => Ok(body),
+            }
+        }
+    }
+
+    const NAME: &str = "ceibo-1.2.3-linux-x86_64.tar.gz";
+    const ABC: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+
+    fn fake(sums: Result<String, HttpError>, asset: Result<&str, HttpError>) -> Fake {
+        Fake {
+            files: vec![
+                (
+                    release_asset_url("1.2.3", "SHA256SUMS"),
+                    sums.map(String::into_bytes),
+                ),
+                (
+                    release_asset_url("1.2.3", NAME),
+                    asset.map(|a| a.as_bytes().to_vec()),
+                ),
+            ],
+            asked: Default::default(),
+        }
+    }
+
+    fn download(http: &Fake, version: &str, dir: &Path) -> Result<PathBuf, String> {
+        download_and_verify_with(http, version, Os::Linux, "x86_64", dir)
+    }
+
+    #[test]
+    fn asset_urls_point_at_the_github_release() {
+        let u = release_asset_url("1.2.3", NAME);
+        assert_eq!(
+            u,
+            format!("https://github.com/fcireza/ceibo-cap/releases/download/v1.2.3/{NAME}")
+        );
+        assert!(crate::update::allowed_url(&u));
+    }
+
+    #[test]
+    fn a_matching_download_is_returned_inside_the_temp_dir() {
+        let d = tempfile::tempdir().expect("tmp");
+        let dir = d.path().join("ceibo-update-1.2.3");
+        let http = fake(Ok(format!("{ABC}  {NAME}\n")), Ok("abc"));
+        let asset = download(&http, "1.2.3", &dir).expect("ok");
+        assert_eq!(asset, dir.join(NAME));
+        assert_eq!(std::fs::read_to_string(&asset).expect("r"), "abc");
+        assert_eq!(
+            *http.asked.borrow(),
+            vec![
+                release_asset_url("1.2.3", "SHA256SUMS"),
+                release_asset_url("1.2.3", NAME)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_checksum_mismatch_fails_closed_and_discards_everything() {
+        let d = tempfile::tempdir().expect("tmp");
+        let dir = d.path().join("u");
+        let http = fake(Ok(format!("{ABC}  {NAME}\n")), Ok("tampered"));
+        assert_eq!(
+            download(&http, "1.2.3", &dir),
+            Err(format!(
+                "la suma de {NAME} no coincide: se descartó la descarga"
+            ))
+        );
+        assert!(!dir.exists(), "no queda nada para instalar");
+    }
+
+    #[test]
+    fn a_missing_hash_line_fails_closed_without_downloading_the_package() {
+        let d = tempfile::tempdir().expect("tmp");
+        let dir = d.path().join("u");
+        let http = fake(Ok(format!("{ABC}  other.zip\n")), Ok("abc"));
+        assert_eq!(
+            download(&http, "1.2.3", &dir),
+            Err(format!("SHA256SUMS no lista {NAME}"))
+        );
+        assert!(!dir.exists());
+        assert_eq!(http.asked.borrow().len(), 1);
+    }
+
+    #[test]
+    fn http_errors_and_missing_tools_are_reported() {
+        let d = tempfile::tempdir().expect("tmp");
+        let dir = d.path().join("u");
+        let http = fake(Err(HttpError::Failed("403".into())), Ok("abc"));
+        assert_eq!(
+            download(&http, "1.2.3", &dir),
+            Err("el release no trae SHA256SUMS".to_string())
+        );
+        let http = fake(
+            Ok(format!("{ABC}  {NAME}\n")),
+            Err(HttpError::Failed("429".into())),
+        );
+        assert_eq!(
+            download(&http, "1.2.3", &dir),
+            Err(format!("no se pudo descargar {NAME}"))
+        );
+        assert!(!dir.exists());
+        let http = fake(Err(HttpError::NoTool), Err(HttpError::NoTool));
+        assert_eq!(
+            download(&http, "1.2.3", &dir),
+            Err("hace falta `curl` (o PowerShell en Windows) para descargar".to_string())
+        );
+    }
+
+    #[test]
+    fn versions_outside_the_strict_pattern_are_never_requested() {
+        let d = tempfile::tempdir().expect("tmp");
+        for bad in [
+            "v1.2.3",
+            "1.2.3-rc1",
+            "1.2",
+            "../1.2.3",
+            "1.2.3/x",
+            "+1.2.3",
+        ] {
+            let http = fake(Ok(String::new()), Ok("abc"));
+            assert_eq!(
+                download(&http, bad, &d.path().join("u")),
+                Err(format!("versión inválida: {bad}")),
+                "{bad}"
+            );
+            assert!(http.asked.borrow().is_empty(), "{bad}");
+        }
+    }
+
+    /// De punta a punta con un `curl` falso: escribe solo dentro de la carpeta temporal.
+    #[cfg(unix)]
+    #[test]
+    fn system_download_uses_curl_with_output_inside_the_temp_dir() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().expect("tmp");
+        let log = d.path().join("log");
+        let curl = d.path().join("curl");
+        // Toma `--output <ruta>` y la URL final; sirve SHA256SUMS o el paquete.
+        let body = format!(
+            "#!/bin/sh\nout=\nt=\nwhile [ $# -gt 0 ]; do case \"$1\" in --output) out=\"$2\"; shift;; --max-time|--speed-limit|--speed-time) t=\"$t $1 $2\"; shift;; esac; last=\"$1\"; shift; done\n\
+             echo \"$out $last |$t\" >> '{log}'\n\
+             case \"$last\" in */SHA256SUMS) printf '{ABC}  {NAME}\\n' > \"$out\";; */{NAME}) printf abc > \"$out\";; *) exit 22;; esac\n",
+            log = log.display()
+        );
+        std::fs::write(&curl, body).expect("w");
+        std::fs::set_permissions(&curl, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        let http = crate::update::SystemHttp {
+            curl: curl.into_os_string(),
+            powershell: None,
+        };
+        let dir = d.path().join("ceibo-update-1.2.3");
+        let asset =
+            download_and_verify_with(&http, "1.2.3", Os::Linux, "x86_64", &dir).expect("ok");
+        assert_eq!(asset, dir.join(NAME));
+        let log = std::fs::read_to_string(&log).expect("log");
+        for line in log.lines() {
+            assert!(line.starts_with(&dir.display().to_string()), "{line}");
+        }
+        assert_eq!(log.lines().count(), 2);
+        // SHA256SUMS: tope total corto; el paquete: corte por estancamiento y tope total amplio.
+        let lines: Vec<&str> = log.lines().collect();
+        assert!(
+            lines[0].ends_with("/SHA256SUMS | --max-time 30"),
+            "{}",
+            lines[0]
+        );
+        assert!(
+            lines[1].ends_with(&format!(
+                "/{NAME} | --max-time 3600 --speed-limit 10240 --speed-time 60"
+            )),
+            "{}",
+            lines[1]
+        );
     }
 
     /// Corre el script de Linux de verdad con un paquete falso: reemplaza el binario y no deja basura.
