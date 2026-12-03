@@ -491,10 +491,8 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn system_download_uses_curl_with_output_inside_the_temp_dir() {
-        use std::os::unix::fs::PermissionsExt;
         let d = tempfile::tempdir().expect("tmp");
         let log = d.path().join("log");
-        let curl = d.path().join("curl");
         // Toma `--output <ruta>` y la URL final; sirve SHA256SUMS o el paquete.
         let body = format!(
             "#!/bin/sh\nout=\nt=\nwhile [ $# -gt 0 ]; do case \"$1\" in --output) out=\"$2\"; shift;; --max-time|--speed-limit|--speed-time) t=\"$t $1 $2\"; shift;; esac; last=\"$1\"; shift; done\n\
@@ -502,10 +500,9 @@ mod tests {
              case \"$last\" in */SHA256SUMS) printf '{ABC}  {NAME}\\n' > \"$out\";; */{NAME}) printf abc > \"$out\";; *) exit 22;; esac\n",
             log = log.display()
         );
-        std::fs::write(&curl, body).expect("w");
-        std::fs::set_permissions(&curl, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        let curl = crate::update::tests::script(d.path(), "curl", &body);
         let http = crate::update::SystemHttp {
-            curl: curl.into_os_string(),
+            curl,
             powershell: None,
         };
         let dir = d.path().join("ceibo-update-1.2.3");

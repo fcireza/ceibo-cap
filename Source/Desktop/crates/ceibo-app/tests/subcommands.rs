@@ -84,14 +84,36 @@ mod stubs {
     use std::os::unix::fs::PermissionsExt;
     use std::process::Stdio;
 
+    /// Crea el ejecutable falso `f` sin carrera ETXTBSY ("Text file busy") en Linux:
+    /// si este proceso lo abriera para escribir, un `fork` concurrente de otro hilo
+    /// heredaría el descriptor hasta su `exec` y ejecutar el script fallaría. El cuerpo
+    /// va a un archivo auxiliar y `cp` (otro proceso) crea el ejecutable.
+    fn write_exe(f: &std::path::Path, body: &str) {
+        let src = f.with_file_name(format!(
+            ".{}.src",
+            f.file_name().expect("name").to_string_lossy()
+        ));
+        {
+            let mut w = std::fs::File::create(&src).expect("script");
+            std::io::Write::write_all(&mut w, body.as_bytes()).expect("script");
+            w.sync_all().expect("sync");
+        }
+        let st = std::process::Command::new("/bin/cp")
+            .arg(&src)
+            .arg(f)
+            .status()
+            .expect("cp");
+        assert!(st.success(), "cp {st}");
+        std::fs::set_permissions(f, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+    }
+
     /// Directorio con un ejecutable falso `name` y el PATH que lo antepone.
     fn with_stub(name: &str, script: &str) -> (tempfile::TempDir, String) {
         let dir = tempfile::tempdir().expect("tmp");
         let bin = dir.path().join("bin");
         std::fs::create_dir(&bin).expect("bin");
         let f = bin.join(name);
-        std::fs::write(&f, script).expect("script");
-        std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        write_exe(&f, script);
         let path = format!(
             "{}:{}",
             bin.display(),
@@ -103,8 +125,7 @@ mod stubs {
     /// Como `with_stub`, pero deja el ejecutable en el `bin` ya creado de `dir`.
     fn with_stub_in(dir: &tempfile::TempDir, name: &str, script: &str, path: &str) -> ((), String) {
         let f = dir.path().join("bin").join(name);
-        std::fs::write(&f, script).expect("script");
-        std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        write_exe(&f, script);
         ((), path.to_string())
     }
 
@@ -565,8 +586,7 @@ esac
         std::fs::create_dir(&bin).expect("bin");
         for name in present {
             let f = bin.join(name);
-            std::fs::write(&f, "#!/bin/sh\nexit 0\n").expect("stub");
-            std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+            write_exe(&f, "#!/bin/sh\nexit 0\n");
         }
         let mut cmd = app();
         cmd.env("CEIBO_SETTINGS_PATH", dir.path().join("s.json"))
