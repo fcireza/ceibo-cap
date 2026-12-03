@@ -199,8 +199,9 @@ run() {
   branch="$base"; n=1
   while git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; do
     if ! spent "$branch"; then
-      # The body lists what the leftover branch holds against main, not what this run computed.
-      held="$(gh api "repos/$REPO/compare/main...$branch" --jq '.files[].filename')" \
+      # The body lists what the leftover branch holds against main, not what this run computed
+      # (--paginate: GitHub pages the compare file list).
+      held="$(gh api --paginate "repos/$REPO/compare/main...$branch?per_page=100" --jq '.files[].filename')" \
         || die "Could not list the files of $branch (gh api compare failed): stopping."
       held="$(printf '%s\n' "$held" | grep -xF -e "$cask_file" -e "$formula_file" | tr '\n' ' ' | sed 's/ $//')" || true
       [ -n "$held" ] || die "$branch holds no Homebrew file changes against main: stopping (delete it by hand)."

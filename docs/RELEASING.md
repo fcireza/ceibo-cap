@@ -86,7 +86,10 @@ signal; for example the cask went first and the Linux assets landed later), the 
 branch `brew/ceibo-cap-<v>-2` (then `-3`, ...). A branch that exists with no open and no merged PR (none, or
 only closed unmerged ones) is a run whose PR creation failed: the run opens its PR, reusing the branch content as is; the PR body
 lists the Homebrew files that branch actually changes against main (GitHub compare), which may be fewer
-than this run would update (a later run follows up with the rest). If GitHub cannot answer
+than this run would update (a later run follows up with the rest). A leftover branch that changes no Homebrew
+file against main stops the run with "<branch> holds no Homebrew file changes against main: stopping
+(delete it by hand)": opening a PR from it would publish an empty or unrelated change, and deleting a
+remote branch is left to a human rather than automated. Delete that branch, then re-run the workflow. If GitHub cannot answer
 those lookups the run fails instead of guessing. Re-run the workflow by hand
 (`gh workflow run "Update cask"`) to pick up a skipped formula.
 

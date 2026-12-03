@@ -386,6 +386,7 @@ cat > "$rs/gh" <<'EOF'
 #!/bin/bash
 printf 'gh %s\n' "$*" >> "$STUB_LOG"
 case "$*" in *"${STUB_GH_FAIL:-@never@}"*) echo "HTTP 502" >&2; exit 1 ;; esac
+pg=0; if [ "$1" = api ] && [ "$2" = --paginate ]; then pg=1; shift 2; set -- api "$@"; fi
 case "$1 $2" in
   "api repos/o/r/releases/latest") echo "v2.0.0" ;;
   "release download") while [ $# -gt 0 ]; do [ "$1" = --output ] && cp "$STUB_SUMS" "$2"; shift; done ;;
@@ -394,8 +395,10 @@ case "$1 $2" in
      # like gh: at most --limit results (default 30), filtered by --head first
      i=0; for o in $list; do { [ -z "$h" ] || [ "$o" = "$h" ]; } || continue; i=$((i + 1)); [ "$i" -le "$lim" ] && echo "$o"; done; true ;;
   "pr create") ;;
-  api\ repos/o/r/compare/*) b="${2#repos/o/r/compare/main...}"
-     case "$*" in *".files"*) printf '%s\n' ${STUB_BRANCH_FILES-Casks/ceibo-cap.rb Formula/ceibo-cap.rb}; exit 0 ;; esac
+  api\ repos/o/r/compare/*) b="${2#repos/o/r/compare/main...}"; b="${b%%\?*}"
+     # like GitHub: one file per page here, so without --paginate only the first file comes back
+     case "$*" in *".files"*)
+       i=0; for f in ${STUB_BRANCH_FILES-Casks/ceibo-cap.rb Formula/ceibo-cap.rb}; do i=$((i + 1)); { [ "$pg" = 1 ] || [ "$i" = 1 ]; } && echo "$f"; done; exit 0 ;; esac
      case " $STUB_MERGED " in *" $b "*) echo behind ;; *) echo ahead ;; esac ;;
   *) echo "unexpected gh $*" >&2; exit 9 ;;
 esac
@@ -435,6 +438,7 @@ run_case nothing 2.0.0 2.0.0 "$sums" "" "" ""
 nolog nothing "pr create"; nolog nothing "git commit"
 run_case retry 1.0.0 1.0.0 "$sums" "" "brew/ceibo-cap-2.0.0" ""
 want_log retry "gh pr create --base main --head brew/ceibo-cap-2.0.0 "; nolog retry "git commit"; nolog retry "git push"
+want_log retry "--body Points the Homebrew files (Casks/ceibo-cap.rb Formula/ceibo-cap.rb) at v2.0.0"
 # Cask merged earlier for 2.0.0, formula follows: the merged branch is not reused.
 run_case follow-up 2.0.0 1.0.0 "$sums" "" "brew/ceibo-cap-2.0.0 brew/ceibo-cap-2.0.0-2" "brew/ceibo-cap-2.0.0 brew/ceibo-cap-2.0.0-2"
 want_log follow-up "git checkout -b brew/ceibo-cap-2.0.0-3"
@@ -474,4 +478,20 @@ for fail in "pr list --head brew/ceibo-cap-2.0.0 --state merged" "compare/main..
   case "$out" in *"Could not check whether brew/ceibo-cap-2.0.0 was merged"*) ;; *) echo "run lookup failure ($fail): wrong message '$out'" >&2; exit 1 ;; esac
   nolog lookup-failure "pr create"
 done
+# New stop paths: the open-PR list or the leftover's file list fails, or the leftover holds no Homebrew file.
+# run_die <label> <wanted message> <env assignments...>: non-zero exit, message, no PR, no push.
+run_die() {
+  local label="$1" want="$2"; shift 2
+  x="$tmp/run-die-$label"; rm -rf "$x"; brew_tree "$x" 1.0.0 1.0.0; log="$x.log"; : > "$log"
+  set +e
+  out="$(cd "$x" && env PATH="$rs:$PATH" REPO=o/r STUB_LOG="$log" STUB_SUMS="$sums" STUB_OPEN="" STUB_REMOTE="brew/ceibo-cap-2.0.0" STUB_MERGED="" "$@" "$ub" run 2>&1)"
+  r=$?; set -e
+  [ "$r" != 0 ] || { echo "run $label: exit 0" >&2; exit 1; }
+  case "$out" in *"$want"*) ;; *) echo "run $label: wrong message '$out'" >&2; exit 1 ;; esac
+  nolog "$label" "pr create"; nolog "$label" "git push"
+}
+run_die open-list-fails "Could not list open PRs" STUB_GH_FAIL="pr list --state open"
+run_die files-fail "Could not list the files of brew/ceibo-cap-2.0.0" STUB_GH_FAIL=".files[].filename"
+run_die no-brew-files "brew/ceibo-cap-2.0.0 holds no Homebrew file changes against main" STUB_BRANCH_FILES="README.md"
+run_die empty-files "brew/ceibo-cap-2.0.0 holds no Homebrew file changes against main" STUB_BRANCH_FILES=""
 echo "release scripts: ok"
