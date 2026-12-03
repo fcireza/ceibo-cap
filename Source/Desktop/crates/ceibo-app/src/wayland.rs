@@ -23,11 +23,15 @@ pub const RESPONSE_TIMEOUT: Duration = Duration::from_secs(20);
 pub const PICKER_TIMEOUT: Duration = Duration::from_secs(600);
 /// Plazo de cada comprobación previa (`gst-launch-1.0`, plugin `pipewiresrc`).
 pub const PREFLIGHT_TIMEOUT: Duration = Duration::from_secs(10);
+/// Cada espera de una `Response` se parte en trozos de este largo para mirar si se canceló.
+pub const CANCEL_POLL: Duration = Duration::from_millis(200);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Timeouts {
     pub response: Duration,
     pub picker: Duration,
+    /// Intervalo de las esperas cancelables (ver `CancelToken`).
+    pub poll: Duration,
 }
 
 impl Default for Timeouts {
@@ -35,7 +39,27 @@ impl Default for Timeouts {
         Self {
             response: RESPONSE_TIMEOUT,
             picker: PICKER_TIMEOUT,
+            poll: CANCEL_POLL,
         }
+    }
+}
+
+/// Pedido de cancelar el arranque (salir de la app o una segunda pulsación del atajo mientras
+/// el selector del sistema está abierto). Se comparte entre hilos; la espera lo mira cada `poll`.
+#[derive(Debug, Clone, Default)]
+pub struct CancelToken(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+impl CancelToken {
+    pub fn cancel(&self) {
+        self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    pub fn reset(&self) {
+        self.0.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.0.load(std::sync::atomic::Ordering::SeqCst)
     }
 }
 
@@ -165,13 +189,47 @@ impl Tokens {
     }
 }
 
+/// Como `PortalBus::wait_response` pero en trozos de `poll` que miran `cancel` (`Cancelled`) y
+/// con el plazo total `timeout`; `Ok(None)` si vence.
+fn wait_cancellable(
+    bus: &mut dyn PortalBus,
+    path: &str,
+    timeout: Duration,
+    cancel: &CancelToken,
+    poll: Duration,
+) -> Result<Option<Response>, WaylandError> {
+    // El plazo se cuenta con los trozos ya esperados (cada `None` agotó su trozo), no con el
+    // reloj: así no depende de cuánto tarde en correr el hilo.
+    let mut waited = Duration::ZERO;
+    loop {
+        if cancel.is_cancelled() {
+            return Err(WaylandError::Cancelled);
+        }
+        let left = timeout.saturating_sub(waited);
+        if left.is_zero() {
+            return Ok(None);
+        }
+        let slice = left.min(poll.max(Duration::from_millis(1)));
+        if let Some(r) = bus.wait_response(path, slice)? {
+            return Ok(Some(r));
+        }
+        waited += slice;
+    }
+}
+
+struct Ctl<'a> {
+    timeouts: Timeouts,
+    cancel: &'a CancelToken,
+}
+
 fn wait_ok(
     bus: &mut dyn PortalBus,
     path: &str,
     timeout: Duration,
+    ctl: &Ctl,
     stage: &'static str,
 ) -> Result<Value, WaylandError> {
-    let Some(resp) = bus.wait_response(path, timeout)? else {
+    let Some(resp) = wait_cancellable(bus, path, timeout, ctl.cancel, ctl.timeouts.poll)? else {
         return Err(WaylandError::Timeout(stage));
     };
     match portal::ResponseCode::from_u32(resp.code) {
@@ -184,16 +242,29 @@ fn wait_ok(
 /// CreateSession → SelectSources → Start → OpenPipeWireRemote. Si `restore_token` es rechazado
 /// (el portal responde con error en vez de ignorarlo) se repite UNA vez sin token, o sea con el
 /// selector. Cualquier fallo tras crear la sesión la cierra.
+#[cfg(test)]
 pub fn open_capture(
     bus: &mut dyn PortalBus,
     restore_token: Option<&str>,
     timeouts: Timeouts,
 ) -> Result<Capture, WaylandError> {
+    open_capture_cancellable(bus, restore_token, timeouts, &CancelToken::default())
+}
+
+/// Como `open_capture`; `cancel` aborta la espera (también la del selector) con `Cancelled` y
+/// cierra la sesión.
+pub fn open_capture_cancellable(
+    bus: &mut dyn PortalBus,
+    restore_token: Option<&str>,
+    timeouts: Timeouts,
+    cancel: &CancelToken,
+) -> Result<Capture, WaylandError> {
+    let ctl = Ctl { timeouts, cancel };
     let mut tokens = Tokens(0);
     let token = restore_token.filter(|t| portal::validate_restore_token(t).is_ok());
-    match open_once(bus, token, &mut tokens, timeouts) {
+    match open_once(bus, token, &mut tokens, &ctl) {
         Err(WaylandError::Failed(_) | WaylandError::Method(_)) if token.is_some() => {
-            open_once(bus, None, &mut tokens, timeouts)
+            open_once(bus, None, &mut tokens, &ctl)
         }
         other => other,
     }
@@ -203,17 +274,17 @@ fn open_once(
     bus: &mut dyn PortalBus,
     token: Option<&str>,
     tokens: &mut Tokens,
-    timeouts: Timeouts,
+    ctl: &Ctl,
 ) -> Result<Capture, WaylandError> {
     let create =
         CreateSessionOptions::new(&tokens.next("ceibo_req")?, &tokens.next("ceibo_session")?)?;
     let path = bus.create_session(create.to_entries())?;
-    let results = wait_ok(bus, &path, timeouts.response, "CreateSession")?;
+    let results = wait_ok(bus, &path, ctl.timeouts.response, ctl, "CreateSession")?;
     let session = match results.get("session_handle") {
         Some(Value::Str(s) | Value::ObjectPath(s)) if s.starts_with('/') => s.clone(),
         _ => return Err(WaylandError::Malformed("falta session_handle".into())),
     };
-    match steps_after_session(bus, &session, token, tokens, timeouts) {
+    match steps_after_session(bus, &session, token, tokens, ctl) {
         Ok(c) => Ok(c),
         Err(e) => {
             let _ = bus.close_session(&session);
@@ -227,15 +298,22 @@ fn steps_after_session(
     session: &str,
     token: Option<&str>,
     tokens: &mut Tokens,
-    timeouts: Timeouts,
+    ctl: &Ctl,
 ) -> Result<Capture, WaylandError> {
     let select = SelectSourcesOptions::ceibo_default(&tokens.next("ceibo_req")?, token)?;
     let path = bus.select_sources(session, select.to_entries())?;
-    wait_ok(bus, &path, timeouts.response, "SelectSources")?;
+    wait_ok(bus, &path, ctl.timeouts.response, ctl, "SelectSources")?;
 
     let start = StartOptions::new(&tokens.next("ceibo_req")?)?;
     let path = bus.start(session, start.to_entries())?;
-    let Some(resp) = bus.wait_response(&path, timeouts.picker)? else {
+    let Some(resp) = wait_cancellable(
+        bus,
+        &path,
+        ctl.timeouts.picker,
+        ctl.cancel,
+        ctl.timeouts.poll,
+    )?
+    else {
         return Err(WaylandError::Timeout("Start: el selector no se resolvió"));
     };
     let (streams, restore_token) = match portal::parse_start_response(resp.code, &resp.results)? {
@@ -411,6 +489,20 @@ pub fn spawn_pipeline(mut gst: Command, mut ffmpeg: Command) -> io::Result<(Chil
     }
 }
 
+/// Termina una grabación en TODOS los caminos: para GStreamer (ffmpeg ve el fin de su entrada),
+/// detiene ffmpeg con gracia y lo recoge, aunque la espera previa (`waited`) haya fallado; solo
+/// después devuelve el primer error (el de la espera, si lo hubo). `Ok(true)` = ffmpeg salió bien.
+pub fn finish_recording(
+    waited: io::Result<()>,
+    gst: &mut Gst,
+    ffmpeg: &mut Child,
+) -> io::Result<bool> {
+    gst.stop();
+    let stopped = ceibo_core::process::stop_gracefully(ffmpeg);
+    waited?;
+    stopped
+}
+
 /// La sesión del portal abierta: se cierra (`Session.Close`) al soltarla, también si falla algo.
 pub struct Held {
     bus: Box<dyn PortalBus>,
@@ -443,9 +535,24 @@ pub fn begin(
     settings_path: &Path,
     timeouts: Timeouts,
 ) -> Result<(Capture, Held), WaylandError> {
+    begin_cancellable(bus, settings_path, timeouts, &CancelToken::default())
+}
+
+/// Como `begin`, cancelable (ver `CancelToken`).
+pub fn begin_cancellable(
+    bus: Box<dyn PortalBus>,
+    settings_path: &Path,
+    timeouts: Timeouts,
+    cancel: &CancelToken,
+) -> Result<(Capture, Held), WaylandError> {
     let tpath = token_path(settings_path);
     let mut bus = bus;
-    let capture = open_capture(bus.as_mut(), load_token(&tpath).as_deref(), timeouts)?;
+    let capture = open_capture_cancellable(
+        bus.as_mut(),
+        load_token(&tpath).as_deref(),
+        timeouts,
+        cancel,
+    )?;
     let held = Held::new(bus, capture.session.clone());
     if let Some(t) = &capture.restore_token {
         // Un token que no se pudo guardar solo significa un selector más la próxima vez.
@@ -512,7 +619,8 @@ mod bus {
     use super::{PipeFd, PortalBus, Response, WaylandError};
     use ceibo_core::portal::Value;
     use std::collections::HashMap;
-    use std::sync::mpsc;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::{mpsc, Arc};
     use std::time::{Duration, Instant};
     use zbus::blocking::{Connection, MessageIterator};
     use zbus::message::Type;
@@ -523,9 +631,86 @@ mod bus {
     const PATH: &str = "/org/freedesktop/portal/desktop";
     const SCREENCAST: &str = "org.freedesktop.portal.ScreenCast";
 
+    /// Ruta (dentro del espacio de nombres de la regla) de la señal con la que `RealBus` se
+    /// despierta a sí mismo al cerrarse.
+    const SHUTDOWN_PATH: &str = "/org/freedesktop/portal/desktop/request/ceibo_shutdown/stop";
+    /// Cuánto espera `Drop` a que el oyente termine antes de soltarlo (acota la fuga).
+    const JOIN_BOUND: Duration = Duration::from_secs(2);
+
+    /// Hilo que reenvía mensajes de un iterador BLOQUEANTE. Soltarlo lo detiene: pone la bandera,
+    /// llama a `wake` (que debe hacer que el iterador entregue algo o termine) y espera con un
+    /// tope a que el hilo acabe; pasado el tope lo suelta sin esperar (única fuga posible: un
+    /// hilo parado en un iterador que nunca despierta). `live` cuenta los hilos vivos.
+    pub struct Listener {
+        stop: Arc<AtomicBool>,
+        wake: Box<dyn Fn() + Send>,
+        handle: Option<std::thread::JoinHandle<()>>,
+        join_bound: Duration,
+    }
+
+    struct LiveGuard(Arc<AtomicUsize>);
+
+    impl Drop for LiveGuard {
+        fn drop(&mut self) {
+            self.0.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
+
+    impl Listener {
+        pub fn spawn<I, F>(
+            iter: I,
+            mut forward: F,
+            wake: Box<dyn Fn() + Send>,
+            live: Arc<AtomicUsize>,
+            join_bound: Duration,
+        ) -> Self
+        where
+            I: Iterator + Send + 'static,
+            F: FnMut(I::Item) -> bool + Send + 'static,
+        {
+            let stop = Arc::new(AtomicBool::new(false));
+            let flag = stop.clone();
+            live.fetch_add(1, Ordering::SeqCst);
+            let guard = LiveGuard(live);
+            let handle = std::thread::spawn(move || {
+                let _guard = guard;
+                for item in iter {
+                    if flag.load(Ordering::SeqCst) || !forward(item) {
+                        break;
+                    }
+                }
+            });
+            Self {
+                stop,
+                wake,
+                handle: Some(handle),
+                join_bound,
+            }
+        }
+    }
+
+    impl Drop for Listener {
+        fn drop(&mut self) {
+            self.stop.store(true, Ordering::SeqCst);
+            (self.wake)();
+            let Some(handle) = self.handle.take() else {
+                return;
+            };
+            let deadline = Instant::now() + self.join_bound;
+            while !handle.is_finished() && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            if handle.is_finished() {
+                let _ = handle.join();
+            }
+        }
+    }
+
     pub struct RealBus {
         conn: Connection,
         rx: mpsc::Receiver<(String, Response)>,
+        /// Se detiene y se espera (acotado) al soltar el bus.
+        _listener: Listener,
         /// Respuestas ya llegadas que nadie ha pedido todavía (o que son de otra ruta).
         pending: Vec<(String, Response)>,
     }
@@ -611,34 +796,51 @@ mod bus {
             let iter = MessageIterator::for_match_rule(rule, &conn, Some(64))
                 .map_err(|e| WaylandError::NoPortal(e.to_string()))?;
             let (tx, rx) = mpsc::channel();
-            std::thread::spawn(move || {
-                for msg in iter.flatten() {
-                    let Some(path) = msg.header().path().map(|p| p.to_string()) else {
-                        continue;
-                    };
-                    let Ok((code, results)) = msg
-                        .body()
-                        .deserialize::<(u32, HashMap<String, OwnedValue>)>()
-                    else {
-                        continue;
-                    };
-                    let entries = results
-                        .iter()
-                        .filter_map(|(k, v)| Some((k.clone(), from_variant(v)?)))
-                        .collect();
-                    let resp = Response {
-                        code,
-                        results: Value::Dict(entries),
-                    };
-                    if tx.send((path, resp)).is_err() {
-                        return;
-                    }
-                }
+            let forward = move |msg: zbus::Message| {
+                let Some(path) = msg.header().path().map(|p| p.to_string()) else {
+                    return true;
+                };
+                let Ok((code, results)) = msg
+                    .body()
+                    .deserialize::<(u32, HashMap<String, OwnedValue>)>()
+                else {
+                    return true;
+                };
+                let entries = results
+                    .iter()
+                    .filter_map(|(k, v)| Some((k.clone(), from_variant(v)?)))
+                    .collect();
+                let resp = Response {
+                    code,
+                    results: Value::Dict(entries),
+                };
+                tx.send((path, resp)).is_ok()
+            };
+            // Para parar al oyente se emite, desde la propia conexión, una señal que casa con la
+            // regla: el iterador bloqueado la recibe, ve la bandera y termina (ver `Listener`).
+            let waker = conn.clone();
+            let wake = Box::new(move || {
+                let none: HashMap<String, zvariant::Value<'static>> = HashMap::new();
+                let _ = waker.emit_signal(
+                    None::<&str>,
+                    SHUTDOWN_PATH,
+                    "org.freedesktop.portal.Request",
+                    "Response",
+                    &(0u32, none),
+                );
             });
+            let listener = Listener::spawn(
+                iter.flatten(),
+                forward,
+                wake,
+                Arc::new(AtomicUsize::new(0)),
+                JOIN_BOUND,
+            );
             Ok(Self {
                 conn,
                 rx,
                 pending: Vec::new(),
+                _listener: listener,
             })
         }
 
@@ -834,6 +1036,7 @@ mod tests {
     const T: Timeouts = Timeouts {
         response: RESP,
         picker: PICKER,
+        poll: Duration::from_millis(5),
     };
 
     #[derive(Default)]
@@ -1033,7 +1236,12 @@ mod tests {
     #[test]
     fn waits_use_the_response_deadline_except_start_which_gets_the_picker_one() {
         let mut m = happy();
-        open_capture(&mut m, None, T).expect("capture");
+        // `poll` mayor que los plazos: cada espera es de un solo trozo.
+        let one_slice = Timeouts {
+            poll: Duration::from_secs(1000),
+            ..T
+        };
+        open_capture(&mut m, None, one_slice).expect("capture");
         let waits: Vec<Duration> = m
             .log
             .lock()
@@ -1456,6 +1664,52 @@ mod tests {
         assert!(!read(false).status.success());
     }
 
+    #[test]
+    fn finish_recording_finalizes_ffmpeg_even_when_the_wait_failed() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let out = dir.path().join("frames.bin");
+        let done = dir.path().join("finalized");
+        // «Finalizar» = llegar al fin de la entrada y salir bien, dejando una marca.
+        let (mut ffmpeg, mut gst) = spawn_pipeline(
+            sh("printf hola; exec sleep 300"),
+            sh(&format!(
+                "cat > '{}' && : > '{}'",
+                out.display(),
+                done.display()
+            )),
+        )
+        .expect("spawn");
+        let deadline = Instant::now() + Duration::from_secs(120);
+        while std::fs::read_to_string(&out).unwrap_or_default() != "hola" {
+            assert!(Instant::now() < deadline, "el dato no llegó a ffmpeg");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let waited = Err(io::Error::other("falló la espera"));
+        let r = finish_recording(waited, &mut gst, &mut ffmpeg);
+        assert_eq!(
+            r.expect_err("el error de la espera").to_string(),
+            "falló la espera"
+        );
+        assert!(done.exists(), "ffmpeg no se finalizó");
+        assert!(
+            ffmpeg.try_wait().expect("try_wait").is_some(),
+            "ffmpeg quedó sin recoger"
+        );
+    }
+
+    #[test]
+    fn finish_recording_reports_ffmpegs_result_when_the_wait_was_fine() {
+        for (script, saved) in [
+            ("cat > /dev/null", true),
+            ("cat > /dev/null; exit 3", false),
+        ] {
+            let (mut ffmpeg, mut gst) =
+                spawn_pipeline(sh("exec sleep 300"), sh(script)).expect("spawn");
+            let r = finish_recording(Ok(()), &mut gst, &mut ffmpeg).expect("stop");
+            assert_eq!(r, saved, "{script}");
+        }
+    }
+
     // ---- comprobaciones previas
 
     #[test]
@@ -1491,6 +1745,187 @@ mod tests {
             preflight_with(sh("exit 0"), sh("sleep 300"), short),
             Err(WaylandError::Timeout("gst-inspect-1.0 pipewiresrc"))
         );
+    }
+
+    // ---- cancelación del selector
+
+    /// Portal que no contesta nunca el `Start` (selector abierto); cada espera sin respuesta
+    /// cede un instante como lo haría el bus real, y `on_wait` corre en cada espera.
+    struct Silent {
+        inner: Mock,
+        on_wait: Box<dyn FnMut(u32) + Send>,
+        waits: u32,
+    }
+
+    impl PortalBus for Silent {
+        fn create_session(&mut self, o: Vec<(String, Value)>) -> Result<String, WaylandError> {
+            self.inner.create_session(o)
+        }
+        fn select_sources(
+            &mut self,
+            s: &str,
+            o: Vec<(String, Value)>,
+        ) -> Result<String, WaylandError> {
+            self.inner.select_sources(s, o)
+        }
+        fn start(&mut self, s: &str, o: Vec<(String, Value)>) -> Result<String, WaylandError> {
+            self.inner.start(s, o)
+        }
+        fn wait_response(
+            &mut self,
+            p: &str,
+            t: Duration,
+        ) -> Result<Option<Response>, WaylandError> {
+            self.waits += 1;
+            (self.on_wait)(self.waits);
+            std::thread::yield_now();
+            self.inner.wait_response(p, t)
+        }
+        fn open_pipewire_remote(&mut self, s: &str) -> Result<PipeFd, WaylandError> {
+            self.inner.open_pipewire_remote(s)
+        }
+        fn close_session(&mut self, s: &str) -> Result<(), WaylandError> {
+            self.inner.close_session(s)
+        }
+    }
+
+    fn picker_never_answers() -> Mock {
+        let mut m = happy();
+        m.start = VecDeque::from([Step {
+            call: Ok(()),
+            response: None,
+            on_path: None,
+        }]);
+        m
+    }
+
+    #[test]
+    fn cancelling_while_the_picker_is_open_returns_cancelled_and_closes_the_session() {
+        let cancel = CancelToken::default();
+        let log = {
+            let m = picker_never_answers();
+            let log = m.log.clone();
+            let c = cancel.clone();
+            // La cancelación llega en la 5.ª espera de respuesta (la 3.ª del `Start`).
+            let mut bus = Silent {
+                inner: m,
+                on_wait: Box::new(move |n| {
+                    if n == 5 {
+                        c.cancel();
+                    }
+                }),
+                waits: 0,
+            };
+            // El plazo del selector es de 10 minutos: solo la cancelación puede terminar esto.
+            let long = Timeouts {
+                picker: Duration::from_secs(600),
+                ..T
+            };
+            let r = open_capture_cancellable(&mut bus, None, long, &cancel);
+            assert_eq!(err(r), WaylandError::Cancelled);
+            log
+        };
+        let calls = log.lock().expect("log").calls.clone();
+        assert_eq!(
+            calls.last().map(String::as_str),
+            Some(&*format!("Close {SESSION}"))
+        );
+        assert!(!calls.contains(&"OpenPipeWireRemote".to_string()));
+    }
+
+    #[test]
+    fn a_cancel_from_another_thread_ends_the_picker_wait() {
+        let cancel = CancelToken::default();
+        let c = cancel.clone();
+        let canceller = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(30));
+            c.cancel();
+        });
+        let mut bus = Silent {
+            inner: picker_never_answers(),
+            on_wait: Box::new(|_| std::thread::sleep(Duration::from_millis(2))),
+            waits: 0,
+        };
+        let long = Timeouts {
+            picker: Duration::from_secs(600),
+            ..T
+        };
+        // Sin tope de reloj: terminar es la comprobación (si la cancelación no llegara, el
+        // plazo de 10 minutos haría fallar la prueba por tiempo, no por una cuenta de tiempo).
+        let r = open_capture_cancellable(&mut bus, None, long, &cancel);
+        canceller.join().expect("join");
+        assert_eq!(err(r), WaylandError::Cancelled);
+    }
+
+    #[test]
+    fn a_token_cancelled_before_the_first_wait_ends_as_cancelled_and_reset_rearms_it() {
+        let cancel = CancelToken::default();
+        cancel.cancel();
+        let mut m = happy();
+        assert_eq!(
+            err(open_capture_cancellable(&mut m, None, T, &cancel)),
+            WaylandError::Cancelled
+        );
+        cancel.reset();
+        assert!(!cancel.is_cancelled());
+        assert!(open_capture_cancellable(&mut happy(), None, T, &cancel).is_ok());
+    }
+
+    // ---- el hilo oyente del bus real
+
+    use super::bus::Listener;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    /// Un oyente sobre un iterador que bloquea hasta recibir algo (como el del bus real). Con
+    /// `wakes`, `wake` le manda un elemento (como la señal que `RealBus` se emite a sí mismo).
+    /// Devuelve también un emisor propio, para que el iterador no termine por falta de emisores.
+    fn blocking_listener(
+        live: &Arc<AtomicUsize>,
+        bound: Duration,
+        wakes: bool,
+    ) -> (Listener, std::sync::mpsc::Sender<u32>) {
+        let (tx, rx) = std::sync::mpsc::channel::<u32>();
+        let wake_tx = tx.clone();
+        let wake: Box<dyn Fn() + Send> = if wakes {
+            Box::new(move || {
+                let _ = wake_tx.send(0);
+            })
+        } else {
+            Box::new(|| {})
+        };
+        let l = Listener::spawn(rx.into_iter(), |_| true, wake, live.clone(), bound);
+        (l, tx)
+    }
+
+    #[test]
+    fn dropping_buses_leaves_no_live_listener_threads() {
+        let live = Arc::new(AtomicUsize::new(0));
+        let listeners: Vec<_> = (0..25)
+            .map(|_| blocking_listener(&live, Duration::from_secs(120), true))
+            .collect();
+        assert_eq!(live.load(Ordering::SeqCst), 25);
+        // Se sueltan los oyentes pero no sus emisores propios: solo `wake` puede pararlos.
+        let senders: Vec<_> = listeners.into_iter().map(|(_l, tx)| tx).collect();
+        // `Drop` espera a cada hilo: no hay que sondear el contador.
+        assert_eq!(live.load(Ordering::SeqCst), 0);
+        drop(senders);
+    }
+
+    #[test]
+    fn a_listener_that_cannot_be_woken_is_released_after_the_bound_not_hung() {
+        let live = Arc::new(AtomicUsize::new(0));
+        // El tema de la prueba es el tope: el hilo no despierta, así que `Drop` tiene que volver
+        // por el tope y dejar el hilo vivo (la fuga acotada).
+        let (l, tx) = blocking_listener(&live, Duration::from_millis(100), false);
+        drop(l);
+        assert_eq!(live.load(Ordering::SeqCst), 1);
+        // Al cerrarse el último emisor el iterador termina y el hilo sale (tope generoso).
+        drop(tx);
+        let deadline = Instant::now() + Duration::from_secs(120);
+        while live.load(Ordering::SeqCst) != 0 {
+            assert!(Instant::now() < deadline, "el hilo no terminó");
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
 
     // ---- conversión de valores de zbus

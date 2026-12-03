@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, experimentalEnabled, WAYLAND_PICKER_LABEL, shortcutToAccelerator, shortcutLabel, acceleratorNeedsUpdate, parseWindowList, recordArgv, lastTargetForApp, lastTargetToArgs, resolveLastTarget, TARGET_GONE_MESSAGE, appIsLastTarget, alertsToRaise, LOW_DISK_THRESHOLD_BYTES, NO_WINDOWS_LABEL, ALL_WINDOWS_LABEL, parseRequirements, emptyWindowsLabel, MISSING_XPROP_LABEL, resolveSaveDir, saveDirCandidate, saveDirNoticeToShow, SAVE_DIR_UNAVAILABLE_TITLE} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, experimentalEnabled, nextExperimental, WAYLAND_PICKER_LABEL, shortcutToAccelerator, shortcutLabel, acceleratorNeedsUpdate, parseWindowList, recordArgv, lastTargetForApp, lastTargetToArgs, resolveLastTarget, TARGET_GONE_MESSAGE, appIsLastTarget, alertsToRaise, LOW_DISK_THRESHOLD_BYTES, NO_WINDOWS_LABEL, ALL_WINDOWS_LABEL, parseRequirements, emptyWindowsLabel, MISSING_XPROP_LABEL, resolveSaveDir, saveDirCandidate, saveDirNoticeToShow, SAVE_DIR_UNAVAILABLE_TITLE} from './lib.js';
 
 test('formatElapsed', () => {
     assert.equal(formatElapsed(0), '00:00');
@@ -86,6 +86,22 @@ test('recordingSupport: Wayland con experimental=true delega en el portal (selec
 test('recordingSupport: en X11 el ajuste experimental no cambia nada', () => {
     for (const flag of [undefined, false, true])
         assert.deepEqual(recordingSupport(false, flag), {allowed: true, reason: null});
+});
+
+test('nextExperimental: una lectura correcta manda (también para apagarlo)', () => {
+    assert.equal(nextExperimental(true, {experimental: false}), false);
+    assert.equal(nextExperimental(false, {experimental: true}), true);
+    assert.equal(nextExperimental(true, {experimental: true}), true);
+    assert.equal(nextExperimental(true, {}), false);
+    assert.equal(nextExperimental(true, {experimental: 'true'}), false);
+});
+
+test('nextExperimental: un fallo de lectura conserva el último valor conocido', () => {
+    for (const failed of [null, undefined, [], 'x', 7]) {
+        assert.equal(nextExperimental(true, failed), true, String(failed));
+        assert.equal(nextExperimental(false, failed), false, String(failed));
+    }
+    assert.equal(nextExperimental(undefined, null), false);
 });
 
 test('experimentalEnabled: solo el booleano true de `ceibo-app settings` lo activa', () => {
@@ -187,7 +203,8 @@ test('extension.js wires the experimental Wayland path (source-level contract)',
     assert.match(src, /it\.windows\.visible = vis\.targets && !support\.portal/);
     const start = src.slice(src.indexOf('async _start('));
     const beforeGuard = start.slice(0, start.indexOf('this._notify(\'Ceibo Cap\', support.reason)'));
-    assert.match(beforeGuard, /Meta\.is_wayland_compositor\(\) && this\._experimental !== true/);
+    assert.match(beforeGuard, /if \(Meta\.is_wayland_compositor\(\)\) \{/);
+    assert.doesNotMatch(beforeGuard, /this\._experimental !== true/, 'always re-read the flag before a Wayland start');
     assert.match(beforeGuard, /await this\._refreshExperimental\(\)/);
     const beforeSpawn = start.slice(0, start.indexOf('const ceibo = this._findProgram'));
     assert.match(beforeSpawn, /if \(support\.portal\) \{\s+windowId = null;\s+appName = null;/);

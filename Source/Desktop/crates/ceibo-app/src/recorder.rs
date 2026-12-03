@@ -317,6 +317,10 @@ pub fn toggle(app: &AppHandle) {
     let (recording, idle) = (phase == Phase::Recording, phase == Phase::Idle);
     if recording {
         stop_async(app);
+    } else if phase == Phase::Starting {
+        // Una segunda pulsación mientras el selector de Wayland está abierto lo cancela (en X11
+        // el arranque es corto y esto no tiene efecto: el aviso se reinicia en cada arranque).
+        app.state::<AppState>().wayland_cancel.cancel();
     } else if idle {
         let last = Settings::load(&app.state::<AppState>().settings_path).last_target;
         let is_app = last.starts_with(crate::menu_model::LAST_APP_PREFIX);
@@ -500,13 +504,16 @@ fn prepare_and_spawn(
     let mut portal_capture = None;
     if wayland {
         let state = app.state::<AppState>();
+        // Una cancelación anterior no debe abortar este arranque.
+        state.wayland_cancel.reset();
         let begun = crate::wayland::preflight()
             .and_then(|()| crate::wayland::connect())
             .and_then(|bus| {
-                crate::wayland::begin(
+                crate::wayland::begin_cancellable(
                     bus,
                     &state.settings_path,
                     crate::wayland::Timeouts::default(),
+                    &state.wayland_cancel,
                 )
             })
             .and_then(|(capture, held)| {
@@ -747,7 +754,12 @@ pub fn quit(app: &AppHandle) {
             match app.state::<AppState>().recorder.phase() {
                 Phase::Idle => break,
                 Phase::Recording => stop_blocking(&app),
-                Phase::Starting | Phase::Stopping => {
+                Phase::Starting => {
+                    // Un selector de Wayland abierto no debe impedir salir: se cancela.
+                    app.state::<AppState>().wayland_cancel.cancel();
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                Phase::Stopping => {
                     std::thread::sleep(Duration::from_millis(100));
                 }
             }

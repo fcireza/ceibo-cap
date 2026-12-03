@@ -123,6 +123,15 @@ export function experimentalEnabled(settings) {
     return !!settings && settings.experimental === true;
 }
 
+// Valor nuevo del `experimental` en caché a partir del anterior y del resultado de leer
+// `ceibo-app settings` (`null` = la lectura falló o venció): un fallo pasajero conserva el último
+// valor conocido en vez de apagarlo; una lectura correcta manda (apagarlo se respeta).
+export function nextExperimental(previous, readResult) {
+    if (readResult === null || readResult === undefined || typeof readResult !== 'object' || Array.isArray(readResult))
+        return previous === true;
+    return experimentalEnabled(readResult);
+}
+
 // Entrada del menú cuando graba el portal de Wayland: el selector del sistema elige qué grabar.
 export const WAYLAND_PICKER_LABEL = 'Grabar pantalla o ventana (elige el sistema)';
 

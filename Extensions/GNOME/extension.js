@@ -15,7 +15,7 @@ import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, experimentalEnabled, WAYLAND_PICKER_LABEL, shortcutToAccelerator, acceleratorNeedsUpdate, shortcutLabel, parseWindowList, recordArgv, lastTargetForApp, resolveLastTarget, TARGET_GONE_MESSAGE, appIsLastTarget, alertsToRaise, ALL_WINDOWS_LABEL, parseRequirements, emptyWindowsLabel, resolveSaveDir, saveDirCandidate, saveDirNoticeToShow, SAVE_DIR_UNAVAILABLE_TITLE} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, experimentalEnabled, nextExperimental, WAYLAND_PICKER_LABEL, shortcutToAccelerator, acceleratorNeedsUpdate, shortcutLabel, parseWindowList, recordArgv, lastTargetForApp, resolveLastTarget, TARGET_GONE_MESSAGE, appIsLastTarget, alertsToRaise, ALL_WINDOWS_LABEL, parseRequirements, emptyWindowsLabel, resolveSaveDir, saveDirCandidate, saveDirNoticeToShow, SAVE_DIR_UNAVAILABLE_TITLE} from './lib.js';
 
 const STOP_TIMEOUT_SECONDS = 10;
 // Tras disable(): ventana máxima antes de forzar la salida de la CLI.
@@ -266,7 +266,7 @@ export default class CeiboExtension extends Extension {
         const gen = this._gen;
         const settings = await this._readCeiboSettings();
         if (gen === this._gen)
-            this._experimental = experimentalEnabled(settings);
+            this._experimental = nextExperimental(this._experimental, settings);
     }
 
     // ---- menú ----
@@ -738,8 +738,9 @@ export default class CeiboExtension extends Extension {
     async _start(windowId = null, appName = null) {
         if (this._proc || this._starting)
             return;
-        // En Wayland el ajuste pudo cambiar desde la última vez que se abrió el menú: se lee antes de decidir.
-        if (Meta.is_wayland_compositor() && this._experimental !== true) {
+        // En Wayland el ajuste pudo cambiar (también a apagado) desde la última lectura: se vuelve a leer
+        // SIEMPRE antes de decidir; si la lectura falla se conserva el último valor conocido.
+        if (Meta.is_wayland_compositor()) {
             const gen = this._gen;
             this._starting = true;
             try {

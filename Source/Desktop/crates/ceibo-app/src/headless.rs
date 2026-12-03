@@ -195,9 +195,9 @@ fn record_wayland(opts: &RecordOpts, settings: Settings, output: PathBuf) -> Res
         wayland::launch(capture, held, fps, &plan.args, true).map_err(rt)?;
     println!("Grabando… presiona Enter para detener.");
     let waited = process_wait::wait_for_stop(&mut child, opts.seconds);
-    // GStreamer primero: al cerrarse su salida ffmpeg ve el fin de la entrada y cierra el archivo.
-    hold.gst.stop();
-    let stopped = waited.and_then(|()| process::stop_gracefully(&mut child));
+    // En todos los caminos: GStreamer primero (ffmpeg ve el fin de la entrada), ffmpeg con gracia y
+    // recogido, y la sesión del portal cerrada; el primer error se informa después.
+    let stopped = wayland::finish_recording(waited, &mut hold.gst, &mut child);
     drop(hold); // cierra la sesión del portal
     match stopped {
         Ok(true) => {
