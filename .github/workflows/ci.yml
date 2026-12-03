@@ -67,8 +67,25 @@ jobs:
           persist-credentials: false
       - name: Linux system libraries (Tauri)
         if: runner.os == 'Linux'
+        # apt: only the network phases (update, --download-only) are killed after 300 s (timeout -k 10: TERM via sudo, KILL 10 s later) and retried 3x;
+        # the final install is local from the cache, never killed (killing dpkg mid-unpack breaks retries).
         run: |
-          sudo apt-get update
+          set -euo pipefail
+          retry() {
+            local attempt=1 max=3 rc
+            until "$@"; do
+              rc=$?
+              if [ "$attempt" -ge "$max" ]; then
+                echo "::error::failed after $max attempts (exit $rc): $*"
+                return "$rc"
+              fi
+              echo "::warning::attempt $attempt/$max failed (exit $rc): $*; retrying in $((attempt * 10))s"
+              sleep "$((attempt * 10))"
+              attempt=$((attempt + 1))
+            done
+          }
+          retry timeout -k 10 300 sudo apt-get update
+          retry timeout -k 10 300 sudo apt-get install -y --no-install-recommends --download-only libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
       - name: Toolchain
         run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
@@ -112,8 +129,25 @@ jobs:
         with:
           persist-credentials: false
       - name: Tools
+        # apt: only the network phases (update, --download-only) are killed after 300 s (timeout -k 10: TERM via sudo, KILL 10 s later) and retried 3x;
+        # the final install is local from the cache, never killed (killing dpkg mid-unpack breaks retries).
         run: |
-          sudo apt-get update
+          set -euo pipefail
+          retry() {
+            local attempt=1 max=3 rc
+            until "$@"; do
+              rc=$?
+              if [ "$attempt" -ge "$max" ]; then
+                echo "::error::failed after $max attempts (exit $rc): $*"
+                return "$rc"
+              fi
+              echo "::warning::attempt $attempt/$max failed (exit $rc): $*; retrying in $((attempt * 10))s"
+              sleep "$((attempt * 10))"
+              attempt=$((attempt + 1))
+            done
+          }
+          retry timeout -k 10 300 sudo apt-get update
+          retry timeout -k 10 300 sudo apt-get install -y --no-install-recommends --download-only libglib2.0-dev-bin zip
           sudo apt-get install -y --no-install-recommends libglib2.0-dev-bin zip
       - name: Validate (syntax, schema, scripts)
         run: |
@@ -203,7 +237,8 @@ jobs:
           retry brew install --formula ceibo/local/ceibo-cap
       - name: Host runtime libraries (the formula's caveats leave them to the user)
         # Runtime counterparts of the -dev packages in the rust job (libxdo-dev -> libxdo3).
-        # Bounded retry (3 attempts, 10s/20s sleeps) for transient mirror failures only.
+        # Bounded retry (3 attempts, 10s/20s sleeps, 300 s per attempt via timeout -k 10) for mirror failures and hangs,
+        # network phases only (update, --download-only); the final install is local and never killed (dpkg safety).
         run: |
           set -euo pipefail
           retry() {
@@ -219,8 +254,9 @@ jobs:
               attempt=$((attempt + 1))
             done
           }
-          retry sudo apt-get update
-          retry sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3 ffmpeg x11-utils
+          retry timeout -k 10 300 sudo apt-get update
+          retry timeout -k 10 300 sudo apt-get install -y --no-install-recommends --download-only libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3 ffmpeg x11-utils
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3 ffmpeg x11-utils
       - name: brew test
         run: brew test ceibo/local/ceibo-cap
       - name: brew linkage (report; host libraries are expected)
