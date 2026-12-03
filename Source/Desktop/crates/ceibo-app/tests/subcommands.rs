@@ -136,6 +136,15 @@ mod stubs {
 
     /// Como `record_with_fake`, y devuelve también la ruta de salida pedida (para normalizarla).
     fn record_with_fake_target(script: &str, existing_output: bool) -> (Output, usize, String) {
+        record_with_fake_args(script, existing_output, &["--seconds", "1"])
+    }
+
+    /// `record` con stdin cerrado, el ffmpeg falso `script` y las opciones `extra` antes de `--output`.
+    fn record_with_fake_args(
+        script: &str,
+        existing_output: bool,
+        extra: &[&str],
+    ) -> (Output, usize, String) {
         let (dir, path) = with_stub("ffmpeg", script);
         let target = dir.path().join("out").join("a.mp4");
         if existing_output {
@@ -149,7 +158,9 @@ mod stubs {
             .env_remove("WAYLAND_DISPLAY")
             .env("PATH", path)
             .stdin(Stdio::null())
-            .args(["record", "--seconds", "1", "--output"])
+            .arg("record")
+            .args(extra)
+            .arg("--output")
             .arg(&target)
             .output()
             .expect("run ceibo-app");
@@ -171,17 +182,22 @@ mod stubs {
 
     #[test]
     fn eof_on_stdin_does_not_stop_early() {
-        // El ffmpeg falso late cada décima de segundo hasta que le llega `q` por stdin
-        // (`exec 3<&0`: un proceso en segundo plano de `sh` pierde su stdin).
-        let script = "#!/bin/sh\nLOG=\"$0.ticks\"\nSTOP=\"$0.stop\"\nexec 3<&0\n( read l <&3; : > \"$STOP\" ) &\nwhile [ ! -e \"$STOP\" ]; do echo t >> \"$LOG\"; sleep 0.1; done\nexit 0\n";
-        let (o, ticks) = record_with_fake(script, false);
+        // Sin `--seconds` y con stdin cerrado, solo ffmpeg puede terminar la grabación: el falso
+        // late 5 veces y sale solo, salvo que antes le llegue `q` por stdin (eso sería cortar en el
+        // EOF). Los latidos se cuentan desde que el falso arranca, no desde que arranca la app: en
+        // macOS el primer `exec` de un script recién creado puede tardar ~1 s, y con `--seconds 1`
+        // el plazo vencía antes de que el falso latiera 3 veces (falla intermitente en paralelo).
+        // El lector queda bloqueado en `read` (READY) antes del primer latido, así un `q` ya
+        // enviado se ve en el siguiente. `exec 3<&0`: un proceso en segundo plano de `sh` pierde su stdin.
+        let script = "#!/bin/sh\nLOG=\"$0.ticks\"\nSTOP=\"$0.stop\"\nREADY=\"$0.ready\"\nexec 3<&0\n( : > \"$READY\"; read l <&3 && : > \"$STOP\" ) &\nwhile [ ! -e \"$READY\" ]; do sleep 0.01; done\nsleep 0.05\nfor i in 1 2 3 4 5; do [ -e \"$STOP\" ] && exit 0; echo t >> \"$LOG\"; sleep 0.1; done\nexit 0\n";
+        let (o, ticks, _) = record_with_fake_args(script, false, &[]);
         assert_eq!(o.status.code(), Some(0), "{}", err(&o));
         let text = out(&o);
         let lines: Vec<&str> = text.lines().collect();
         assert!(lines[0].starts_with("Archivo: ") && lines[0].ends_with("a.mp4"));
         assert_eq!(lines[1], "Grabando… presiona Enter para detener.");
         assert!(lines[2].starts_with("Grabación guardada: ") && lines[2].ends_with("a.mp4"));
-        assert!(ticks >= 3, "el ffmpeg falso solo vivió {ticks} latidos");
+        assert_eq!(ticks, 5, "el ffmpeg falso recibió `q` tras {ticks} latidos");
     }
 
     #[test]
