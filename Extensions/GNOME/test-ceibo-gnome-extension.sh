@@ -143,6 +143,37 @@ run "$tmp/sha" GNOME x11 "$tmp/sib/ceibo-gnome-extension"
 has "checksum mismatch" "sibling mismatch"
 [ ! -s "$tmp/log" ] || fail "sibling mismatch installed: $(cat "$tmp/log")"
 
+# Uppercase-hex checksum file: verifies and installs.
+upper=""; for ((i=0; i<${#good}; i++)); do c="${good:i:1}"
+  case "$c" in a) c=A;; b) c=B;; c) c=C;; d) c=D;; e) c=E;; f) c=F;; esac; upper="$upper$c"; done
+printf '%s  ext.zip\n' "$upper" > "$tmp/sum/ext.zip.sha256"
+run "$tmp/sha" GNOME x11 "$helper" "$ZS"
+[ "$rc" -eq 0 ] || fail "uppercase checksum exit $rc: $out"
+has "checksum verified" "uppercase checksum"
+[ "$(cat "$tmp/log")" = "$(calls_for "$tmp/sum/ext.zip")" ] || fail "uppercase calls: $(cat "$tmp/log")"
+
+# Empty / malformed checksum file: fail closed, clear message, nothing installed.
+for bad in "" "garbage  ext.zip" "${good%?}  ext.zip" "${good}0  ext.zip" "${good%?}g  ext.zip"; do
+  printf '%s' "$bad" > "$tmp/sum/ext.zip.sha256"
+  run "$tmp/sha" GNOME x11 "$helper" "$ZS"
+  [ "$rc" -eq 1 ] || fail "bad sumfile '$bad' exit $rc: $out"
+  has "not a valid sha256 checksum file" "bad sumfile '$bad'"
+  [ ! -s "$tmp/log" ] || fail "bad sumfile '$bad' installed: $(cat "$tmp/log")"
+done
+
+# Unreadable checksum file (skipped as root, which can read it anyway).
+printf '%s  ext.zip\n' "$good" > "$tmp/sum/ext.zip.sha256"
+if [ "$(id -u)" -ne 0 ]; then
+  chmod 000 "$tmp/sum/ext.zip.sha256"
+  run "$tmp/sha" GNOME x11 "$helper" "$ZS"
+  chmod 644 "$tmp/sum/ext.zip.sha256"
+  [ "$rc" -eq 1 ] || fail "unreadable sumfile exit $rc: $out"
+  has "cannot read" "unreadable sumfile"
+  [ ! -s "$tmp/log" ] || fail "unreadable sumfile installed: $(cat "$tmp/log")"
+else
+  echo "skip: unreadable checksum case (running as root)"
+fi
+
 # Checksum file present but no sha256 tool (stub PATH): fail closed.
 printf '%s  ext.zip\n' "$good" > "$tmp/sum/ext.zip.sha256"
 run "$tmp/stub" GNOME x11 "$helper" "$ZS"

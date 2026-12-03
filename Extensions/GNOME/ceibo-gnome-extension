@@ -52,19 +52,36 @@ fi
 [ -n "$zip" ] && [ -f "$zip" ] || { echo "ceibo-gnome-extension: extension zip not found${zip:+: $zip}" >&2; exit 1; }
 
 # Integrity: verify against <zip>.sha256 (the release's per-asset "<hash>  <name>" file) when present.
+# Lowercases hex without external tools (bash 3.2 has no ${v,,}; the PATH may lack tr).
+lower() {
+  local s="$1" r="" c i
+  for ((i = 0; i < ${#s}; i++)); do
+    c="${s:i:1}"
+    case "$c" in A) c=a ;; B) c=b ;; C) c=c ;; D) c=d ;; E) c=e ;; F) c=f ;; esac
+    r="$r$c"
+  done
+  printf '%s' "$r"
+}
 if [ "$verify" = 1 ]; then
   sumfile="$zip.sha256"
   if [ -f "$sumfile" ]; then
+    [ -r "$sumfile" ] || { echo "ceibo-gnome-extension: cannot read $sumfile; refusing to install an unverified zip." >&2; exit 1; }
     want=""; read -r want _ < "$sumfile" || true
+    want="$(lower "$want")"
+    case "$want" in
+      *[!0-9a-f]*|"") ok=0 ;;
+      *) [ "${#want}" -eq 64 ] && ok=1 || ok=0 ;;
+    esac
+    [ "$ok" = 1 ] || { echo "ceibo-gnome-extension: $sumfile is not a valid sha256 checksum file (expected 64 hex characters); nothing installed." >&2; exit 1; }
     if command -v sha256sum >/dev/null 2>&1; then got="$(sha256sum "$zip")"
     elif command -v shasum >/dev/null 2>&1; then got="$(shasum -a 256 "$zip")"
     else
       echo "ceibo-gnome-extension: $sumfile exists but neither sha256sum nor shasum was found; refusing to install an unverified zip." >&2
       exit 1
     fi
-    got="${got%% *}"
-    if [ -z "$want" ] || [ "$got" != "$want" ]; then
-      echo "ceibo-gnome-extension: checksum mismatch for $zip (expected ${want:-<empty>}, got $got); nothing installed." >&2
+    got="$(lower "${got%% *}")"
+    if [ "$got" != "$want" ]; then
+      echo "ceibo-gnome-extension: checksum mismatch for $zip (expected $want, got $got); nothing installed." >&2
       exit 1
     fi
     echo "Extension zip checksum verified ($sumfile)."
