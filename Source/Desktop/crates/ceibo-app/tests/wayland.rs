@@ -132,6 +132,26 @@ fn experimental_without_the_pipewire_plugin_says_so() {
 }
 
 #[test]
+fn experimental_without_the_compositor_element_names_it_and_exits_1() {
+    let s = Sandbox::new(Some(true));
+    stub(&s.bin(), "gst-launch-1.0", "#!/bin/sh\nexit 0\n");
+    // Solo `compositor` falta: `gst-inspect-1.0 <elemento>` falla para ese nombre.
+    stub(
+        &s.bin(),
+        "gst-inspect-1.0",
+        "#!/bin/sh\n[ \"$1\" = compositor ] && exit 1\nexit 0\n",
+    );
+    let o = s.record(&[]);
+    assert_eq!(o.status.code(), Some(1), "{}", err(&o));
+    assert!(
+        err(&o).starts_with("Error: Falta el elemento de GStreamer «compositor»"),
+        "{}",
+        err(&o)
+    );
+    assert!(out(&o).is_empty());
+}
+
+#[test]
 fn experimental_without_a_portal_reports_it_and_does_not_hang() {
     let s = Sandbox::new(Some(true));
     stub(&s.bin(), "gst-launch-1.0", "#!/bin/sh\nexit 0\n");

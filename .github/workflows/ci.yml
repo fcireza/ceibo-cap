@@ -160,6 +160,10 @@ jobs:
         run: bash Extensions/GNOME/test-ceibo-gnome-extension.sh
       - name: Unit tests (pure helpers)
         run: node --test Extensions/GNOME/lib.test.mjs
+      - name: Tests (Builds/linux/check-cover.sh classifier and exit codes)
+        run: |
+          bash Builds/linux/test-check-cover.sh
+          bash Builds/linux/check-cover.sh --self-test
       - name: Lint (GNOME Shell ESLint rules)
         working-directory: Extensions/GNOME
         env:
