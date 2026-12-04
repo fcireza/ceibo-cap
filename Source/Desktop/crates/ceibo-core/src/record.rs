@@ -25,7 +25,8 @@ pub enum Target {
     AppArea(Rect),
 }
 
-/// Audio del sistema ya capturado por la app y servido por un socket local (Windows).
+/// Audio del sistema ya capturado por la app y servido por un socket local (Windows: loopback;
+/// Linux: audio por app experimental, `app_audio`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SystemAudioInput {
     pub port: u16,
@@ -44,11 +45,15 @@ pub struct RecordRequest {
     pub display: String,
     /// Solo Windows: nombre del dispositivo dshow del micrófono.
     pub mic_device: Option<String>,
-    /// Solo Windows: el audio del sistema (loopback WASAPI) que ffmpeg lee por TCP.
-    /// Sin esto, grabar con audio del sistema avisa y sigue sin él.
+    /// Windows: el audio del sistema (loopback WASAPI) que ffmpeg lee por TCP; sin esto, grabar
+    /// con audio del sistema avisa y sigue sin él. Linux: el flujo de una sola app (experimental,
+    /// `app_audio`); sin esto, el monitor por defecto de siempre.
     pub system_audio_input: Option<SystemAudioInput>,
-    /// Solo Linux: entrada de vídeo ya armada (rawvideo por stdin desde el portal de Wayland,
-    /// `portal::ffmpeg_rawvideo_input_args`); reemplaza a `-f x11grab … -i <display>`.
+    /// Entrada de vídeo ya preparada por quien llama (rawvideo por stdin o TCP) que sustituye a la
+    /// captura de pantalla o ventana propia del sistema; `None`: la de siempre (x11grab, gdigrab).
+    /// Quién la rellena depende del sistema: Linux/Wayland (portal ScreenCast, rawvideo por stdin)
+    /// la reemplaza solo con `Target::Screen`; Windows (Windows Graphics Capture, experimental) solo
+    /// se respeta con `Target::Window`. En cualquier otro destino se ignora (x11grab, gdigrab).
     pub video_input: Option<Vec<String>>,
 }
 
@@ -133,6 +138,25 @@ fn push(args: &mut Vec<String>, items: &[&str]) {
     args.extend(items.iter().map(|s| (*s).to_string()));
 }
 
+/// Entrada de audio f32le servida por un socket local (loopback de Windows; audio por app en Linux).
+fn push_tcp_audio(args: &mut Vec<String>, sys: SystemAudioInput) {
+    push(
+        args,
+        &[
+            "-thread_queue_size",
+            "1024",
+            "-f",
+            "f32le",
+            "-ar",
+            &sys.sample_rate.to_string(),
+            "-ac",
+            &sys.channels.to_string(),
+            "-i",
+            &format!("tcp://127.0.0.1:{}", sys.port),
+        ],
+    );
+}
+
 /// Solo los argumentos (descarta los avisos).
 pub fn build_ffmpeg_args(req: &RecordRequest, os: TargetOs) -> Result<Vec<String>, RecordError> {
     build_record_plan(req, os).map(|p| p.args)
@@ -146,7 +170,13 @@ pub fn build_record_plan(req: &RecordRequest, os: TargetOs) -> Result<RecordPlan
 
     match os {
         TargetOs::Linux => {
-            if let Some(input) = &req.video_input {
+            // Linux: la entrada propia (portal de Wayland) solo vale para `Target::Screen`; con una
+            // ventana o un área X11 se ignora y sigue x11grab.
+            let custom_video = match (&req.target, &req.video_input) {
+                (Target::Screen, Some(input)) => Some(input),
+                _ => None,
+            };
+            if let Some(input) = custom_video {
                 args.extend(input.iter().cloned());
             } else {
                 push(
@@ -175,7 +205,12 @@ pub fn build_record_plan(req: &RecordRequest, os: TargetOs) -> Result<RecordPlan
                 audio_inputs += 1;
             }
             if s.system_audio {
-                push(&mut args, &["-f", "pulse", "-i", "@DEFAULT_MONITOR@"]);
+                // Audio por app (experimental, `app_audio`): solo si ya arrancó la captura del
+                // flujo de la app; si no, exactamente el monitor de siempre.
+                match req.system_audio_input {
+                    Some(sys) => push_tcp_audio(&mut args, sys),
+                    None => push(&mut args, &["-f", "pulse", "-i", "@DEFAULT_MONITOR@"]),
+                }
                 audio_inputs += 1;
             }
         }
@@ -188,11 +223,20 @@ pub fn build_record_plan(req: &RecordRequest, os: TargetOs) -> Result<RecordPlan
                 (true, Some(d)) => Some(d),
                 (false, _) => None,
             };
-            push(
-                &mut args,
-                &["-f", "gdigrab", "-framerate", &s.fps.to_string()],
-            );
+            let custom_video = match (&req.target, &req.video_input) {
+                (Target::Window(_), Some(input)) => Some(input),
+                _ => None,
+            };
+            if let Some(input) = custom_video {
+                args.extend(input.iter().cloned());
+            } else {
+                push(
+                    &mut args,
+                    &["-f", "gdigrab", "-framerate", &s.fps.to_string()],
+                );
+            }
             match &req.target {
+                _ if custom_video.is_some() => {}
                 Target::Screen => push(&mut args, &["-i", "desktop"]),
                 Target::Window(id) => push(&mut args, &["-i", &gdigrab_window_input(id)]),
                 Target::AppArea(r) => push(
@@ -217,21 +261,7 @@ pub fn build_record_plan(req: &RecordRequest, os: TargetOs) -> Result<RecordPlan
                 audio_inputs += 1;
             }
             if let (true, Some(sys)) = (s.system_audio, req.system_audio_input) {
-                push(
-                    &mut args,
-                    &[
-                        "-thread_queue_size",
-                        "1024",
-                        "-f",
-                        "f32le",
-                        "-ar",
-                        &sys.sample_rate.to_string(),
-                        "-ac",
-                        &sys.channels.to_string(),
-                        "-i",
-                        &format!("tcp://127.0.0.1:{}", sys.port),
-                    ],
-                );
+                push_tcp_audio(&mut args, sys);
                 audio_inputs += 1;
             }
         }
@@ -641,6 +671,53 @@ mod tests {
         );
     }
 
+    /// Audio por app (experimental): con la captura de `app_audio` se lee su socket en vez del
+    /// monitor; sin ella (el caso por defecto) los argumentos son los de siempre (pruebas de arriba).
+    #[test]
+    fn linux_app_audio_replaces_only_the_monitor_input() {
+        let sys = SystemAudioInput {
+            port: 4321,
+            sample_rate: 48_000,
+            channels: 2,
+        };
+        let r = req(|r| {
+            r.target = Target::Window("0x1".into());
+            r.settings.mic = true;
+            r.settings.system_audio = true;
+            r.system_audio_input = Some(sys);
+        });
+        let plan = build_record_plan(&r, TargetOs::Linux).expect("plan");
+        assert_eq!(
+            &plan.args[8..26],
+            &v(&[
+                "-f",
+                "pulse",
+                "-i",
+                "default",
+                "-thread_queue_size",
+                "1024",
+                "-f",
+                "f32le",
+                "-ar",
+                "48000",
+                "-ac",
+                "2",
+                "-i",
+                "tcp://127.0.0.1:4321",
+                "-filter_complex",
+                "[1:a][2:a]amix=inputs=2:duration=longest[a]",
+                "-map",
+                "0:v",
+            ])[..]
+        );
+        assert!(!plan.args.join(" ").contains("@DEFAULT_MONITOR@"));
+        assert!(plan.warnings.is_empty());
+        // Sin audio del sistema, el socket no se usa.
+        let r = req(|r| r.system_audio_input = Some(sys));
+        let args = build_ffmpeg_args(&r, TargetOs::Linux).expect("args");
+        assert!(args.contains(&"-an".to_string()), "{args:?}");
+    }
+
     #[test]
     fn hevc_encoding_and_audio_quality() {
         let r = req(|r| {
@@ -840,5 +917,81 @@ mod tests {
         .expect("plan");
         assert!(!plan.args.join(" ").contains("tcp://"));
         assert!(plan.warnings.is_empty());
+    }
+
+    fn wgc_input() -> Vec<String> {
+        v(&[
+            "-f",
+            "rawvideo",
+            "-pixel_format",
+            "bgra",
+            "-video_size",
+            "800x600",
+            "-framerate",
+            "30",
+            "-i",
+            "tcp://127.0.0.1:5151",
+        ])
+    }
+
+    #[test]
+    fn windows_window_with_a_video_input_replaces_gdigrab() {
+        let r = req(|r| {
+            r.target = Target::Window("0x000A0B2C".into());
+            r.settings.mic = false;
+            r.video_input = Some(wgc_input());
+        });
+        let args = build_ffmpeg_args(&r, TargetOs::Windows).expect("args");
+        assert_eq!(&args[..10], &wgc_input()[..]);
+        assert_eq!(args[10], "-an");
+        assert!(!args
+            .iter()
+            .any(|a| a == "gdigrab" || a.starts_with("hwnd=")));
+    }
+
+    #[test]
+    fn windows_video_input_keeps_audio_inputs_after_the_video() {
+        let r = req(|r| {
+            r.target = Target::Window("0x10".into());
+            r.video_input = Some(wgc_input());
+            r.settings.mic = true;
+            r.mic_device = Some("Mic".into());
+        });
+        let a = build_ffmpeg_args(&r, TargetOs::Windows)
+            .expect("args")
+            .join(" ");
+        assert!(a.find("tcp://127.0.0.1:5151") < a.find("audio=Mic"));
+        assert!(a.contains("-map 0:v -map 1:a"));
+    }
+
+    #[test]
+    fn video_input_is_ignored_unless_the_target_is_a_window_on_windows() {
+        let plain = build_ffmpeg_args(&req(|r| r.settings.mic = false), TargetOs::Windows);
+        let screen = req(|r| {
+            r.settings.mic = false;
+            r.video_input = Some(wgc_input());
+        });
+        assert_eq!(build_ffmpeg_args(&screen, TargetOs::Windows), plain);
+        let linux = req(|r| r.target = Target::Window("0x1a00003".into()));
+        let mut with = linux.clone();
+        with.video_input = Some(wgc_input());
+        assert_eq!(
+            build_ffmpeg_args(&with, TargetOs::Linux),
+            build_ffmpeg_args(&linux, TargetOs::Linux)
+        );
+    }
+
+    #[test]
+    fn windows_window_without_a_video_input_is_byte_for_byte_gdigrab() {
+        let r = req(|r| {
+            r.target = Target::Window("0x000A0B2C".into());
+            r.settings.mic = false;
+        });
+        assert!(r.video_input.is_none());
+        let args = build_ffmpeg_args(&r, TargetOs::Windows).expect("args");
+        assert_eq!(
+            &args[..6],
+            &v(&["-f", "gdigrab", "-framerate", "30", "-i", "hwnd=0x000A0B2C"])[..]
+        );
     }
 }

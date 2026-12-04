@@ -42,6 +42,7 @@ pub struct Requirement {
 pub const ID_FFMPEG: &str = "ffmpeg";
 pub const ID_X11_UTILS: &str = "x11-utils";
 pub const ID_X11: &str = "x11";
+pub const ID_PULSE_UTILS: &str = "pulseaudio-utils";
 
 const FFMPEG: Requirement = Requirement {
     id: ID_FFMPEG,
@@ -59,6 +60,13 @@ const X11: Requirement = Requirement {
     hint: "Wayland no está soportado todavía: ceibo-app no puede grabar ahí",
 };
 
+/// Opcional (flag `experimental`, ver `app_audio`): sin él se graba igual, con todo el audio.
+const PULSE_UTILS: Requirement = Requirement {
+    id: ID_PULSE_UTILS,
+    title: "pulseaudio-utils (opcional)",
+    hint: "Experimental: trae pactl y parec para grabar solo el audio de la app; sin él se graba todo el audio del sistema. sudo apt install pulseaudio-utils",
+};
+
 /// Línea deshabilitada de «Grabar una app» cuando la lista está vacía (diseño 04).
 pub const NO_WINDOWS_TEXT: &str = "No hay ventanas disponibles";
 pub const MISSING_XPROP_TEXT: &str = "Falta xprop (paquete x11-utils)";
@@ -68,6 +76,17 @@ pub const WINDOWS_LIST_FAILED_TEXT: &str = "No se pudo listar ventanas";
 /// `xwininfo` ausentes) y Sesión X11 (Linux en Wayland; ahí no se mira x11-utils porque la
 /// captura no funciona de todos modos). macOS devuelve siempre una lista vacía.
 pub fn missing(os: Os, session: Session, finder: impl Fn(&str) -> bool) -> Vec<Requirement> {
+    missing_for(os, session, false, finder)
+}
+
+/// Como `missing`; con `experimental` (Linux X11) suma al final la fila OPCIONAL
+/// pulseaudio-utils si faltan `pactl` o `parec` (audio por app, `app_audio`).
+pub fn missing_for(
+    os: Os,
+    session: Session,
+    experimental: bool,
+    finder: impl Fn(&str) -> bool,
+) -> Vec<Requirement> {
     if os == Os::MacOs {
         return Vec::new();
     }
@@ -80,6 +99,9 @@ pub fn missing(os: Os, session: Session, finder: impl Fn(&str) -> bool) -> Vec<R
             Session::X11 if !(finder("xprop") && finder("xwininfo")) => out.push(X11_UTILS),
             Session::Wayland => out.push(X11),
             Session::X11 => {}
+        }
+        if experimental && session == Session::X11 && !(finder("pactl") && finder("parec")) {
+            out.push(PULSE_UTILS);
         }
     }
     out
@@ -225,7 +247,12 @@ fn is_executable(p: &Path) -> bool {
 /// Lo que falta ahora en este sistema (lee el entorno y el disco: llamarlo fuera del hilo de la
 /// interfaz).
 pub fn current() -> Vec<Requirement> {
-    missing(host_os(), session_from_env(), is_installed)
+    current_with(false)
+}
+
+/// `current` con el flag `experimental` de los ajustes (suma las filas opcionales).
+pub fn current_with(experimental: bool) -> Vec<Requirement> {
+    missing_for(host_os(), session_from_env(), experimental, is_installed)
 }
 
 #[cfg(test)]
@@ -237,6 +264,41 @@ mod tests {
             .iter()
             .map(|r| r.id)
             .collect()
+    }
+
+    /// Audio por app (experimental, Linux X11): pulseaudio-utils es OPCIONAL y solo aparece con el
+    /// flag encendido y `pactl` o `parec` ausentes; nunca en Wayland, Windows ni macOS.
+    #[test]
+    fn pulseaudio_utils_is_optional_and_only_with_the_flag() {
+        let base = ["ffmpeg", "xprop", "xwininfo"];
+        let ids_exp = |os, session, present: &[&str], exp| -> Vec<&'static str> {
+            missing_for(os, session, exp, |n| present.contains(&n))
+                .iter()
+                .map(|r| r.id)
+                .collect()
+        };
+        assert!(ids_exp(Os::Linux, Session::X11, &base, false).is_empty());
+        assert_eq!(
+            ids_exp(Os::Linux, Session::X11, &base, true),
+            [ID_PULSE_UTILS]
+        );
+        let with_pactl = ["ffmpeg", "xprop", "xwininfo", "pactl"];
+        assert_eq!(
+            ids_exp(Os::Linux, Session::X11, &with_pactl, true),
+            [ID_PULSE_UTILS]
+        );
+        let all = ["ffmpeg", "xprop", "xwininfo", "pactl", "parec"];
+        assert!(ids_exp(Os::Linux, Session::X11, &all, true).is_empty());
+        assert_eq!(ids_exp(Os::Linux, Session::Wayland, &base, true), [ID_X11]);
+        assert!(ids_exp(Os::Windows, Session::X11, &["ffmpeg"], true).is_empty());
+        assert!(ids_exp(Os::MacOs, Session::X11, &[], true).is_empty());
+        let r = &missing_for(Os::Linux, Session::X11, true, |n| base.contains(&n))[0];
+        assert!(r.title.contains("opcional"), "{}", r.title);
+        // `missing` (sin flag) no cambia.
+        assert_eq!(
+            missing(Os::Linux, Session::X11, |n| base.contains(&n)),
+            Vec::new()
+        );
     }
 
     #[test]

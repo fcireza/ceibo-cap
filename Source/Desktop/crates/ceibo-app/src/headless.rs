@@ -140,6 +140,43 @@ fn record(opts: &RecordOpts) -> Result<(), Failure> {
             eprintln!("Aviso: {warning}");
         }
     }
+    // Windows Graphics Capture (experimental): sin el ajuste no hace nada y se usa gdigrab.
+    let mut window_video = None;
+    if os == TargetOs::Windows {
+        let (capture, note) = ceibo_core::wgc_logic::start_window_video(
+            req.settings.experimental,
+            &req.target,
+            req.settings.fps,
+        );
+        if let Some(note) = note {
+            eprintln!("ceibo: {note}");
+        }
+        if let Some(c) = capture {
+            c.apply(&mut req);
+            window_video = Some(c);
+        }
+    }
+    // Audio por app (experimental, Linux X11): con el flag apagado no hace nada y sin flujo de
+    // la app se graba el monitor de siempre; nunca hace fallar la grabación. Se suelta al final.
+    let mut _app_audio = None;
+    if os == TargetOs::Linux {
+        let (audio, line) = ceibo_core::app_audio::setup(
+            req.settings.experimental,
+            req.settings.system_audio,
+            &req.target,
+            opts.app.as_deref(),
+            &ceibo_core::app_audio::Tools::system(),
+            ceibo_core::requirements::is_installed,
+            windows::list_windows,
+        );
+        if let Some(line) = line {
+            eprintln!("{line}");
+        }
+        if let Some(a) = &audio {
+            req.system_audio_input = Some(a.input());
+        }
+        _app_audio = audio;
+    }
     let plan = build_record_plan(&req, os).map_err(|e| Failure::Invalid(e.to_string()))?;
     for w in &plan.warnings {
         eprintln!("Aviso: {w}");
@@ -154,7 +191,7 @@ fn record(opts: &RecordOpts) -> Result<(), Failure> {
     })?;
     println!("Grabando… presiona Enter para detener.");
     let waited = process_wait::wait_for_stop(&mut child, opts.seconds);
-    match waited.and_then(|()| process::stop_gracefully(&mut child)) {
+    let result = match waited.and_then(|()| process::stop_gracefully(&mut child)) {
         Ok(true) => {
             println!("Grabación guardada: {}", output.display());
             Ok(())
@@ -163,7 +200,9 @@ fn record(opts: &RecordOpts) -> Result<(), Failure> {
             "ffmpeg terminó con error; el archivo puede faltar o estar incompleto.".into(),
         )),
         Err(e) => Err(Failure::Runtime(format!("Error al detener ffmpeg: {e}"))),
-    }
+    };
+    drop(window_video);
+    result
 }
 
 /// `record` en Wayland por el portal ScreenCast + PipeWire: el selector del sistema elige qué
@@ -264,7 +303,10 @@ pub fn run(cmd: &Command) -> Result<(), Failure> {
         Command::UpdateJson => println!("{}", update_json()),
         Command::WindowsJson => print!("{}", windows::grouped_json(&windows::list_grouped())),
         Command::RequirementsJson => {
-            let missing = ceibo_core::requirements::current();
+            let experimental = settings_path()
+                .map(|p| Settings::load(&p).experimental)
+                .unwrap_or(false);
+            let missing = ceibo_core::requirements::current_with(experimental);
             print!("{}", ceibo_core::requirements::missing_json(&missing));
         }
     }
