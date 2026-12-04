@@ -49,6 +49,9 @@ pub struct RecordRequest {
     /// con audio del sistema avisa y sigue sin él. Linux: el flujo de una sola app (experimental,
     /// `app_audio`); sin esto, el monitor por defecto de siempre.
     pub system_audio_input: Option<SystemAudioInput>,
+    /// Solo Windows y `Target::Window`: entrada de vídeo ya preparada (rawvideo por TCP de
+    /// Windows Graphics Capture, experimental) que sustituye a la de gdigrab. `None`: gdigrab.
+    pub video_input: Option<Vec<String>>,
 }
 
 impl RecordRequest {
@@ -61,6 +64,7 @@ impl RecordRequest {
             display: ":0.0".into(),
             mic_device: None,
             system_audio_input: None,
+            video_input: None,
         }
     }
 }
@@ -206,11 +210,20 @@ pub fn build_record_plan(req: &RecordRequest, os: TargetOs) -> Result<RecordPlan
                 (true, Some(d)) => Some(d),
                 (false, _) => None,
             };
-            push(
-                &mut args,
-                &["-f", "gdigrab", "-framerate", &s.fps.to_string()],
-            );
+            let custom_video = match (&req.target, &req.video_input) {
+                (Target::Window(_), Some(input)) => Some(input),
+                _ => None,
+            };
+            if let Some(input) = custom_video {
+                args.extend(input.iter().cloned());
+            } else {
+                push(
+                    &mut args,
+                    &["-f", "gdigrab", "-framerate", &s.fps.to_string()],
+                );
+            }
             match &req.target {
+                _ if custom_video.is_some() => {}
                 Target::Screen => push(&mut args, &["-i", "desktop"]),
                 Target::Window(id) => push(&mut args, &["-i", &gdigrab_window_input(id)]),
                 Target::AppArea(r) => push(
@@ -865,5 +878,81 @@ mod tests {
         .expect("plan");
         assert!(!plan.args.join(" ").contains("tcp://"));
         assert!(plan.warnings.is_empty());
+    }
+
+    fn wgc_input() -> Vec<String> {
+        v(&[
+            "-f",
+            "rawvideo",
+            "-pixel_format",
+            "bgra",
+            "-video_size",
+            "800x600",
+            "-framerate",
+            "30",
+            "-i",
+            "tcp://127.0.0.1:5151",
+        ])
+    }
+
+    #[test]
+    fn windows_window_with_a_video_input_replaces_gdigrab() {
+        let r = req(|r| {
+            r.target = Target::Window("0x000A0B2C".into());
+            r.settings.mic = false;
+            r.video_input = Some(wgc_input());
+        });
+        let args = build_ffmpeg_args(&r, TargetOs::Windows).expect("args");
+        assert_eq!(&args[..10], &wgc_input()[..]);
+        assert_eq!(args[10], "-an");
+        assert!(!args
+            .iter()
+            .any(|a| a == "gdigrab" || a.starts_with("hwnd=")));
+    }
+
+    #[test]
+    fn windows_video_input_keeps_audio_inputs_after_the_video() {
+        let r = req(|r| {
+            r.target = Target::Window("0x10".into());
+            r.video_input = Some(wgc_input());
+            r.settings.mic = true;
+            r.mic_device = Some("Mic".into());
+        });
+        let a = build_ffmpeg_args(&r, TargetOs::Windows)
+            .expect("args")
+            .join(" ");
+        assert!(a.find("tcp://127.0.0.1:5151") < a.find("audio=Mic"));
+        assert!(a.contains("-map 0:v -map 1:a"));
+    }
+
+    #[test]
+    fn video_input_is_ignored_unless_the_target_is_a_window_on_windows() {
+        let plain = build_ffmpeg_args(&req(|r| r.settings.mic = false), TargetOs::Windows);
+        let screen = req(|r| {
+            r.settings.mic = false;
+            r.video_input = Some(wgc_input());
+        });
+        assert_eq!(build_ffmpeg_args(&screen, TargetOs::Windows), plain);
+        let linux = req(|r| r.target = Target::Window("0x1a00003".into()));
+        let mut with = linux.clone();
+        with.video_input = Some(wgc_input());
+        assert_eq!(
+            build_ffmpeg_args(&with, TargetOs::Linux),
+            build_ffmpeg_args(&linux, TargetOs::Linux)
+        );
+    }
+
+    #[test]
+    fn windows_window_without_a_video_input_is_byte_for_byte_gdigrab() {
+        let r = req(|r| {
+            r.target = Target::Window("0x000A0B2C".into());
+            r.settings.mic = false;
+        });
+        assert!(r.video_input.is_none());
+        let args = build_ffmpeg_args(&r, TargetOs::Windows).expect("args");
+        assert_eq!(
+            &args[..6],
+            &v(&["-f", "gdigrab", "-framerate", "30", "-i", "hwnd=0x000A0B2C"])[..]
+        );
     }
 }

@@ -13,24 +13,37 @@ sha2 = "0.10"
 
 [target.'cfg(windows)'.dependencies]
 cpal = "0.15"
-# Loopback de proceso (audio por app, experimental). La misma versión que ya usa cpal 0.15: no
-# suma crates al Cargo.lock, solo funciones (las que cpal ya activa más `Win32_System_Com`).
+# Loopback de proceso (audio por app) y Windows Graphics Capture (ventana tapada), ambos
+# experimentales. La misma versión que ya usa cpal 0.15: no suma crates al Cargo.lock, solo
+# funciones (las que cpal ya activa más las de COM, D3D11 y WinRT de estos dos módulos).
 windows = { version = "0.54", features = [
+    "Graphics_Capture",
+    "Graphics_DirectX",
+    "Graphics_DirectX_Direct3D11",
     "Win32_Foundation",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
     "Win32_Media_Audio",
     "Win32_Security",
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",
     "Win32_System_Threading",
+    "Win32_System_WinRT",
+    "Win32_System_WinRT_Direct3D11",
+    "Win32_System_WinRT_Graphics_Capture",
+    "Win32_UI_WindowsAndMessaging",
 ] }
 
 [dev-dependencies]
 tempfile = "3"
 
 # Copia de `[workspace.lints]` (unsafe_code = "forbid", clippy unwrap_used = "warn") con una
-# sola diferencia: `unsafe_code` es "deny" para que el módulo COM del loopback de proceso
-# (`src/loopback_process.rs`, solo Windows) pueda permitirlo localmente. Una prueba
-# (`tests/policy.rs`) falla si `unsafe` aparece en otro lugar.
+# sola diferencia: `unsafe_code` es "deny" para que los módulos COM del loopback de proceso
+# (`src/loopback_process.rs`) y de Windows Graphics Capture (`src/wgc.rs`), solo Windows,
+# puedan permitirlo localmente. Una prueba (`tests/policy.rs`) falla si `unsafe` aparece en
+# otro lugar.
 [lints.rust]
 unsafe_code = "deny"
 

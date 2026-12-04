@@ -17,6 +17,9 @@ pub mod settings;
 pub mod shortcut;
 pub mod update;
 pub mod updater;
+#[cfg(windows)]
+mod wgc;
+pub mod wgc_logic;
 pub mod windows;
 
 /// El contrato compartido entre Swift, Rust y JS (`Source/contract/ceibo-contract.json`).
