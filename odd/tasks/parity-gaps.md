@@ -41,9 +41,9 @@ Not tasks: structural differences that cannot be closed now.
 - Implemented as designed in `wgc.rs` (PR #97); cannot be verified without a real Windows. `gdigrab` stays the default Windows window capture and the fallback.
 
 ## Follow-ups (from native reviews)
-- Probe threads accumulate while a mount stays down (`paths.rs` `probe_with_timeout` leaves a thread per timed-out probe).
-- Starting a recording from the menu can wait up to ~2 s on an unreachable mount.
-- Windows ffmpeg lookup in `requirements.rs` scans PATH only, while `Command::new` also searches the app folder.
+- RESOLVED: probe threads no longer accumulate; `ProbeRegistry` (`paths.rs`) keeps at most one blocked thread per folder while a mount stays down.
+- Bounded, kept by design: starting a recording from the menu can wait up to `SAVE_DIR_PROBE_TIMEOUT` (2 s) once on an unreachable mount; while that probe stays hung, later calls answer «unavailable» at once.
+- RESOLVED: `requirements.rs` `search_dirs` now searches the app folder, `System32` and `%SystemRoot%` before the `PATH` on Windows, like `Command::new`.
 - macOS vs Windows/Linux differ in how often the folder notice appears and in creating a missing folder. Decision: the Windows/Linux apps notify once per launch and do NOT create a missing chosen folder.
 - No `ceibo-app settings set` key for the destination folder.
 
