@@ -184,7 +184,7 @@ jobs:
   brew-formula:
     name: brew-formula (ubuntu-latest)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     permissions:
       contents: read
     env:
@@ -239,8 +239,10 @@ jobs:
           retry brew install --formula ceibo/local/ceibo-cap
       - name: Host runtime libraries (the formula's caveats leave them to the user)
         # Runtime counterparts of the -dev packages in the rust job (libxdo-dev -> libxdo3).
-        # Bounded retry (3 attempts, 10s/20s sleeps, 300 s per attempt via timeout -k 10) for mirror failures and hangs,
-        # network phases only (update, --download-only); the final install is local and never killed (dpkg safety).
+        # Bounded retry (3 attempts, 10s/20s sleeps) for mirror failures and hangs, network phases only (update,
+        # --download-only); the final install is local and never killed (dpkg safety). `apt-get update` keeps 300 s per
+        # attempt; the ffmpeg dependency set needs more on a slow mirror (a run took ~50 s per large package and hit
+        # 300 s three times), so --download-only gets 900 s per attempt (apt resumes partial downloads between attempts).
         run: |
           set -euo pipefail
           retry() {
@@ -257,7 +259,7 @@ jobs:
             done
           }
           retry timeout -k 10 300 sudo apt-get update
-          retry timeout -k 10 300 sudo apt-get install -y --no-install-recommends --download-only libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3 ffmpeg x11-utils
+          retry timeout -k 10 900 sudo apt-get install -y --no-install-recommends --download-only libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3 ffmpeg x11-utils
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3 ffmpeg x11-utils
       - name: brew test
         run: brew test ceibo/local/ceibo-cap
