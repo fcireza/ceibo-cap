@@ -73,7 +73,7 @@ class CeiboCap < Formula
             [ -z "$other" ] || echo "No known package for:$other (search your package manager for it)."
             echo "Also needed (not checked here): the tray indicator library (loaded at runtime), ffmpeg and xprop/xwininfo"
             case "$fam" in apt|"") echo "  Debian/Ubuntu: sudo apt install libayatana-appindicator3-1 ffmpeg x11-utils" ;; esac
-            case "$fam" in dnf|"") echo "  Fedora: sudo dnf install libayatana-appindicator-gtk3 ffmpeg xorg-x11-utils" ;; esac
+            case "$fam" in dnf|"") echo "  Fedora: sudo dnf install libayatana-appindicator-gtk3 ffmpeg-free xprop xwininfo (for H.264 use the ffmpeg of RPM Fusion: Fedora's ffmpeg-free has no x264 encoder)" ;; esac
             case "$fam" in pacman|"") echo "  Arch: sudo pacman -S libayatana-appindicator ffmpeg xorg-xprop xorg-xwininfo" ;; esac
           } >&2
           exit 127

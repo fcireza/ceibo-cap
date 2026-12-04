@@ -175,7 +175,7 @@ has "$err" "Arch: sudo pacman -S webkit2gtk-4.1 xdotool
 " "dedup (pacman)"
 # The not-checked line, every family when the distro is unknown.
 has "$err" "Debian/Ubuntu: sudo apt install libayatana-appindicator3-1 ffmpeg x11-utils" "also needed (apt)"
-has "$err" "Fedora: sudo dnf install libayatana-appindicator-gtk3 ffmpeg xorg-x11-utils" "also needed (dnf)"
+has "$err" "Fedora: sudo dnf install libayatana-appindicator-gtk3 ffmpeg-free xprop xwininfo" "also needed (dnf)"
 has "$err" "Arch: sudo pacman -S libayatana-appindicator ffmpeg xorg-xprop xorg-xwininfo" "also needed (pacman)"
 
 echo "test-app-wrapper: all checks passed"
