@@ -25,11 +25,20 @@ pub enum Target {
     AppArea(Rect),
 }
 
+/// Dónde lee ffmpeg el audio ya capturado: un puerto TCP local (Windows: loopback) o un socket
+/// Unix (Linux: audio por app). El de Unix vive en un directorio `0700`, así que solo el mismo
+/// usuario puede conectarse; ffmpeg no puede presentar una contraseña por TCP.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AudioEndpoint {
+    Tcp(u16),
+    Unix(std::path::PathBuf),
+}
+
 /// Audio del sistema ya capturado por la app y servido por un socket local (Windows: loopback;
 /// Linux: audio por app experimental, `app_audio`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SystemAudioInput {
-    pub port: u16,
+    pub endpoint: AudioEndpoint,
     pub sample_rate: u32,
     pub channels: u16,
 }
@@ -139,7 +148,7 @@ fn push(args: &mut Vec<String>, items: &[&str]) {
 }
 
 /// Entrada de audio f32le servida por un socket local (loopback de Windows; audio por app en Linux).
-fn push_tcp_audio(args: &mut Vec<String>, sys: SystemAudioInput) {
+fn push_tcp_audio(args: &mut Vec<String>, sys: &SystemAudioInput) {
     push(
         args,
         &[
@@ -152,7 +161,10 @@ fn push_tcp_audio(args: &mut Vec<String>, sys: SystemAudioInput) {
             "-ac",
             &sys.channels.to_string(),
             "-i",
-            &format!("tcp://127.0.0.1:{}", sys.port),
+            &match &sys.endpoint {
+                AudioEndpoint::Tcp(port) => format!("tcp://127.0.0.1:{port}"),
+                AudioEndpoint::Unix(path) => format!("unix://{}", path.display()),
+            },
         ],
     );
 }
@@ -207,7 +219,7 @@ pub fn build_record_plan(req: &RecordRequest, os: TargetOs) -> Result<RecordPlan
             if s.system_audio {
                 // Audio por app (experimental, `app_audio`): solo si ya arrancó la captura del
                 // flujo de la app; si no, exactamente el monitor de siempre.
-                match req.system_audio_input {
+                match &req.system_audio_input {
                     Some(sys) => push_tcp_audio(&mut args, sys),
                     None => push(&mut args, &["-f", "pulse", "-i", "@DEFAULT_MONITOR@"]),
                 }
@@ -260,7 +272,7 @@ pub fn build_record_plan(req: &RecordRequest, os: TargetOs) -> Result<RecordPlan
                 );
                 audio_inputs += 1;
             }
-            if let (true, Some(sys)) = (s.system_audio, req.system_audio_input) {
+            if let (true, Some(sys)) = (s.system_audio, &req.system_audio_input) {
                 push_tcp_audio(&mut args, sys);
                 audio_inputs += 1;
             }
@@ -676,7 +688,7 @@ mod tests {
     #[test]
     fn linux_app_audio_replaces_only_the_monitor_input() {
         let sys = SystemAudioInput {
-            port: 4321,
+            endpoint: AudioEndpoint::Tcp(4321),
             sample_rate: 48_000,
             channels: 2,
         };
@@ -684,7 +696,7 @@ mod tests {
             r.target = Target::Window("0x1".into());
             r.settings.mic = true;
             r.settings.system_audio = true;
-            r.system_audio_input = Some(sys);
+            r.system_audio_input = Some(sys.clone());
         });
         let plan = build_record_plan(&r, TargetOs::Linux).expect("plan");
         assert_eq!(
@@ -716,6 +728,29 @@ mod tests {
         let r = req(|r| r.system_audio_input = Some(sys));
         let args = build_ffmpeg_args(&r, TargetOs::Linux).expect("args");
         assert!(args.contains(&"-an".to_string()), "{args:?}");
+    }
+
+    /// El audio por app de Linux llega por un socket Unix: ffmpeg lo lee con `unix://<ruta>`,
+    /// nunca por un puerto TCP que cualquier proceso local podría abrir.
+    #[test]
+    fn linux_app_audio_unix_endpoint_is_read_with_the_unix_protocol() {
+        let r = req(|r| {
+            r.target = Target::Window("0x1".into());
+            r.settings.system_audio = true;
+            r.system_audio_input = Some(SystemAudioInput {
+                endpoint: AudioEndpoint::Unix("/run/user/1000/ceibo-audio-1-2/a.sock".into()),
+                sample_rate: 48_000,
+                channels: 2,
+            });
+        });
+        let a = build_ffmpeg_args(&r, TargetOs::Linux)
+            .expect("args")
+            .join(" ");
+        assert!(
+            a.contains("-f f32le -ar 48000 -ac 2 -i unix:///run/user/1000/ceibo-audio-1-2/a.sock"),
+            "{a}"
+        );
+        assert!(!a.contains("tcp://"), "{a}");
     }
 
     #[test]
@@ -873,7 +908,7 @@ mod tests {
         req(|r| {
             r.settings.system_audio = true;
             r.system_audio_input = Some(SystemAudioInput {
-                port: 4242,
+                endpoint: AudioEndpoint::Tcp(4242),
                 sample_rate: 48000,
                 channels: 2,
             });

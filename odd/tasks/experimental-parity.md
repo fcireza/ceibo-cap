@@ -57,7 +57,7 @@ Order: T1 and T6 first (independent); then T2, T3, T4, T5 in parallel worktrees 
 
 ## Still open (technical debt)
 - Real-machine verification of EVERY experimental feature: Windows process loopback (including the minimum Windows build, 20348 vs 2004), Windows Graphics Capture (DPI, HDR, multi-monitor, pacing), Linux per-app audio on PulseAudio and on PipeWire, Wayland (portal, PipeWire, GStreamer), and the ARM build.
-- The local TCP servers for the WGC frames and the Linux per-app audio are unauthenticated: any local process that connects first gets the data (only with the flag on and a recording running).
+- Local TCP servers without authentication, Windows only now: the WGC frames server and the Windows loopback server (the system-audio one is ON by default, flag off) accept the first local connector. ffmpeg is a plain TCP client and cannot present a token, so a token is not possible; the fix is a named pipe with a user-only ACL (needs new Win32 code, probably `unsafe`, needs explicit approval, cannot be tested without a Windows machine). Linux per-app audio was moved to a Unix socket (`0600` in a `0700` directory) and no longer has this problem.
 - WGC capture start can delay a recording by up to ~3-6 s before falling back to `gdigrab`.
 - No behavioural test of the Windows-only layers (CI compiles and unit-tests them only).
 - The tray Wayland integration is only unit-tested.

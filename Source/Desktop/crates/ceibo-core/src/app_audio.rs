@@ -4,7 +4,9 @@
 //! Se busca con `pactl list sink-inputs` la entrada de sumidero (sink-input) cuyo
 //! `application.process.id` es el pid de la ventana (`_NET_WM_PID`) o un descendiente suyo, se la
 //! graba con `parec --monitor-stream=<índice>` y su PCM (f32le, 48 kHz, estéreo) se sirve a ffmpeg
-//! por un socket TCP local, igual que el loopback de Windows (`loopback.rs`).
+//! por un socket Unix local. El socket vive en un directorio `0700` y es `0600`, así que solo el mismo
+//! usuario puede conectarse (un puerto TCP lo vería cualquier proceso local y ffmpeg no puede
+//! presentar una contraseña por TCP).
 //!
 //! Compromiso frente a (B) (sumidero nulo + `move-sink-input`): (A) no toca el ruteo de audio del
 //! usuario, así que no hay nada que restaurar al detener ni tras un cuelgue; un `parec` huérfano
@@ -20,14 +22,23 @@
 //! Nada de esto corrió en un escritorio Linux real (PulseAudio ni PipeWire); las salidas de
 //! `pactl` de las pruebas están escritas a partir de la documentación, no capturadas.
 
+#[cfg(unix)]
+use crate::record::AudioEndpoint;
 use crate::record::{SystemAudioInput, Target};
 use crate::windows::WindowInfo;
 use std::ffi::OsString;
-use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::io::Read;
+#[cfg(unix)]
+use std::io::Write;
+#[cfg(unix)]
+use std::os::unix::net::{UnixListener, UnixStream};
+#[cfg(unix)]
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::sync::mpsc;
+#[cfg(unix)]
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -39,6 +50,10 @@ const BYTES_PER_SEC: u64 = SAMPLE_RATE as u64 * FRAME as u64;
 /// Sin datos de `parec` durante más que esto (flujo pausado o cerrado), se rellena con silencio
 /// para que ffmpeg no se quede esperando el audio.
 const SLACK: Duration = Duration::from_millis(200);
+/// Plazo de cada escritura al socket antes de volver a mirar si hay que parar.
+#[cfg(unix)]
+const WRITE_SLICE: Duration = Duration::from_millis(100);
+#[cfg(unix)]
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 /// Plazo duro de cada proceso externo del arranque (`pactl`, listado de ventanas): pasado esto se
 /// mata y se graba todo el monitor, para que un PulseAudio colgado nunca impida grabar.
@@ -360,26 +375,42 @@ pub struct AppAudio {
     stop: Arc<AtomicBool>,
     child: Child,
     threads: Vec<std::thread::JoinHandle<()>>,
+    /// Directorio privado y socket que se borran al soltar la captura.
+    #[cfg(unix)]
+    socket: Option<(PathBuf, PathBuf)>,
 }
 
 impl AppAudio {
     pub fn input(&self) -> SystemAudioInput {
-        self.input
+        self.input.clone()
     }
 
     /// Lanza `parec` para el flujo `index` y abre el socket local para ffmpeg.
+    #[cfg(not(unix))]
+    pub fn start(_tools: &Tools, _index: u32) -> Result<AppAudio, String> {
+        Err("el audio por app solo existe en Linux".into())
+    }
+
+    /// Lanza `parec` para el flujo `index` y abre el socket local para ffmpeg.
+    #[cfg(unix)]
     pub fn start(tools: &Tools, index: u32) -> Result<AppAudio, String> {
-        let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
-        let port = listener.local_addr().map_err(|e| e.to_string())?.port();
-        listener.set_nonblocking(true).map_err(|e| e.to_string())?;
+        let (dir, path, listener) = private_socket()?;
         let mut child = Command::new(&tools.parec)
             .args(parec_args(index))
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
-            .map_err(|e| e.to_string())?;
-        let mut stdout = child.stdout.take().ok_or("sin salida de parec")?;
+            .map_err(|e| {
+                remove_socket(&dir, &path);
+                e.to_string()
+            })?;
+        let Some(mut stdout) = child.stdout.take() else {
+            let _ = child.kill();
+            let _ = child.wait();
+            remove_socket(&dir, &path);
+            return Err("sin salida de parec".into());
+        };
         let stop = Arc::new(AtomicBool::new(false));
         let (tx, rx) = mpsc::channel::<Vec<u8>>();
         let reader = std::thread::spawn(move || {
@@ -401,13 +432,14 @@ impl AppAudio {
         Ok(AppAudio {
             index,
             input: SystemAudioInput {
-                port,
+                endpoint: AudioEndpoint::Unix(path.clone()),
                 sample_rate: SAMPLE_RATE,
                 channels: CHANNELS,
             },
             stop,
             child,
             threads: vec![reader, writer],
+            socket: Some((dir, path)),
         })
     }
 }
@@ -420,12 +452,75 @@ impl Drop for AppAudio {
         for t in self.threads.drain(..) {
             let _ = t.join();
         }
+        #[cfg(unix)]
+        if let Some((dir, path)) = self.socket.take() {
+            remove_socket(&dir, &path);
+        }
     }
 }
 
-fn serve(listener: &TcpListener, rx: &Receiver<Vec<u8>>, stop: &AtomicBool) {
+/// Un directorio nuevo `0700` (en `XDG_RUNTIME_DIR` si existe, si no en el temporal) con un socket
+/// Unix `0600` adentro. Devuelve (directorio, ruta del socket, oyente sin bloqueo).
+#[cfg(unix)]
+fn private_socket() -> Result<(PathBuf, PathBuf, UnixListener), String> {
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+    let base = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute() && p.is_dir())
+        .unwrap_or_else(std::env::temp_dir);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.subsec_nanos());
+    let dir = base.join(format!("ceibo-audio-{}-{nanos}", std::process::id()));
+    // `create` (no `create_dir_all`) falla si ya existe: nadie puede haberlo preparado antes.
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&dir)
+        .map_err(|e| e.to_string())?;
+    let path = dir.join("a.sock");
+    let made = UnixListener::bind(&path)
+        .and_then(|l| {
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
+            l.set_nonblocking(true)?;
+            Ok(l)
+        })
+        .map_err(|e| {
+            remove_socket(&dir, &path);
+            e.to_string()
+        })?;
+    Ok((dir, path, made))
+}
+
+#[cfg(unix)]
+fn remove_socket(dir: &Path, path: &Path) {
+    let _ = std::fs::remove_file(path);
+    let _ = std::fs::remove_dir(dir);
+}
+
+/// Escribe todo `bytes`; `false` si el otro lado cerró o si se pidió parar mientras esperaba.
+#[cfg(unix)]
+fn write_or_stop(stream: &mut UnixStream, bytes: &[u8], stop: &AtomicBool) -> bool {
+    use std::io::ErrorKind::{Interrupted, TimedOut, WouldBlock};
+    let mut done = 0;
+    while done < bytes.len() {
+        match stream.write(&bytes[done..]) {
+            Ok(0) => return false,
+            Ok(n) => done += n,
+            Err(e) if matches!(e.kind(), WouldBlock | TimedOut | Interrupted) => {
+                if stop.load(Ordering::SeqCst) {
+                    return false;
+                }
+            }
+            Err(_) => return false,
+        }
+    }
+    true
+}
+
+#[cfg(unix)]
+fn serve(listener: &UnixListener, rx: &Receiver<Vec<u8>>, stop: &AtomicBool) {
     let waiting = Instant::now();
-    let mut stream: TcpStream = loop {
+    let mut stream: UnixStream = loop {
         if stop.load(Ordering::SeqCst) {
             return;
         }
@@ -436,7 +531,9 @@ fn serve(listener: &TcpListener, rx: &Receiver<Vec<u8>>, stop: &AtomicBool) {
         }
     };
     let _ = stream.set_nonblocking(false);
-    let _ = stream.set_nodelay(true);
+    // El búfer de un socket Unix es chico: si ffmpeg deja de leer, un `write_all` bloqueante
+    // dejaría al hilo (y a `Drop`, que lo une) colgado para siempre. Con plazo corto se revisa `stop`.
+    let _ = stream.set_write_timeout(Some(WRITE_SLICE));
     while rx.try_recv().is_ok() {}
     let (started, mut sent, mut open) = (Instant::now(), 0u64, true);
     while !stop.load(Ordering::SeqCst) {
@@ -458,8 +555,8 @@ fn serve(listener: &TcpListener, rx: &Receiver<Vec<u8>>, stop: &AtomicBool) {
         if bytes.is_empty() {
             continue;
         }
-        if stream.write_all(&bytes).is_err() {
-            return; // ffmpeg cerró: la grabación terminó.
+        if !write_or_stop(&mut stream, &bytes, stop) {
+            return; // ffmpeg cerró o se pidió parar: la grabación terminó.
         }
         sent += bytes.len() as u64;
     }
@@ -825,7 +922,16 @@ Sink Input #51
         assert!(line.expect("línea").contains("flujo 51"));
         let input = audio.input();
         assert_eq!((input.sample_rate, input.channels), (48_000, 2));
-        let mut conn = TcpStream::connect(("127.0.0.1", input.port)).expect("connect");
+        let AudioEndpoint::Unix(path) = input.endpoint.clone() else {
+            panic!("se esperaba un socket Unix");
+        };
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |p: &Path| std::fs::metadata(p).expect("meta").permissions().mode() & 0o777;
+            assert_eq!(mode(&path), 0o600, "socket");
+            assert_eq!(mode(path.parent().expect("dir")), 0o700, "directorio");
+        }
+        let mut conn = UnixStream::connect(&path).expect("connect");
         conn.set_read_timeout(Some(Duration::from_secs(5)))
             .expect("to");
         // Antes de los datos puede llegar silencio (parec tarda 0,3 s); siempre en cuadros enteros.
@@ -838,8 +944,49 @@ Sink Input #51
         }
         assert_eq!(&frame, b"ABCDEFGH");
         drop(audio);
+        assert!(!path.exists(), "el socket se borra al soltar la captura");
+        assert!(!path.parent().expect("dir").exists(), "y su directorio");
         let args = std::fs::read_to_string(&log).expect("args");
         assert_eq!(args.lines().next(), Some("--monitor-stream=51"));
+    }
+
+    /// Regresión: ffmpeg conectado que deja de leer llena el búfer del socket; soltar la captura
+    /// tiene que terminar igual (antes `write_all` bloqueaba y `Drop` esperaba para siempre).
+    #[cfg(unix)]
+    #[test]
+    fn dropping_the_capture_does_not_hang_when_the_reader_stalls() {
+        let d = tempfile::tempdir().expect("tmp");
+        let t = tools(
+            d.path(),
+            "#!/bin/sh\nprintf 'Sink Input #51\\n\\tCorked: no\\n\\tProperties:\\n\\t\\tapplication.process.id = \"999\"\\n'\n",
+            "#!/bin/sh\nexec sleep 30\n",
+        );
+        let (audio, _) = setup_with_deadline(
+            true,
+            true,
+            &Target::Window("0x1".into()),
+            None,
+            &t,
+            |_| true,
+            || vec![win("0x1", "mpv", Some(999))],
+            Duration::from_secs(30),
+        );
+        let audio = audio.expect("captura");
+        let AudioEndpoint::Unix(path) = audio.input().endpoint else {
+            panic!("se esperaba un socket Unix");
+        };
+        let _stalled = UnixStream::connect(&path).expect("connect");
+        // Sin leer nada: el silencio llena el búfer y la escritura queda esperando.
+        std::thread::sleep(Duration::from_millis(1500));
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            drop(audio);
+            let _ = tx.send(());
+        });
+        assert!(
+            rx.recv_timeout(Duration::from_secs(30)).is_ok(),
+            "soltar la captura se colgó con el lector detenido"
+        );
     }
 
     #[cfg(unix)]
