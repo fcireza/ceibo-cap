@@ -104,6 +104,9 @@ pub enum WaylandError {
     /// Falta una herramienta o plugin (el texto ya es el mensaje).
     Missing(String),
     Io(String),
+    /// El dueño del servicio del portal ya no es el que había al conectar (se reinició o
+    /// desapareció): ninguna respuesta posterior es de fiar.
+    PortalChanged,
 }
 
 impl fmt::Display for WaylandError {
@@ -125,6 +128,10 @@ impl fmt::Display for WaylandError {
             }
             Self::Timeout(stage) => write!(f, "El portal no respondió a tiempo ({stage})."),
             Self::Missing(m) | Self::Io(m) => f.write_str(m),
+            Self::PortalChanged => f.write_str(
+                "El portal de captura se reinició o cambió durante la grabación (el servicio D-Bus \
+                 tiene otro propietario): se descarta su respuesta. Vuelve a intentarlo.",
+            ),
         }
     }
 }
@@ -160,17 +167,74 @@ impl PipeFd {
 
 // ---------------------------------------------------------------- el cliente D-Bus
 
-/// Señal `Response(u code, a{sv} results)` de un `Request`.
+/// Señal `Response(u code, a{sv} results)` de un `Request`, con la ruta del objeto y el nombre
+/// único del remitente tal como los vio el bus (el bus pone el remitente: no se puede falsear
+/// desde otro proceso, a diferencia de la ruta, que cualquiera puede adivinar).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Response {
+    pub path: String,
+    pub sender: Option<String>,
     pub code: u32,
     pub results: Value,
 }
 
+/// Decisión sobre una `Response` recibida (ver `accept_response`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verdict {
+    Accept,
+    /// Es de otro `Request`.
+    WrongPath,
+    /// La señal no trae remitente (o viene vacío).
+    MissingSender,
+    /// Otro remitente que el dueño del portal: falsa, o el portal cambió de dueño (el llamador
+    /// lo distingue preguntando por el dueño actual).
+    SenderMismatch,
+    /// No hay dueño conocido del portal: no se acepta nada.
+    NoOwner,
+}
+
+/// Una `Response` solo vale si viene del dueño de `org.freedesktop.portal.Desktop` (`owner`,
+/// su nombre único al conectar) y de la ruta esperada. Pura: no consulta el bus.
+pub fn accept_response(
+    owner: Option<&str>,
+    sender: Option<&str>,
+    path: &str,
+    expected_path: &str,
+) -> Verdict {
+    let Some(owner) = owner.filter(|o| !o.is_empty()) else {
+        return Verdict::NoOwner;
+    };
+    if path != expected_path {
+        return Verdict::WrongPath;
+    }
+    match sender.filter(|s| !s.is_empty()) {
+        None => Verdict::MissingSender,
+        Some(s) if s == owner => Verdict::Accept,
+        Some(_) => Verdict::SenderMismatch,
+    }
+}
+
+/// `Ok` si el dueño actual del portal sigue siendo el de la conexión; si no (otro, o nadie),
+/// `PortalChanged`.
+pub fn check_owner(connected: &str, current: Option<&str>) -> Result<(), WaylandError> {
+    match current {
+        Some(c) if c == connected => Ok(()),
+        _ => Err(WaylandError::PortalChanged),
+    }
+}
+
+/// Cada cuántos trozos de espera vacíos se vuelve a preguntar por el dueño del portal.
+const OWNER_CHECK_EVERY: u32 = 25;
+
 /// El cliente D-Bus del portal. Quien lo implemente debe retener TODA señal `Response` que
 /// llegue desde su creación (suscripción previa a las llamadas, sin carreras) y entregarla
-/// solo a quien espere esa ruta exacta.
+/// solo a quien espere esa ruta exacta, con su `path` y `sender` (el flujo decide con
+/// `accept_response`; el bus no filtra por remitente).
 pub trait PortalBus: Send {
+    /// Nombre único que era dueño de `org.freedesktop.portal.Desktop` al conectar.
+    fn portal_owner(&self) -> &str;
+    /// Dueño ACTUAL (`org.freedesktop.DBus.GetNameOwner`); `None` si nadie lo tiene.
+    fn current_portal_owner(&mut self) -> Result<Option<String>, WaylandError>;
     /// Cada llamada devuelve la ruta del `Request` creado.
     fn create_session(&mut self, options: Vec<(String, Value)>) -> Result<String, WaylandError>;
     fn select_sources(
@@ -215,16 +279,23 @@ impl Tokens {
 
 /// Como `PortalBus::wait_response` pero en trozos de `poll` que miran `cancel` (`Cancelled`) y
 /// con el plazo total `timeout`; `Ok(None)` si vence.
+///
+/// Solo devuelve una `Response` aceptada por `accept_response` (remitente = `owner`). Una
+/// ignorada (falsa, sin remitente) gasta un trozo del plazo, así que inundar no puede alargar
+/// la espera; si el dueño del portal cambió, falla con `PortalChanged`.
 fn wait_cancellable(
     bus: &mut dyn PortalBus,
     path: &str,
     timeout: Duration,
     cancel: &CancelToken,
     poll: Duration,
+    owner: &str,
 ) -> Result<Option<Response>, WaylandError> {
     // El plazo se cuenta con los trozos ya esperados (cada `None` agotó su trozo), no con el
     // reloj: así no depende de cuánto tarde en correr el hilo.
     let mut waited = Duration::ZERO;
+    let mut idle = 0u32;
+    check_owner(owner, bus.current_portal_owner()?.as_deref())?;
     loop {
         if cancel.is_cancelled() {
             return Err(WaylandError::Cancelled);
@@ -234,16 +305,32 @@ fn wait_cancellable(
             return Ok(None);
         }
         let slice = left.min(poll.max(Duration::from_millis(1)));
-        if let Some(r) = bus.wait_response(path, slice)? {
-            return Ok(Some(r));
+        match bus.wait_response(path, slice)? {
+            Some(r) => match accept_response(Some(owner), r.sender.as_deref(), &r.path, path) {
+                Verdict::Accept => return Ok(Some(r)),
+                Verdict::SenderMismatch => {
+                    // ¿Falsa, o el portal cambió de dueño? Solo el bus lo sabe.
+                    check_owner(owner, bus.current_portal_owner()?.as_deref())?;
+                    waited += slice;
+                }
+                Verdict::WrongPath | Verdict::MissingSender | Verdict::NoOwner => waited += slice,
+            },
+            None => {
+                waited += slice;
+                idle += 1;
+                if idle.is_multiple_of(OWNER_CHECK_EVERY) {
+                    check_owner(owner, bus.current_portal_owner()?.as_deref())?;
+                }
+            }
         }
-        waited += slice;
     }
 }
 
 struct Ctl<'a> {
     timeouts: Timeouts,
     cancel: &'a CancelToken,
+    /// Dueño del portal al conectar: el único remitente cuyas `Response` valen.
+    owner: &'a str,
 }
 
 fn wait_ok(
@@ -253,7 +340,9 @@ fn wait_ok(
     ctl: &Ctl,
     stage: &'static str,
 ) -> Result<Value, WaylandError> {
-    let Some(resp) = wait_cancellable(bus, path, timeout, ctl.cancel, ctl.timeouts.poll)? else {
+    let Some(resp) =
+        wait_cancellable(bus, path, timeout, ctl.cancel, ctl.timeouts.poll, ctl.owner)?
+    else {
         return Err(WaylandError::Timeout(stage));
     };
     match portal::ResponseCode::from_u32(resp.code) {
@@ -283,7 +372,12 @@ pub fn open_capture_cancellable(
     timeouts: Timeouts,
     cancel: &CancelToken,
 ) -> Result<Capture, WaylandError> {
-    let ctl = Ctl { timeouts, cancel };
+    let owner = bus.portal_owner().to_string();
+    let ctl = Ctl {
+        timeouts,
+        cancel,
+        owner: &owner,
+    };
     let mut tokens = Tokens(0);
     let token = restore_token.filter(|t| portal::validate_restore_token(t).is_ok());
     match open_once(bus, token, &mut tokens, &ctl) {
@@ -336,6 +430,7 @@ fn steps_after_session(
         ctl.timeouts.picker,
         ctl.cancel,
         ctl.timeouts.poll,
+        ctl.owner,
     )?
     else {
         return Err(WaylandError::Timeout("Start: el selector no se resolvió"));
@@ -409,10 +504,21 @@ fn run_with_deadline(mut cmd: Command, timeout: Duration) -> io::Result<bool> {
     }
 }
 
-/// Antes de abrir el selector: que existan `gst-launch-1.0` y el plugin `pipewiresrc`.
+/// Elementos de GStreamer que usa el pipeline (`gst_normalized_args`), con el paquete Debian
+/// que los trae: `pipewiresrc` (plugin de PipeWire) y `videoconvert`, `videorate` y
+/// `compositor` (gst-plugins-base en una instalación normal). `fdsink` es de GStreamer mismo.
+pub const REQUIRED_GST_ELEMENTS: [(&str, &str); 4] = [
+    ("pipewiresrc", "gstreamer1.0-pipewire"),
+    ("videoconvert", "gstreamer1.0-plugins-base"),
+    ("videorate", "gstreamer1.0-plugins-base"),
+    ("compositor", "gstreamer1.0-plugins-base"),
+];
+
+/// Antes de abrir el selector: que existan `gst-launch-1.0` y cada elemento de
+/// `REQUIRED_GST_ELEMENTS` (`gst_inspect(nombre)` es el comando que lo comprueba).
 pub fn preflight_with(
     gst_launch: Command,
-    gst_inspect: Command,
+    gst_inspect: impl Fn(&str) -> Command,
     timeout: Duration,
 ) -> Result<(), WaylandError> {
     let missing_gst = || {
@@ -430,32 +536,127 @@ pub fn preflight_with(
         }
         Err(_) => return Err(missing_gst()),
     }
-    match run_with_deadline(gst_inspect, timeout) {
-        Ok(true) => Ok(()),
-        Err(e) if e.kind() == io::ErrorKind::TimedOut => {
-            Err(WaylandError::Timeout("gst-inspect-1.0 pipewiresrc"))
+    for (element, package) in REQUIRED_GST_ELEMENTS {
+        match run_with_deadline(gst_inspect(element), timeout) {
+            Ok(true) => {}
+            Err(e) if e.kind() == io::ErrorKind::TimedOut => {
+                return Err(WaylandError::Timeout(match element {
+                    "pipewiresrc" => "gst-inspect-1.0 pipewiresrc",
+                    "videoconvert" => "gst-inspect-1.0 videoconvert",
+                    "videorate" => "gst-inspect-1.0 videorate",
+                    _ => "gst-inspect-1.0 compositor",
+                }))
+            }
+            _ if element == "pipewiresrc" => {
+                return Err(WaylandError::Missing(
+                    "Falta el plugin de PipeWire para GStreamer (pipewiresrc). Instálalo \
+                     (Debian/Ubuntu: gstreamer1.0-pipewire; Fedora: gstreamer1-plugin-pipewire; \
+                     Arch: gst-plugin-pipewire)."
+                        .into(),
+                ))
+            }
+            _ => {
+                return Err(WaylandError::Missing(format!(
+                    "Falta el elemento de GStreamer «{element}» (gst-plugins-base) para grabar en \
+                     Wayland. Instálalo (Debian/Ubuntu: {package}; Fedora: \
+                     gstreamer1-plugins-base; Arch: gst-plugins-base)."
+                )))
+            }
         }
-        _ => Err(WaylandError::Missing(
-            "Falta el plugin de PipeWire para GStreamer (pipewiresrc). Instálalo \
-             (Debian/Ubuntu: gstreamer1.0-pipewire; Fedora: gstreamer1-plugin-pipewire; \
-             Arch: gst-plugin-pipewire)."
-                .into(),
-        )),
     }
+    Ok(())
 }
 
 pub fn preflight() -> Result<(), WaylandError> {
     let mut launch = Command::new("gst-launch-1.0");
     launch.arg("--version");
-    let mut inspect = Command::new("gst-inspect-1.0");
-    inspect.arg("pipewiresrc");
-    preflight_with(launch, inspect, PREFLIGHT_TIMEOUT)
+    preflight_with(
+        launch,
+        |element| {
+            let mut inspect = Command::new("gst-inspect-1.0");
+            inspect.arg(element);
+            inspect
+        },
+        PREFLIGHT_TIMEOUT,
+    )
 }
 
-/// `gst-launch-1.0` leyendo el nodo `node_id` por el fd heredado.
-pub fn gst_command(fd: &PipeFd, node_id: u32, fps: u32, verbose: bool) -> Command {
+/// Lado máximo aceptado (x264 y los búferes de GStreamer no están pensados para más).
+pub const MAX_DIMENSION: i32 = 16384;
+
+/// Tamaño de salida: el del primer stream, redondeado HACIA ABAJO a par (libx264 en yuv420p
+/// exige ancho y alto pares; se pierde como mucho 1 píxel por lado, sin deformar). Error
+/// (`NoSize`) si algún lado queda menor que 2 (cero, negativo o 1) o mayor que `MAX_DIMENSION`.
+pub fn even_size(width: i32, height: i32) -> Result<(i32, i32), WaylandError> {
+    let even = |v: i32| v & !1;
+    let (w, h) = (even(width), even(height));
+    if w < 2 || h < 2 || w > MAX_DIMENSION || h > MAX_DIMENSION {
+        return Err(WaylandError::NoSize);
+    }
+    Ok((w, h))
+}
+
+/// Argumentos de `gst-launch-1.0`: leen el nodo PipeWire por el fd heredado y escriben BGRx
+/// crudo de `size` (par, ver `even_size`) por stdout, a `fps` cuadros por segundo.
+///
+/// Política de tamaño (la misma que la captura de Windows): el tamaño de salida es el PRIMER
+/// tamaño negociado redondeado a par y no cambia nunca; la grabación no se reinicia. Un
+/// cuadro mayor (una ventana que crece, o el píxel impar de más) se recorta por abajo y a la
+/// derecha; uno menor se completa con negro opaco por abajo y a la derecha. Lo hace
+/// `compositor` (gst-plugins-base) con UN solo pad de entrada en (0,0) sin escalar —su tamaño
+/// de salida lo fija el filtro de caps de aguas abajo y el fondo es `black`—. Sirve igual para
+/// el píxel impar que para el redimensionado, a diferencia de `videocrop`/`videobox`, cuyos
+/// valores son fijos y no se adaptan al tamaño que llegue. Nunca se usa `videoscale`: no
+/// deforma el contenido. Sin verificar contra PipeWire real.
+pub fn gst_normalized_args(
+    pipewire_fd: i32,
+    node_id: u32,
+    fps: u32,
+    size: (i32, i32),
+) -> Result<Vec<String>, WaylandError> {
+    let (w, h) = size;
+    if even_size(w, h)? != (w, h) {
+        return Err(WaylandError::NoSize);
+    }
+    if fps == 0 {
+        return Err(WaylandError::Malformed("fps cero".into()));
+    }
+    Ok([
+        "-q".to_string(),
+        "compositor".into(),
+        "name=mix".into(),
+        "background=black".into(),
+        "!".into(),
+        format!("video/x-raw,format=BGRx,width={w},height={h},framerate={fps}/1"),
+        "!".into(),
+        "fdsink".into(),
+        "fd=1".into(),
+        "pipewiresrc".into(),
+        format!("fd={pipewire_fd}"),
+        format!("path={node_id}"),
+        "do-timestamp=true".into(),
+        "!".into(),
+        "videoconvert".into(),
+        "!".into(),
+        "videorate".into(),
+        "!".into(),
+        format!("video/x-raw,format=BGRx,framerate={fps}/1"),
+        "!".into(),
+        "mix.".into(),
+    ]
+    .to_vec())
+}
+
+/// `gst-launch-1.0` leyendo el nodo `node_id` por el fd heredado, con salida de `size` (par).
+pub fn gst_command(
+    fd: &PipeFd,
+    node_id: u32,
+    fps: u32,
+    size: (i32, i32),
+    verbose: bool,
+) -> Result<Command, WaylandError> {
     let mut cmd = Command::new("gst-launch-1.0");
-    cmd.args(portal::gst_pipeline_args(fd.raw(), node_id, fps))
+    cmd.args(gst_normalized_args(fd.raw(), node_id, fps, size)?)
         .stdin(Stdio::null())
         .stderr(if verbose {
             Stdio::inherit()
@@ -464,7 +665,7 @@ pub fn gst_command(fd: &PipeFd, node_id: u32, fps: u32, verbose: bool) -> Comman
         });
     #[cfg(unix)]
     crate::fd_inherit::inherit_in_child(&mut cmd, fd.raw());
-    cmd
+    Ok(cmd)
 }
 
 /// `ffmpeg` con stdin en una tubería (la llena GStreamer).
@@ -851,12 +1052,15 @@ pub fn apply_capture(
     req: &mut ceibo_core::record::RecordRequest,
     capture: &Capture,
 ) -> Result<(), WaylandError> {
-    let (w, h) = capture.size;
-    req.video_input = Some(portal::ffmpeg_rawvideo_input_args(w, h, req.settings.fps)?);
-    req.screen_size = Some((
+    // El primer tamaño negociado, a par: es el de todo el archivo (ver `gst_normalized_args`).
+    let (w, h) = even_size(capture.size.0, capture.size.1)?;
+    let input = portal::ffmpeg_rawvideo_input_args(w, h, req.settings.fps)?;
+    let screen = (
         u32::try_from(w).map_err(|_| WaylandError::NoSize)?,
         u32::try_from(h).map_err(|_| WaylandError::NoSize)?,
-    ));
+    );
+    req.video_input = Some(input);
+    req.screen_size = Some(screen);
     Ok(())
 }
 
@@ -870,7 +1074,8 @@ pub fn launch(
     verbose: bool,
     log: &Arc<PipeLog>,
 ) -> Result<(Child, WaylandHold), WaylandError> {
-    let gst = gst_command(&capture.fd, capture.node_id, fps, verbose);
+    let size = even_size(capture.size.0, capture.size.1)?;
+    let gst = gst_command(&capture.fd, capture.node_id, fps, size, verbose)?;
     let ffmpeg = ffmpeg_command(ffmpeg_args, false);
     log.note(&format!(
         "lanzando gst-launch-1.0 (nodo {}) y ffmpeg ({} argumentos)",
@@ -1001,6 +1206,8 @@ mod bus {
 
     pub struct RealBus {
         conn: Connection,
+        /// Nombre único dueño de `DEST` al conectar: el único remitente cuyas `Response` valen.
+        owner: String,
         rx: mpsc::Receiver<(String, Response)>,
         /// Se detiene y se espera (acotado) al soltar el bus.
         _listener: Listener,
@@ -1075,9 +1282,50 @@ mod bus {
         })
     }
 
+    /// `org.freedesktop.DBus.GetNameOwner(DEST)`: `None` si nadie tiene el nombre.
+    fn name_owner(conn: &Connection) -> Result<Option<String>, WaylandError> {
+        match conn.call_method(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            Some("org.freedesktop.DBus"),
+            "GetNameOwner",
+            &(DEST,),
+        ) {
+            Ok(reply) => reply
+                .body()
+                .deserialize::<String>()
+                .map(Some)
+                .map_err(|e| WaylandError::Malformed(e.to_string())),
+            Err(zbus::Error::MethodError(name, _, _))
+                if name.as_str().ends_with("NameHasNoOwner") =>
+            {
+                Ok(None)
+            }
+            Err(e) => Err(map_err(e)),
+        }
+    }
+
+    /// Dueño del portal; si aún no corre se lo activa por D-Bus (`StartServiceByName`), como
+    /// haría la primera llamada de `CreateSession`.
+    fn resolve_owner(conn: &Connection) -> Result<String, WaylandError> {
+        if let Some(o) = name_owner(conn)? {
+            return Ok(o);
+        }
+        let _ = conn.call_method(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            Some("org.freedesktop.DBus"),
+            "StartServiceByName",
+            &(DEST, 0u32),
+        );
+        name_owner(conn)?.ok_or_else(|| WaylandError::NoPortal(format!("{DEST} no tiene dueño")))
+    }
+
     impl RealBus {
         pub fn connect() -> Result<Self, WaylandError> {
             let conn = Connection::session().map_err(|e| WaylandError::NoPortal(e.to_string()))?;
+            // Antes de suscribirse: si falla no queda ningún hilo oyente que parar.
+            let owner = resolve_owner(&conn)?;
             // Suscripción ANTES de cualquier llamada: ninguna `Response` se pierde.
             let rule = MatchRule::builder()
                 .msg_type(Type::Signal)
@@ -1090,9 +1338,12 @@ mod bus {
                 .map_err(|e| WaylandError::NoPortal(e.to_string()))?;
             let (tx, rx) = mpsc::channel();
             let forward = move |msg: zbus::Message| {
-                let Some(path) = msg.header().path().map(|p| p.to_string()) else {
+                let header = msg.header();
+                let Some(path) = header.path().map(|p| p.to_string()) else {
                     return true;
                 };
+                // El remitente lo pone el bus; el flujo lo compara con el dueño del portal.
+                let sender = header.sender().map(|s| s.to_string());
                 let Ok((code, results)) = msg
                     .body()
                     .deserialize::<(u32, HashMap<String, OwnedValue>)>()
@@ -1104,6 +1355,8 @@ mod bus {
                     .filter_map(|(k, v)| Some((k.clone(), from_variant(v)?)))
                     .collect();
                 let resp = Response {
+                    path: path.clone(),
+                    sender,
                     code,
                     results: Value::Dict(entries),
                 };
@@ -1131,6 +1384,7 @@ mod bus {
             );
             Ok(Self {
                 conn,
+                owner,
                 rx,
                 pending: Vec::new(),
                 _listener: listener,
@@ -1147,6 +1401,14 @@ mod bus {
     }
 
     impl PortalBus for RealBus {
+        fn portal_owner(&self) -> &str {
+            &self.owner
+        }
+
+        fn current_portal_owner(&mut self) -> Result<Option<String>, WaylandError> {
+            name_owner(&self.conn)
+        }
+
         fn create_session(&mut self, o: Vec<(String, Value)>) -> Result<String, WaylandError> {
             let reply = self
                 .conn
@@ -1278,6 +1540,12 @@ mod bus {
     }
 
     impl PortalBus for RealBus {
+        fn portal_owner(&self) -> &str {
+            ""
+        }
+        fn current_portal_owner(&mut self) -> Result<Option<String>, WaylandError> {
+            Ok(None)
+        }
         fn create_session(
             &mut self,
             _: Vec<(String, super::Value)>,
@@ -1359,7 +1627,9 @@ mod tests {
         reply(0, results)
     }
 
-    #[derive(Default)]
+    /// Dueño del servicio del portal al «conectar» (`PortalBus::portal_owner`).
+    const OWNER: &str = ":1.10";
+
     struct Mock {
         log: Arc<Mutex<Log>>,
         create: VecDeque<Step>,
@@ -1367,7 +1637,42 @@ mod tests {
         start: VecDeque<Step>,
         open: VecDeque<Result<(), WaylandError>>,
         inbox: Vec<(String, Response)>,
+        /// Dueño actual del nombre (`None` = nadie); lo que contestaría `GetNameOwner` ahora.
+        current: Option<String>,
+        /// Al recibir esta llamada el dueño actual pasa a ser el indicado (el portal se reinicia).
+        switch_at: Option<(&'static str, Option<String>)>,
     }
+
+    impl Default for Mock {
+        fn default() -> Self {
+            Self {
+                log: Arc::default(),
+                create: VecDeque::new(),
+                select: VecDeque::new(),
+                start: VecDeque::new(),
+                open: VecDeque::new(),
+                inbox: Vec::new(),
+                current: Some(OWNER.into()),
+                switch_at: None,
+            }
+        }
+    }
+
+    /// `Response` de la ruta `path` enviada por `sender`.
+    fn signal(path: &str, sender: Option<&str>, code: u32, results: Value) -> (String, Response) {
+        (
+            path.to_string(),
+            Response {
+                path: path.to_string(),
+                sender: sender.map(str::to_string),
+                code,
+                results,
+            },
+        )
+    }
+
+    /// Ruta del primer `Request` del flujo (`ceibo_req_1`, enviado desde `:1.42`).
+    const FIRST_REQUEST: &str = "/org/freedesktop/portal/desktop/request/1_42/ceibo_req_1";
 
     fn dict(items: Vec<(&str, Value)>) -> Value {
         Value::Dict(items.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
@@ -1409,11 +1714,16 @@ mod tests {
             step: Step,
         ) -> Result<String, WaylandError> {
             self.log.lock().expect("log").calls.push(method.to_string());
+            if let Some((at, new)) = &self.switch_at {
+                if *at == method {
+                    self.current = new.clone();
+                }
+            }
             step.call?;
             let path = handle(options);
             if let Some((code, results)) = step.response {
                 let on = step.on_path.unwrap_or_else(|| path.clone());
-                self.inbox.push((on, Response { code, results }));
+                self.inbox.push(signal(&on, Some(OWNER), code, results));
             }
             Ok(path)
         }
@@ -1452,6 +1762,12 @@ mod tests {
                 .iter()
                 .position(|(p, _)| p == path)
                 .map(|i| self.inbox.remove(i).1))
+        }
+        fn portal_owner(&self) -> &str {
+            OWNER
+        }
+        fn current_portal_owner(&mut self) -> Result<Option<String>, WaylandError> {
+            Ok(self.current.clone())
         }
         fn open_pipewire_remote(&mut self, _s: &str) -> Result<PipeFd, WaylandError> {
             self.log
@@ -1885,6 +2201,322 @@ mod tests {
         );
     }
 
+    // ---- remitente de las `Response` (solo vale la del dueño del portal)
+
+    const FORGER: &str = ":1.66";
+    const EXPECTED: &str = "/org/freedesktop/portal/desktop/request/1_42/ceibo_req_1";
+
+    #[test]
+    fn accept_response_only_accepts_the_owner_on_the_expected_path() {
+        use Verdict::*;
+        let o = Some(OWNER);
+        let cases = [
+            // (owner, sender, path, esperado)
+            (o, Some(OWNER), EXPECTED, Accept),
+            (o, Some(FORGER), EXPECTED, SenderMismatch),
+            (o, Some(OWNER), "/otra/ruta", WrongPath),
+            (o, Some(FORGER), "/otra/ruta", WrongPath),
+            (o, None, EXPECTED, MissingSender),
+            (o, Some(""), EXPECTED, MissingSender),
+            // El dueño cambió (el portal se reinició): el remitente nuevo ya no es el de antes.
+            (o, Some(":1.77"), EXPECTED, SenderMismatch),
+            // Sin dueño conocido nada se acepta, ni siquiera un remitente que «coincide».
+            (None, Some(OWNER), EXPECTED, NoOwner),
+            (Some(""), Some(""), EXPECTED, NoOwner),
+            (None, None, EXPECTED, NoOwner),
+            // Comparación exacta: ni prefijos ni mayúsculas.
+            (o, Some(":1.1"), EXPECTED, SenderMismatch),
+            (o, Some(":1.100"), EXPECTED, SenderMismatch),
+        ];
+        for (owner, sender, path, want) in cases {
+            assert_eq!(
+                accept_response(owner, sender, path, EXPECTED),
+                want,
+                "{owner:?} {sender:?} {path}"
+            );
+        }
+    }
+
+    #[test]
+    fn check_owner_flags_a_restart_or_a_vanished_portal_with_a_spanish_message() {
+        assert_eq!(check_owner(OWNER, Some(OWNER)), Ok(()));
+        for current in [Some(":1.77"), Some(""), None] {
+            let e = check_owner(OWNER, current).expect_err("cambió el dueño");
+            assert_eq!(e, WaylandError::PortalChanged, "{current:?}");
+        }
+        assert_eq!(
+            WaylandError::PortalChanged.to_string(),
+            "El portal de captura se reinició o cambió durante la grabación (el servicio D-Bus \
+             tiene otro propietario): se descarta su respuesta. Vuelve a intentarlo."
+        );
+    }
+
+    #[test]
+    fn a_response_from_another_sender_is_ignored_until_the_deadline() {
+        let mut m = happy();
+        m.create = VecDeque::from([Step {
+            call: Ok(()),
+            response: None,
+            on_path: None,
+        }]);
+        m.inbox.push(signal(
+            FIRST_REQUEST,
+            Some(FORGER),
+            0,
+            session("/evil/session"),
+        ));
+        assert_eq!(
+            err(open_capture(&mut m, None, T)),
+            WaylandError::Timeout("CreateSession")
+        );
+        // Se siguió esperando después de la falsa: hubo al menos una espera más.
+        assert!(m.log.lock().expect("log").waits.len() >= 2);
+        assert_eq!(calls(&m), ["CreateSession"]);
+    }
+
+    #[test]
+    fn a_response_without_a_sender_is_ignored_too() {
+        let mut m = happy();
+        m.create = VecDeque::from([Step {
+            call: Ok(()),
+            response: None,
+            on_path: None,
+        }]);
+        m.inbox
+            .push(signal(FIRST_REQUEST, None, 0, session("/evil/session")));
+        assert_eq!(
+            err(open_capture(&mut m, None, T)),
+            WaylandError::Timeout("CreateSession")
+        );
+    }
+
+    #[test]
+    fn a_forged_response_does_not_hide_the_real_one() {
+        let mut m = happy();
+        m.inbox.push(signal(
+            FIRST_REQUEST,
+            Some(FORGER),
+            0,
+            session("/evil/session"),
+        ));
+        let c = open_capture(&mut m, None, T).expect("capture");
+        assert_eq!(c.session, SESSION);
+        assert_eq!(c.node_id, 57);
+    }
+
+    #[test]
+    fn a_forged_cancel_or_failure_code_does_not_abort_the_flow() {
+        for code in [1, 2] {
+            let mut m = happy();
+            m.inbox
+                .push(signal(FIRST_REQUEST, Some(FORGER), code, dict(vec![])));
+            assert!(open_capture(&mut m, None, T).is_ok(), "código {code}");
+        }
+    }
+
+    #[test]
+    fn a_portal_that_changed_owner_is_a_failure_not_a_response() {
+        let mut m = happy();
+        m.current = Some(":1.77".into());
+        let e = err(open_capture(&mut m, None, T));
+        assert_eq!(e, WaylandError::PortalChanged);
+        assert_eq!(calls(&m), ["CreateSession"], "no hay sesión que cerrar");
+        let mut m = happy();
+        m.current = None;
+        assert_eq!(
+            err(open_capture(&mut m, None, T)),
+            WaylandError::PortalChanged
+        );
+    }
+
+    #[test]
+    fn an_owner_change_mid_session_closes_the_session_and_never_opens_the_fd() {
+        let mut m = happy();
+        m.switch_at = Some(("Start", Some(":1.77".into())));
+        let e = err(open_capture(&mut m, None, T));
+        assert_eq!(e, WaylandError::PortalChanged);
+        let c = calls(&m);
+        assert!(c.contains(&format!("Close {SESSION}")), "{c:?}");
+        assert!(!c.contains(&"OpenPipeWireRemote".to_string()), "{c:?}");
+        // Un cambio de dueño no se reintenta sin token como si fuera un rechazo del token.
+        assert_eq!(c.iter().filter(|x| *x == "CreateSession").count(), 1);
+    }
+
+    #[test]
+    fn the_new_owner_answering_is_not_accepted_either() {
+        // El portal se reinició y el dueño nuevo contesta con la ruta correcta: fallo claro.
+        let mut m = happy();
+        m.create = VecDeque::from([Step {
+            call: Ok(()),
+            response: None,
+            on_path: None,
+        }]);
+        m.switch_at = Some(("CreateSession", Some(":1.77".into())));
+        m.inbox
+            .push(signal(FIRST_REQUEST, Some(":1.77"), 0, session(SESSION)));
+        assert_eq!(
+            err(open_capture(&mut m, None, T)),
+            WaylandError::PortalChanged
+        );
+    }
+
+    // ---- tamaños pares y política de tamaño
+
+    #[test]
+    fn even_size_rounds_down_to_even_and_rejects_the_unusable() {
+        for (w, h, want) in [
+            (1920, 1080, (1920, 1080)),
+            (1921, 1080, (1920, 1080)),
+            (1920, 1081, (1920, 1080)),
+            (1921, 1081, (1920, 1080)),
+            (2, 2, (2, 2)),
+            (3, 3, (2, 2)),
+            (1366, 768, (1366, 768)),
+            (1365, 767, (1364, 766)),
+            (MAX_DIMENSION, MAX_DIMENSION, (MAX_DIMENSION, MAX_DIMENSION)),
+            (MAX_DIMENSION + 1, 2, (MAX_DIMENSION, 2)),
+        ] {
+            assert_eq!(even_size(w, h), Ok(want), "{w}x{h}");
+            let (ew, eh) = want;
+            assert!(ew % 2 == 0 && eh % 2 == 0 && w - ew <= 1 && h - eh <= 1);
+        }
+        for (w, h) in [
+            (0, 0),
+            (0, 1080),
+            (1920, 0),
+            (1, 1080),
+            (1920, 1),
+            (1, 1),
+            (-2, 1080),
+            (1920, -1),
+            (i32::MIN, i32::MIN),
+            (i32::MAX, 1080),
+            (1080, i32::MAX),
+            (MAX_DIMENSION + 2, 2),
+            (2, MAX_DIMENSION + 2),
+        ] {
+            assert_eq!(even_size(w, h), Err(WaylandError::NoSize), "{w}x{h}");
+        }
+    }
+
+    fn strs(a: &[&str]) -> Vec<String> {
+        a.iter().map(|x| x.to_string()).collect()
+    }
+
+    #[test]
+    fn the_pipeline_pads_or_crops_every_frame_to_the_fixed_output_size() {
+        assert_eq!(
+            gst_normalized_args(7, 57, 30, (1920, 1080)).expect("args"),
+            strs(&[
+                "-q",
+                "compositor",
+                "name=mix",
+                "background=black",
+                "!",
+                "video/x-raw,format=BGRx,width=1920,height=1080,framerate=30/1",
+                "!",
+                "fdsink",
+                "fd=1",
+                "pipewiresrc",
+                "fd=7",
+                "path=57",
+                "do-timestamp=true",
+                "!",
+                "videoconvert",
+                "!",
+                "videorate",
+                "!",
+                "video/x-raw,format=BGRx,framerate=30/1",
+                "!",
+                "mix.",
+            ])
+        );
+    }
+
+    #[test]
+    fn the_pipeline_never_scales_so_content_is_not_distorted() {
+        let args = gst_normalized_args(7, 57, 60, (1280, 720)).expect("args");
+        let joined = args.join(" ");
+        assert!(!joined.contains("videoscale"), "{joined}");
+        // El tamaño de salida solo aparece en las capas de salida, nunca en el pad de entrada.
+        assert!(!joined.contains("sink_0::width"), "{joined}");
+        assert!(!joined.contains("sink_0::height"), "{joined}");
+        assert_eq!(joined.matches("width=1280").count(), 1);
+        assert!(joined.contains("framerate=60/1"));
+    }
+
+    #[test]
+    fn the_pipeline_builder_refuses_odd_or_invalid_sizes_and_zero_fps() {
+        for size in [(1921, 1080), (1920, 1081), (0, 0), (-2, 2), (2, -2), (1, 2)] {
+            assert_eq!(
+                gst_normalized_args(7, 57, 30, size),
+                Err(WaylandError::NoSize),
+                "{size:?}"
+            );
+        }
+        assert!(matches!(
+            gst_normalized_args(7, 57, 0, (1920, 1080)),
+            Err(WaylandError::Malformed(_))
+        ));
+    }
+
+    #[test]
+    fn every_element_of_the_pipeline_is_checked_by_the_preflight() {
+        let args = gst_normalized_args(7, 57, 30, (1920, 1080)).expect("args");
+        let known: Vec<&str> = REQUIRED_GST_ELEMENTS
+            .iter()
+            .map(|(n, _)| *n)
+            .chain(["fdsink"]) // coreelements: viene con GStreamer
+            .collect();
+        for a in &args {
+            let is_element = !a.starts_with('-')
+                && a != "!"
+                && !a.contains('=')
+                && !a.contains('/')
+                && !a.ends_with('.');
+            if is_element {
+                assert!(known.contains(&a.as_str()), "{a} no está en el preflight");
+            }
+        }
+    }
+
+    #[test]
+    fn apply_capture_uses_the_even_size_of_the_first_negotiated_size() {
+        let mut m = happy();
+        m.start = VecDeque::from([ok(started(57, Some((1921, 1081)), None))]);
+        let c = open_capture(&mut m, None, T).expect("capture");
+        assert_eq!(
+            c.size,
+            (1921, 1081),
+            "la captura conserva lo que informó el portal"
+        );
+        let mut req = ceibo_core::record::RecordRequest::new(
+            ceibo_core::record::Target::Screen,
+            ceibo_core::settings::Settings::default(),
+            "out.mp4".into(),
+        );
+        apply_capture(&mut req, &c).expect("apply");
+        assert_eq!(req.screen_size, Some((1920, 1080)));
+        assert_eq!(
+            req.video_input.expect("input"),
+            portal::ffmpeg_rawvideo_input_args(1920, 1080, 30).expect("args")
+        );
+    }
+
+    #[test]
+    fn apply_capture_rejects_a_size_that_cannot_be_encoded() {
+        let mut m = happy();
+        m.start = VecDeque::from([ok(started(57, Some((1, 1080)), None))]);
+        let c = open_capture(&mut m, None, T).expect("capture");
+        let mut req = ceibo_core::record::RecordRequest::new(
+            ceibo_core::record::Target::Screen,
+            ceibo_core::settings::Settings::default(),
+            "out.mp4".into(),
+        );
+        assert_eq!(apply_capture(&mut req, &c), Err(WaylandError::NoSize));
+        assert!(req.video_input.is_none() && req.screen_size.is_none());
+    }
+
     // ---- procesos (sin reloj: los plazos largos solo son un tope)
 
     fn sh(script: &str) -> Command {
@@ -1923,13 +2555,16 @@ mod tests {
     #[test]
     fn gst_command_uses_the_pipewire_fd_and_node() {
         let fd = PipeFd(std::fs::File::open("/dev/null").expect("fd").into());
-        let cmd = gst_command(&fd, 57, 30, false);
+        let cmd = gst_command(&fd, 57, 30, (1920, 1080), false).expect("cmd");
         assert_eq!(cmd.get_program(), "gst-launch-1.0");
         let args: Vec<String> = cmd
             .get_args()
             .map(|a| a.to_string_lossy().into_owned())
             .collect();
-        assert_eq!(args, portal::gst_pipeline_args(fd.raw(), 57, 30));
+        assert_eq!(
+            args,
+            gst_normalized_args(fd.raw(), 57, 30, (1920, 1080)).expect("args")
+        );
         assert!(
             args.contains(&format!("fd={}", fd.raw())) && args.contains(&"path=57".to_string())
         );
@@ -2176,7 +2811,7 @@ mod tests {
     #[test]
     fn preflight_passes_when_both_tools_succeed() {
         assert_eq!(
-            preflight_with(sh("exit 0"), sh("exit 0"), Duration::from_secs(120)),
+            preflight_with(sh("exit 0"), |_| sh("exit 0"), Duration::from_secs(120)),
             Ok(())
         );
     }
@@ -2184,14 +2819,58 @@ mod tests {
     #[test]
     fn preflight_names_a_missing_gst_launch_or_plugin() {
         let long = Duration::from_secs(120);
-        let e = preflight_with(Command::new("/ceibo-no-such-gst"), sh("exit 0"), long)
+        let e = preflight_with(Command::new("/ceibo-no-such-gst"), |_| sh("exit 0"), long)
             .expect_err("debe fallar");
         assert!(e.to_string().contains("gst-launch-1.0"), "{e}");
-        let e = preflight_with(sh("exit 0"), sh("exit 1"), long).expect_err("debe fallar");
+        let e = preflight_with(sh("exit 0"), |_| sh("exit 1"), long).expect_err("debe fallar");
         assert!(e.to_string().contains("pipewiresrc"), "{e}");
-        let e = preflight_with(sh("exit 0"), Command::new("/ceibo-no-such-inspect"), long)
+        let e = preflight_with(
+            sh("exit 0"),
+            |_| Command::new("/ceibo-no-such-inspect"),
+            long,
+        )
+        .expect_err("debe fallar");
+        assert!(e.to_string().contains("pipewiresrc"), "{e}");
+    }
+
+    #[test]
+    fn preflight_checks_every_element_the_pipeline_uses_and_names_the_missing_one() {
+        let long = Duration::from_secs(120);
+        for (element, package) in [
+            ("videoconvert", "gst-plugins-base"),
+            ("videorate", "gst-plugins-base"),
+            ("compositor", "gst-plugins-base"),
+        ] {
+            let e = preflight_with(
+                sh("exit 0"),
+                |name| sh(if name == element { "exit 1" } else { "exit 0" }),
+                long,
+            )
             .expect_err("debe fallar");
-        assert!(e.to_string().contains("pipewiresrc"), "{e}");
+            let text = e.to_string();
+            assert!(text.contains(&format!("«{element}»")), "{text}");
+            assert!(text.contains(package), "{text}");
+            assert!(!text.contains("pipewiresrc"), "{text}");
+        }
+        // Cada elemento del pipeline está en la lista que se comprueba.
+        let asked = std::cell::RefCell::new(Vec::new());
+        preflight_with(
+            sh("exit 0"),
+            |name| {
+                asked.borrow_mut().push(name.to_string());
+                sh("exit 0")
+            },
+            long,
+        )
+        .expect("ok");
+        assert_eq!(
+            asked.into_inner(),
+            ["pipewiresrc", "videoconvert", "videorate", "compositor"]
+        );
+        assert_eq!(
+            REQUIRED_GST_ELEMENTS.map(|(n, _)| n),
+            ["pipewiresrc", "videoconvert", "videorate", "compositor"]
+        );
     }
 
     #[test]
@@ -2199,12 +2878,24 @@ mod tests {
         // El tema de la prueba es el plazo: el proceso nunca termina solo.
         let short = Duration::from_millis(100);
         assert_eq!(
-            preflight_with(sh("sleep 300"), sh("exit 0"), short),
+            preflight_with(sh("sleep 300"), |_| sh("exit 0"), short),
             Err(WaylandError::Timeout("gst-launch-1.0 --version"))
         );
         assert_eq!(
-            preflight_with(sh("exit 0"), sh("sleep 300"), short),
+            preflight_with(sh("exit 0"), |_| sh("sleep 300"), short),
             Err(WaylandError::Timeout("gst-inspect-1.0 pipewiresrc"))
+        );
+        assert_eq!(
+            preflight_with(
+                sh("exit 0"),
+                |name| sh(if name == "compositor" {
+                    "sleep 300"
+                } else {
+                    "exit 0"
+                }),
+                short
+            ),
+            Err(WaylandError::Timeout("gst-inspect-1.0 compositor"))
         );
     }
 
@@ -2241,6 +2932,12 @@ mod tests {
             (self.on_wait)(self.waits);
             std::thread::yield_now();
             self.inner.wait_response(p, t)
+        }
+        fn portal_owner(&self) -> &str {
+            self.inner.portal_owner()
+        }
+        fn current_portal_owner(&mut self) -> Result<Option<String>, WaylandError> {
+            self.inner.current_portal_owner()
         }
         fn open_pipewire_remote(&mut self, s: &str) -> Result<PipeFd, WaylandError> {
             self.inner.open_pipewire_remote(s)
