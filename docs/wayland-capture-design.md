@@ -14,9 +14,9 @@ Status: **implemented behind the `experimental` flag (off by default), unverifie
 
 ## Known gaps
 - Portals older than v4 ignore `persist_mode`: the picker shows every time.
-- Odd stream sizes: rawvideo needs a fixed `W×H` from the stream `size`; odd sizes are not handled specially.
-- Window sources that resize mid-recording break the fixed-size rawvideo input (no scaling or restart).
-- No sender filtering on the `Response` signals: the client subscribes to the predicted request path but does not check the signal's sender.
+- Odd stream sizes: handled (rounded down to even; error below 2 or above 16384). Mock-tested only.
+- Window sources that resize mid-recording: handled by a GStreamer `compositor` with fixed output caps (first reported size, later frames cropped or padded with black). The pipeline behaviour on real PipeWire is unverified.
+- `Response` signals are accepted only from the current owner of `org.freedesktop.portal.Desktop` (re-checked; an owner change fails with `PortalChanged`). Not covered: a process that owns the name before the real portal starts.
 - Multi-monitor: `multiple=false` keeps one stream.
 
 
@@ -57,7 +57,7 @@ gst-launch-1.0 -q pipewiresrc fd=<fd> path=<node> do-timestamp=true ! videoconve
 ```
 - `portal::gst_pipeline_args` and `portal::ffmpeg_rawvideo_input_args` build both; they replace only the `-f x11grab … -i <display>` input of `record.rs`. Audio stays `-f pulse` (`default`, `@DEFAULT_MONITOR@`).
 - The PipeWire fd is inherited by `gst-launch-1.0` (`FD_CLOEXEC` cleared in `fd_inherit.rs`).
-- `W×H` from the stream `size`. Open: a window source can resize mid-recording; rawvideo with a fixed size would break (scale in gst with a fixed caps size, or restart).
+- `W×H` from the stream `size`. A window source that resizes is normalized in gst (see Known gaps).
 
 ## UX
 - First start: the system picker appears (monitor or window). Afterwards: one click, no picker, while the token is valid.
