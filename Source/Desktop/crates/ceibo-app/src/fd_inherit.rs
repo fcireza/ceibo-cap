@@ -45,7 +45,3 @@ pub fn inherit_in_child(cmd: &mut Command, fd: std::os::fd::RawFd) {
         });
     }
 }
-
-/// Sin Unix no hay fd de PipeWire: nada que heredar.
-#[cfg(not(unix))]
-pub fn inherit_in_child(_cmd: &mut Command, _fd: i32) {}

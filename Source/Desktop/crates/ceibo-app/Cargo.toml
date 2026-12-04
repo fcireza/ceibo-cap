@@ -20,8 +20,11 @@ tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-autostart = "2"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-notification = "2"
-# Cliente D-Bus del portal ScreenCast (solo aquí, nunca en ceibo-core): la misma 5.19.0 que ya
-# está en Cargo.lock por tauri, sin las características por defecto (solo async-io y la API bloqueante).
+
+# Cliente D-Bus del portal ScreenCast (solo aquí, nunca en ceibo-core, y solo en Unix: la captura
+# de Wayland no existe en Windows). La misma 5.19.0 que ya está en Cargo.lock por tauri, sin las
+# características por defecto (solo async-io y la API bloqueante).
+[target.'cfg(unix)'.dependencies]
 zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"] }
 
 [dev-dependencies]

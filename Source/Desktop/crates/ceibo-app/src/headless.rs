@@ -94,16 +94,23 @@ fn record(opts: &RecordOpts) -> Result<(), Failure> {
     };
     // Wayland: sin el ajuste `experimental` se rechaza igual que siempre; con él se graba por el
     // portal (`wayland.rs`, no verificado en una sesión real).
+    #[cfg(unix)]
     let mut wayland = false;
     if os == TargetOs::Linux {
         if let Some(reason) = windows::wayland_refusal_from_env() {
-            let experimental = resolve_settings_path()
-                .map(|p| Settings::load(&p).experimental)
-                .unwrap_or(false);
-            if !experimental {
-                return Err(Failure::Runtime(reason.into()));
+            #[cfg(unix)]
+            {
+                let experimental = resolve_settings_path()
+                    .map(|p| Settings::load(&p).experimental)
+                    .unwrap_or(false);
+                if !experimental {
+                    return Err(Failure::Runtime(reason.into()));
+                }
+                wayland = true;
             }
-            wayland = true;
+            // Sin Unix no hay captura de Wayland: el rechazo de siempre.
+            #[cfg(not(unix))]
+            return Err(Failure::Runtime(reason.into()));
         }
     }
     let settings = Settings::load(&settings_path()?);
@@ -119,6 +126,7 @@ fn record(opts: &RecordOpts) -> Result<(), Failure> {
             save.dir.join(recording_file_name(Timestamp::now_local()))
         }
     };
+    #[cfg(unix)]
     if wayland {
         return record_wayland(opts, settings, output);
     }
@@ -207,6 +215,7 @@ fn record(opts: &RecordOpts) -> Result<(), Failure> {
 
 /// `record` en Wayland por el portal ScreenCast + PipeWire: el selector del sistema elige qué
 /// grabar (la primera vez; después el `restore_token` guardado).
+#[cfg(unix)]
 fn record_wayland(opts: &RecordOpts, settings: Settings, output: PathBuf) -> Result<(), Failure> {
     use crate::wayland::{self, Timeouts};
     if opts.window.is_some() || opts.app.is_some() || opts.app_area.is_some() {
