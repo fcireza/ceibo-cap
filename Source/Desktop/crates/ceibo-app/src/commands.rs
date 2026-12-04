@@ -107,11 +107,32 @@ pub fn get_platform() -> &'static str {
     std::env::consts::OS
 }
 
+/// Lo que falta según el sistema, la sesión, el `finder` y el flag `experimental` del archivo de
+/// ajustes: apagado, la misma lista de siempre (`missing`); encendido, más la fila OPCIONAL
+/// pulseaudio-utils (audio por app, `ceibo_core::app_audio`).
+pub fn requirements_for(
+    settings_path: &Path,
+    os: ceibo_core::requirements::Os,
+    session: ceibo_core::requirements::Session,
+    finder: impl Fn(&str) -> bool,
+) -> Vec<ceibo_core::requirements::Requirement> {
+    let experimental = Settings::load(settings_path).experimental;
+    ceibo_core::requirements::missing_for(os, session, experimental, finder)
+}
+
 /// «Faltan requisitos» de Ajustes (Windows y Linux; vacío en macOS). `async` para que la búsqueda
 /// en el PATH no corra en el hilo de la interfaz.
 #[tauri::command]
-pub async fn requirements() -> Vec<ceibo_core::requirements::Requirement> {
-    ceibo_core::requirements::current()
+pub async fn requirements(
+    state: State<'_, AppState>,
+) -> Result<Vec<ceibo_core::requirements::Requirement>, ()> {
+    use ceibo_core::requirements::{host_os, is_installed, session_from_env};
+    Ok(requirements_for(
+        &state.settings_path,
+        host_os(),
+        session_from_env(),
+        is_installed,
+    ))
 }
 
 #[tauri::command]
@@ -242,6 +263,31 @@ pub fn save_settings(
 mod tests {
     use super::*;
     use ceibo_core::quality::{AudioQuality, VideoCodec, VideoResolution};
+
+    /// «Faltan requisitos» de Ajustes lee `experimental` del archivo: apagado, la lista de siempre;
+    /// encendido (Linux X11 sin pactl/parec), suma la fila opcional pulseaudio-utils al final.
+    #[test]
+    fn requirements_follow_the_experimental_flag_from_the_settings_file() {
+        use ceibo_core::requirements::{missing, Os, Session};
+        let d = tempfile::tempdir().expect("tmp");
+        let path = d.path().join("s.json");
+        let present = |n: &str| ["xprop", "xwininfo"].contains(&n);
+        let off = requirements_for(&path, Os::Linux, Session::X11, present);
+        assert_eq!(off, missing(Os::Linux, Session::X11, present));
+        let ids: Vec<_> = off.iter().map(|r| r.id).collect();
+        assert_eq!(ids, ["ffmpeg"]);
+        Settings {
+            experimental: true,
+            ..Settings::default()
+        }
+        .save(&path)
+        .expect("save");
+        let on = requirements_for(&path, Os::Linux, Session::X11, present);
+        let ids: Vec<_> = on.iter().map(|r| r.id).collect();
+        assert_eq!(ids, ["ffmpeg", "pulseaudio-utils"]);
+        assert_eq!(on[1].title, "pulseaudio-utils (opcional)");
+        assert!(requirements_for(&path, Os::MacOs, Session::X11, present).is_empty());
+    }
 
     #[test]
     fn a_failed_startup_registration_never_blocks_saving() {
