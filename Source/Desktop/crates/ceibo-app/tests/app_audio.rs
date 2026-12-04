@@ -106,9 +106,12 @@ fn with_the_flag_the_window_apps_stream_replaces_the_monitor() {
     let (o, args, dir) = record(true, PACTL);
     assert_eq!(o.status.code(), Some(0), "{}", err(&o));
     assert!(
-        args.iter().any(|a| a.starts_with("tcp://127.0.0.1:")),
+        args.iter().any(|a| a.starts_with("unix://")
+            && a.contains("/ceibo-audio-")
+            && a.ends_with("/a.sock")),
         "{args:?}"
     );
+    assert!(!args.iter().any(|a| a.starts_with("tcp://")), "{args:?}");
     assert!(!args.iter().any(|a| a == "@DEFAULT_MONITOR@"), "{args:?}");
     assert!(err(&o).contains("flujo 51"), "{}", err(&o));
     let parec = std::fs::read_to_string(dir.path().join("bin/parec.args")).expect("parec args");

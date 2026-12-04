@@ -13,7 +13,7 @@
 //! detecta en tiempo de ejecución (si la activación falla se vuelve al loopback de todo el
 //! sistema, con una línea en el registro). Nunca se probó en un Windows real.
 
-use crate::record::{SystemAudioInput, Target};
+use crate::record::{AudioEndpoint, SystemAudioInput, Target};
 use crate::windows::WindowInfo;
 use std::io::Write;
 use std::net::{TcpListener, TcpStream};
@@ -45,7 +45,7 @@ pub struct Loopback {
 impl Loopback {
     /// Datos que ffmpeg necesita para leer este audio.
     pub fn input(&self) -> SystemAudioInput {
-        self.input
+        self.input.clone()
     }
 
     /// Empieza a capturar. Error si no hay dispositivo de salida o no se puede abrir.
@@ -123,7 +123,7 @@ impl Loopback {
             stop,
             threads: vec![capture, writer],
             input: SystemAudioInput {
-                port,
+                endpoint: AudioEndpoint::Tcp(port),
                 sample_rate,
                 channels,
             },
