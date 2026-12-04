@@ -405,7 +405,12 @@ impl AppAudio {
                 remove_socket(&dir, &path);
                 e.to_string()
             })?;
-        let mut stdout = child.stdout.take().ok_or("sin salida de parec")?;
+        let Some(mut stdout) = child.stdout.take() else {
+            let _ = child.kill();
+            let _ = child.wait();
+            remove_socket(&dir, &path);
+            return Err("sin salida de parec".into());
+        };
         let stop = Arc::new(AtomicBool::new(false));
         let (tx, rx) = mpsc::channel::<Vec<u8>>();
         let reader = std::thread::spawn(move || {
