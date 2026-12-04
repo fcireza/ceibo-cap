@@ -172,3 +172,36 @@ fn an_existing_output_is_still_refused_first() {
     assert_eq!(o.status.code(), Some(2));
     assert!(err(&o).contains("ya existe"));
 }
+
+#[test]
+fn a_portal_failure_names_the_log_and_the_log_holds_the_error() {
+    use std::os::unix::fs::PermissionsExt;
+    let s = Sandbox::new(Some(true));
+    stub(&s.bin(), "gst-launch-1.0", "#!/bin/sh\nexit 0\n");
+    stub(&s.bin(), "gst-inspect-1.0", "#!/bin/sh\nexit 0\n");
+    let o = s.record(&[]);
+    let log = s.dir.path().join("wayland-last.log");
+    assert_eq!(o.status.code(), Some(1), "{}", err(&o));
+    assert!(
+        err(&o).contains(&format!("Registro: {}", log.display())),
+        "{}",
+        err(&o)
+    );
+    let text = std::fs::read_to_string(&log).expect("registro");
+    assert!(
+        text.contains("[ceibo] error: No se pudo conectar con el portal"),
+        "{text}"
+    );
+    assert_eq!(
+        std::fs::metadata(&log).expect("meta").permissions().mode() & 0o777,
+        0o600
+    );
+}
+
+#[test]
+fn without_experimental_no_log_is_created() {
+    let s = Sandbox::new(Some(false));
+    let o = s.record(&[]);
+    assert_eq!(err(&o), REFUSAL);
+    assert!(!s.dir.path().join("wayland-last.log").exists());
+}

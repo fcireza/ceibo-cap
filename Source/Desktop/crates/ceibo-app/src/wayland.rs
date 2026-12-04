@@ -15,6 +15,7 @@ use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// Plazo de la respuesta de `CreateSession` y `SelectSources` (no hay interacción del usuario).
@@ -54,12 +55,35 @@ impl CancelToken {
         self.0.store(true, std::sync::atomic::Ordering::SeqCst);
     }
 
-    pub fn reset(&self) {
-        self.0.store(false, std::sync::atomic::Ordering::SeqCst);
-    }
-
     pub fn is_cancelled(&self) -> bool {
         self.0.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+/// Época de cancelación: cada arranque (`claim`) recibe un `CancelToken` NUEVO que pasa a ser el
+/// vigente, y `cancel` solo cancela el vigente. Así una cancelación pedida justo después de
+/// reservar el arranque (antes de que empiece el flujo) se respeta, y una cancelación de un
+/// arranque anterior nunca alcanza a uno posterior (no hay bandera que reiniciar).
+#[derive(Debug, Default)]
+pub struct CancelHub {
+    current: Mutex<CancelToken>,
+}
+
+impl CancelHub {
+    /// Abre una época nueva. Llamarla al reservar `Starting`, antes de que la fase sea visible.
+    pub fn claim(&self) -> CancelToken {
+        let fresh = CancelToken::default();
+        if let Ok(mut cur) = self.current.lock() {
+            *cur = fresh.clone();
+        }
+        fresh
+    }
+
+    /// Cancela la época vigente (la del arranque en curso, si lo hay).
+    pub fn cancel(&self) {
+        if let Ok(cur) = self.current.lock() {
+            cur.cancel();
+        }
     }
 }
 
@@ -446,22 +470,47 @@ pub fn gst_command(fd: &PipeFd, node_id: u32, fps: u32, verbose: bool) -> Comman
 /// `ffmpeg` con stdin en una tubería (la llena GStreamer).
 pub fn ffmpeg_command(args: &[String], verbose: bool) -> Command {
     let mut cmd = Command::new("ffmpeg");
-    cmd.args(args).stdout(Stdio::null()).stderr(if verbose {
-        Stdio::inherit()
-    } else {
-        Stdio::null()
-    });
+    // Sin banner ni cinta de progreso: la salida de error solo lleva avisos y errores (se registra).
+    cmd.args(["-hide_banner", "-nostats", "-loglevel", "warning"])
+        .args(args)
+        .stdout(Stdio::null())
+        .stderr(if verbose {
+            Stdio::inherit()
+        } else {
+            Stdio::null()
+        });
     cmd
 }
 
 /// El proceso de GStreamer de una grabación en curso.
-pub struct Gst(Child);
+pub struct Gst {
+    child: Child,
+    /// Estado con el que GStreamer ya había terminado POR SU CUENTA cuando se lo fue a detener.
+    early_exit: Option<std::process::ExitStatus>,
+}
 
 impl Gst {
+    fn new(child: Child) -> Self {
+        Self {
+            child,
+            early_exit: None,
+        }
+    }
+
     /// Lo detiene: al cerrarse su stdout, ffmpeg ve el fin de la entrada y cierra el archivo.
     pub fn stop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+        if self.early_exit.is_none() {
+            if let Ok(Some(status)) = self.child.try_wait() {
+                self.early_exit = Some(status);
+            }
+        }
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+
+    /// `Some(estado)` si terminó con error antes de que se lo detuviera (tras `stop`).
+    pub fn failed_early(&self) -> Option<std::process::ExitStatus> {
+        self.early_exit.filter(|s| !s.success())
     }
 }
 
@@ -469,6 +518,231 @@ impl Drop for Gst {
     fn drop(&mut self) {
         self.stop();
     }
+}
+
+// ---------------------------------------------------------------- registro de errores
+
+/// Nombre del registro (junto al archivo de ajustes): se trunca en cada arranque.
+pub const LOG_FILE: &str = "wayland-last.log";
+/// Lo que se conserva en memoria de la salida de error de cada proceso.
+pub const TAIL_BYTES: usize = 4096;
+/// Tope del archivo de registro (no crece sin límite si ffmpeg es muy hablador).
+const LOG_MAX_BYTES: usize = 256 * 1024;
+
+pub fn log_path(settings_path: &Path) -> PathBuf {
+    settings_path.with_file_name(LOG_FILE)
+}
+
+/// Cola acotada (últimos `TAIL_BYTES`) de las líneas de un proceso.
+#[derive(Default)]
+struct Tail(Vec<u8>);
+
+impl Tail {
+    fn push_line(&mut self, line: &str) {
+        self.0.extend_from_slice(line.as_bytes());
+        self.0.push(b'\n');
+        if self.0.len() > TAIL_BYTES {
+            let cut = self.0.len() - TAIL_BYTES;
+            self.0.drain(..cut);
+        }
+    }
+
+    fn text(&self) -> String {
+        String::from_utf8_lossy(&self.0).trim().to_string()
+    }
+}
+
+/// Nada que pueda delatar el `restore_token` llega al registro: ese nombre nunca se escribe.
+fn sanitize(line: &str) -> String {
+    if line.to_ascii_lowercase().contains("restore_token") {
+        "[línea omitida: menciona restore_token]".into()
+    } else {
+        line.to_string()
+    }
+}
+
+/// La salida de error de GStreamer y de ffmpeg de una grabación, en memoria (cola) y en
+/// `wayland-last.log` (permisos 0600). Es solo diagnóstico: si el archivo no se puede crear
+/// se sigue sin él.
+pub struct PipeLog {
+    path: PathBuf,
+    file: Mutex<Option<std::fs::File>>,
+    gst: Mutex<Tail>,
+    ffmpeg: Mutex<Tail>,
+    readers: Mutex<Vec<std::thread::JoinHandle<()>>>,
+}
+
+#[derive(Clone, Copy)]
+enum Source {
+    Gst,
+    Ffmpeg,
+}
+
+impl PipeLog {
+    /// Crea (o trunca) el registro.
+    pub fn open(path: &Path) -> Arc<Self> {
+        let file = open_private(path).ok();
+        Arc::new(Self {
+            path: path.to_path_buf(),
+            file: Mutex::new(file),
+            gst: Mutex::default(),
+            ffmpeg: Mutex::default(),
+            readers: Mutex::default(),
+        })
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    fn write_line(&self, tag: &str, line: &str) {
+        use std::io::Write;
+        if let Ok(mut f) = self.file.lock() {
+            if let Some(file) = f.as_mut() {
+                let over = file.metadata().map(|m| m.len() as usize).unwrap_or(0) > LOG_MAX_BYTES;
+                if !over {
+                    let _ = writeln!(file, "[{tag}] {line}");
+                }
+            }
+        }
+    }
+
+    /// Una nota nuestra (error del portal, comando lanzado…).
+    pub fn note(&self, line: &str) {
+        self.write_line("ceibo", &sanitize(line));
+    }
+
+    fn pump<R: io::Read + Send + 'static>(self: &Arc<Self>, src: Source, mut r: R, tee: bool) {
+        let me = self.clone();
+        let handle = std::thread::spawn(move || {
+            let tag = match src {
+                Source::Gst => "gst",
+                Source::Ffmpeg => "ffmpeg",
+            };
+            let mut buf = [0u8; 1024];
+            let mut line = Vec::new();
+            let flush = |line: &mut Vec<u8>| {
+                if line.is_empty() {
+                    return;
+                }
+                let text = sanitize(&String::from_utf8_lossy(line));
+                line.clear();
+                me.write_line(tag, &text);
+                if let Ok(mut t) = match src {
+                    Source::Gst => me.gst.lock(),
+                    Source::Ffmpeg => me.ffmpeg.lock(),
+                } {
+                    t.push_line(&text);
+                }
+                if tee {
+                    eprintln!("{text}");
+                }
+            };
+            while let Ok(n) = r.read(&mut buf) {
+                if n == 0 {
+                    break;
+                }
+                for &b in &buf[..n] {
+                    // ffmpeg separa sus avisos de progreso con `\r`.
+                    if b == b'\n' || b == b'\r' {
+                        flush(&mut line);
+                    } else if line.len() < 4096 {
+                        line.push(b);
+                    }
+                }
+            }
+            flush(&mut line);
+        });
+        if let Ok(mut r) = self.readers.lock() {
+            r.push(handle);
+        }
+    }
+
+    /// Espera (acotado) a que los lectores lleguen al fin de la salida; ya no hay procesos vivos.
+    pub fn settle(&self, bound: Duration) {
+        let handles = self
+            .readers
+            .lock()
+            .map(|mut r| std::mem::take(&mut *r))
+            .unwrap_or_default();
+        let deadline = Instant::now() + bound;
+        for h in handles {
+            while !h.is_finished() && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            if h.is_finished() {
+                let _ = h.join();
+            }
+        }
+    }
+
+    /// Últimas líneas de cada proceso: (gst, ffmpeg).
+    pub fn tails(&self) -> (String, String) {
+        let t = |m: &Mutex<Tail>| m.lock().map(|t| t.text()).unwrap_or_default();
+        (t(&self.gst), t(&self.ffmpeg))
+    }
+
+    /// Mensaje corto para una notificación: el motivo y dónde está el registro.
+    pub fn short_message(&self, what: &str) -> String {
+        format!("{what} Detalles en {}.", self.path.display())
+    }
+
+    /// Mensaje para la terminal: el motivo, la ruta del registro y la cola de cada proceso.
+    pub fn long_message(&self, what: &str) -> String {
+        let (gst, ffmpeg) = self.tails();
+        let mut m = format!("{what} Registro: {}", self.path.display());
+        for (name, text) in [("gst-launch-1.0", gst), ("ffmpeg", ffmpeg)] {
+            if !text.is_empty() {
+                m.push_str(&format!("\n--- {name} (últimas líneas) ---\n{text}"));
+            }
+        }
+        m
+    }
+}
+
+#[cfg(unix)]
+fn open_private(path: &Path) -> io::Result<std::fs::File> {
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let f = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(path)?;
+    // Un archivo que ya existía conserva sus permisos: se fuerzan.
+    f.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    Ok(f)
+}
+
+#[cfg(not(unix))]
+fn open_private(path: &Path) -> io::Result<std::fs::File> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::File::create(path)
+}
+
+/// Como `spawn_pipeline`, capturando la salida de error de ambos procesos en `log`
+/// (`tee_gst`: además la repite en stderr al instante, el sentido de `verbose`).
+pub fn spawn_pipeline_logged(
+    mut gst: Command,
+    mut ffmpeg: Command,
+    log: &Arc<PipeLog>,
+    tee_gst: bool,
+) -> io::Result<(Child, Gst)> {
+    gst.stderr(Stdio::piped());
+    ffmpeg.stderr(Stdio::piped());
+    let (mut child, mut g) = spawn_pipeline(gst, ffmpeg)?;
+    if let Some(e) = g.child.stderr.take() {
+        log.pump(Source::Gst, e, tee_gst);
+    }
+    if let Some(e) = child.stderr.take() {
+        log.pump(Source::Ffmpeg, e, false);
+    }
+    Ok((child, g))
 }
 
 /// Lanza `gst` y `ffmpeg` unidos por una tubería; devuelve (ffmpeg, gst).
@@ -480,7 +754,7 @@ pub fn spawn_pipeline(mut gst: Command, mut ffmpeg: Command) -> io::Result<(Chil
         return Err(io::Error::other("gst-launch-1.0 sin stdout"));
     };
     match ffmpeg.stdin(Stdio::from(out)).spawn() {
-        Ok(f) => Ok((f, Gst(gst_child))),
+        Ok(f) => Ok((f, Gst::new(gst_child))),
         Err(e) => {
             let _ = gst_child.kill();
             let _ = gst_child.wait();
@@ -525,7 +799,18 @@ impl Drop for Held {
 /// El orden de los campos importa: primero se para GStreamer y luego se cierra la sesión.
 pub struct WaylandHold {
     pub gst: Gst,
+    pub log: Arc<PipeLog>,
     pub _session: Held,
+}
+
+impl WaylandHold {
+    /// Tras `finish_recording`: si GStreamer murió solo con error, el motivo; `None` si no.
+    pub fn gst_failure(&self) -> Option<String> {
+        self.gst.failed_early().map(|st| match st.code() {
+            Some(c) => format!("GStreamer (gst-launch-1.0) terminó con error (código {c})."),
+            None => "GStreamer (gst-launch-1.0) terminó con error.".to_string(),
+        })
+    }
 }
 
 /// Todo el arranque: comprobaciones previas, portal (selector la primera vez) y token nuevo.
@@ -583,10 +868,17 @@ pub fn launch(
     fps: u32,
     ffmpeg_args: &[String],
     verbose: bool,
+    log: &Arc<PipeLog>,
 ) -> Result<(Child, WaylandHold), WaylandError> {
     let gst = gst_command(&capture.fd, capture.node_id, fps, verbose);
     let ffmpeg = ffmpeg_command(ffmpeg_args, false);
-    let (child, gst) = spawn_pipeline(gst, ffmpeg).map_err(|e| {
+    log.note(&format!(
+        "lanzando gst-launch-1.0 (nodo {}) y ffmpeg ({} argumentos)",
+        capture.node_id,
+        ffmpeg_args.len()
+    ));
+    let (child, gst) = spawn_pipeline_logged(gst, ffmpeg, log, verbose).map_err(|e| {
+        log.note(&format!("no se pudo lanzar: {e}"));
         if e.kind() == io::ErrorKind::NotFound {
             WaylandError::Missing(
                 "No se encontró gst-launch-1.0 o ffmpeg. Instálalos y vuelve a intentar.".into(),
@@ -601,6 +893,7 @@ pub fn launch(
         child,
         WaylandHold {
             gst,
+            log: log.clone(),
             _session: held,
         },
     ))
@@ -1710,6 +2003,174 @@ mod tests {
         }
     }
 
+    // ---- épocas de cancelación
+
+    #[test]
+    fn a_cancel_right_after_the_claim_is_honoured_by_the_flow() {
+        let hub = CancelHub::default();
+        let token = hub.claim();
+        // Pedida antes de que el flujo empiece: no hay nada que reiniciar que la borre.
+        hub.cancel();
+        let mut m = happy();
+        assert_eq!(
+            err(open_capture_cancellable(&mut m, None, T, &token)),
+            WaylandError::Cancelled
+        );
+    }
+
+    #[test]
+    fn a_cancel_for_one_epoch_never_reaches_the_next() {
+        let hub = CancelHub::default();
+        let first = hub.claim();
+        hub.cancel();
+        let second = hub.claim();
+        assert!(first.is_cancelled());
+        assert!(
+            !second.is_cancelled(),
+            "una cancelación vieja no cancela el arranque nuevo"
+        );
+        let mut m = happy();
+        assert!(open_capture_cancellable(&mut m, None, T, &second).is_ok());
+        hub.cancel();
+        assert!(second.is_cancelled());
+        // Sin época abierta no pasa nada.
+        CancelHub::default().cancel();
+    }
+
+    // ---- registro de errores
+
+    fn wait_until_exited(g: &mut Gst) {
+        let deadline = Instant::now() + Duration::from_secs(120);
+        while g.child.try_wait().expect("try_wait").is_none() {
+            assert!(Instant::now() < deadline, "GStreamer no terminó");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn a_failing_gst_and_ffmpeg_leave_their_error_lines_in_the_log_and_the_message() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().expect("tmp");
+        let path = log_path(&dir.path().join("settings.json"));
+        assert_eq!(path, dir.path().join("wayland-last.log"));
+        let log = PipeLog::open(&path);
+        let (mut ffmpeg, mut gst) = spawn_pipeline_logged(
+            sh("echo 'no element pipewiresrc' >&2; exit 3"),
+            sh("cat > /dev/null; echo 'Invalid data found' >&2; exit 1"),
+            &log,
+            false,
+        )
+        .expect("spawn");
+        wait_until_exited(&mut gst);
+        let r = finish_recording(Ok(()), &mut gst, &mut ffmpeg).expect("stop");
+        assert!(!r, "ffmpeg salió con error");
+        log.settle(Duration::from_secs(120));
+        assert_eq!(gst.failed_early().and_then(|s| s.code()), Some(3));
+
+        let (g, f) = log.tails();
+        assert_eq!(
+            (g.as_str(), f.as_str()),
+            ("no element pipewiresrc", "Invalid data found")
+        );
+        let file = std::fs::read_to_string(&path).expect("log");
+        assert!(file.contains("[gst] no element pipewiresrc"), "{file}");
+        assert!(file.contains("[ffmpeg] Invalid data found"), "{file}");
+        assert_eq!(
+            std::fs::metadata(&path).expect("meta").permissions().mode() & 0o777,
+            0o600
+        );
+
+        let long = log.long_message("GStreamer terminó con error.");
+        assert!(long.contains(&path.display().to_string()));
+        assert!(long.contains("no element pipewiresrc") && long.contains("Invalid data found"));
+        let short = log.short_message("GStreamer terminó con error.");
+        assert_eq!(
+            short,
+            format!(
+                "GStreamer terminó con error. Detalles en {}.",
+                path.display()
+            )
+        );
+    }
+
+    #[test]
+    fn the_log_is_truncated_and_made_private_on_every_start() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().expect("tmp");
+        let path = dir.path().join("wayland-last.log");
+        std::fs::write(&path, "viejo\n").expect("write");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).expect("chmod");
+        let log = PipeLog::open(&path);
+        log.note("nuevo");
+        assert_eq!(
+            std::fs::read_to_string(&path).expect("read"),
+            "[ceibo] nuevo\n"
+        );
+        assert_eq!(
+            std::fs::metadata(&path).expect("meta").permissions().mode() & 0o777,
+            0o600
+        );
+        drop(log);
+        let _again = PipeLog::open(&path);
+        assert_eq!(std::fs::read_to_string(&path).expect("read"), "");
+    }
+
+    #[test]
+    fn the_restore_token_never_reaches_the_log_or_the_tails() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let path = dir.path().join("wayland-last.log");
+        let log = PipeLog::open(&path);
+        log.note("restore_token=SECRETO-123");
+        let (mut ffmpeg, mut gst) = spawn_pipeline_logged(
+            sh("echo 'usando restore_token SECRETO-456' >&2; echo visible >&2; exec sleep 300"),
+            sh("cat > /dev/null"),
+            &log,
+            false,
+        )
+        .expect("spawn");
+        // Espera (tope generoso) a que la línea inocente haya llegado.
+        let deadline = Instant::now() + Duration::from_secs(120);
+        while !log.tails().0.contains("visible") {
+            assert!(Instant::now() < deadline, "no llegó la salida de gst");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let _ = finish_recording(Ok(()), &mut gst, &mut ffmpeg);
+        log.settle(Duration::from_secs(120));
+        let all = format!(
+            "{}{}{}",
+            std::fs::read_to_string(&path).expect("read"),
+            log.tails().0,
+            log.long_message("x")
+        );
+        assert!(!all.contains("SECRETO"), "{all}");
+        assert!(all.contains("visible"));
+    }
+
+    #[test]
+    fn the_in_memory_tail_keeps_only_the_last_bytes() {
+        let mut t = Tail::default();
+        for i in 0..2000 {
+            t.push_line(&format!("línea {i}"));
+        }
+        assert!(t.0.len() <= TAIL_BYTES);
+        assert!(t.text().ends_with("línea 1999"));
+        assert!(!t.text().contains("línea 0\n"));
+    }
+
+    #[test]
+    fn ffmpeg_runs_quiet_so_stderr_only_carries_warnings_and_errors() {
+        let cmd = ffmpeg_command(&["-i".to_string(), "-".to_string()], false);
+        let args: Vec<String> = cmd
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            &args[..4],
+            ["-hide_banner", "-nostats", "-loglevel", "warning"]
+        );
+        assert_eq!(&args[4..], ["-i", "-"]);
+    }
+
     // ---- comprobaciones previas
 
     #[test]
@@ -1858,7 +2319,7 @@ mod tests {
     }
 
     #[test]
-    fn a_token_cancelled_before_the_first_wait_ends_as_cancelled_and_reset_rearms_it() {
+    fn a_token_cancelled_before_the_first_wait_ends_as_cancelled() {
         let cancel = CancelToken::default();
         cancel.cancel();
         let mut m = happy();
@@ -1866,9 +2327,7 @@ mod tests {
             err(open_capture_cancellable(&mut m, None, T, &cancel)),
             WaylandError::Cancelled
         );
-        cancel.reset();
-        assert!(!cancel.is_cancelled());
-        assert!(open_capture_cancellable(&mut happy(), None, T, &cancel).is_ok());
+        assert!(open_capture_cancellable(&mut happy(), None, T, &CancelToken::default()).is_ok());
     }
 
     // ---- el hilo oyente del bus real

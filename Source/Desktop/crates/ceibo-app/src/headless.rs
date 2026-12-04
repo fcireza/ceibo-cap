@@ -176,11 +176,20 @@ fn record_wayland(opts: &RecordOpts, settings: Settings, output: PathBuf) -> Res
                 .into(),
         ));
     }
-    let rt = |e: wayland::WaylandError| Failure::Runtime(e.to_string());
+    // Registro de diagnóstico (se trunca en cada arranque): ninguna función de esta ruta se puede
+    // probar en una máquina real desde aquí, así que todo fallo dice dónde mirar.
+    let spath = settings_path()?;
+    let log = wayland::PipeLog::open(&wayland::log_path(&spath));
+    let rt = |e: wayland::WaylandError| {
+        if e == wayland::WaylandError::Cancelled {
+            return Failure::Runtime(e.to_string());
+        }
+        log.note(&format!("error: {e}"));
+        Failure::Runtime(format!("{e} Registro: {}", log.path().display()))
+    };
     wayland::preflight().map_err(rt)?;
     let bus = wayland::connect().map_err(rt)?;
-    let (capture, held) =
-        wayland::begin(bus, &settings_path()?, Timeouts::default()).map_err(rt)?;
+    let (capture, held) = wayland::begin(bus, &spath, Timeouts::default()).map_err(rt)?;
     let mut req = RecordRequest::new(Target::Screen, settings, output.clone());
     wayland::apply_capture(&mut req, &capture).map_err(rt)?;
     let plan =
@@ -192,22 +201,27 @@ fn record_wayland(opts: &RecordOpts, settings: Settings, output: PathBuf) -> Res
     println!("Archivo: {}", output.display());
     let fps = req.settings.fps;
     let (mut child, mut hold) =
-        wayland::launch(capture, held, fps, &plan.args, true).map_err(rt)?;
+        wayland::launch(capture, held, fps, &plan.args, true, &log).map_err(rt)?;
     println!("Grabando… presiona Enter para detener.");
     let waited = process_wait::wait_for_stop(&mut child, opts.seconds);
     // En todos los caminos: GStreamer primero (ffmpeg ve el fin de la entrada), ffmpeg con gracia y
     // recogido, y la sesión del portal cerrada; el primer error se informa después.
     let stopped = wayland::finish_recording(waited, &mut hold.gst, &mut child);
+    let gst_failure = hold.gst_failure();
+    // Los lectores de stderr ya llegaron al fin de la salida: las colas están completas.
+    log.settle(std::time::Duration::from_secs(2));
     drop(hold); // cierra la sesión del portal
-    match stopped {
-        Ok(true) => {
+    let failed = |what: &str| Failure::Runtime(log.long_message(what));
+    match (gst_failure, stopped) {
+        (Some(what), _) => Err(failed(&what)),
+        (None, Ok(true)) => {
             println!("Grabación guardada: {}", output.display());
             Ok(())
         }
-        Ok(false) => Err(Failure::Runtime(
-            "ffmpeg terminó con error; el archivo puede faltar o estar incompleto.".into(),
+        (None, Ok(false)) => Err(failed(
+            "ffmpeg terminó con error; el archivo puede faltar o estar incompleto.",
         )),
-        Err(e) => Err(Failure::Runtime(format!("Error al detener ffmpeg: {e}"))),
+        (None, Err(e)) => Err(failed(&format!("Error al detener ffmpeg: {e}"))),
     }
 }
 

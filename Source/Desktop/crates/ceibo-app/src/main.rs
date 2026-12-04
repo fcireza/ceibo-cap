@@ -35,7 +35,7 @@ pub struct AppState {
     pub recorder: recorder::Recorder<recorder::Active>,
     /// Cancela el arranque de Wayland mientras espera al selector del sistema (salir, o pulsar
     /// el atajo otra vez); ver `recorder::toggle` y `recorder::quit`.
-    pub wayland_cancel: wayland::CancelToken,
+    pub wayland_cancel: wayland::CancelHub,
     pub recording_menu: Mutex<Option<Menu<Wry>>>,
     /// Apps y ventanas del menú «Grabar una app» (se lista fuera del hilo de la interfaz).
     pub windows: Mutex<window_list::WindowCache>,
@@ -95,7 +95,7 @@ fn main() {
         .manage(AppState {
             settings_path,
             recorder: recorder::Recorder::default(),
-            wayland_cancel: wayland::CancelToken::default(),
+            wayland_cancel: wayland::CancelHub::default(),
             recording_menu: Mutex::new(None),
             windows: Mutex::new(window_list::WindowCache::default()),
             update: Mutex::new(None),
