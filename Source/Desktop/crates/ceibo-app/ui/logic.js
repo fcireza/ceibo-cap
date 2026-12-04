@@ -9,8 +9,12 @@
     'revealOnStop', 'shortcut', 'saveDir', 'experimental',
   ];
 
-  // Lo que desbloqueará el ajuste «Experimental» (todavía no está: se muestra como «próximamente»).
-  const EXPERIMENTAL_UPCOMING = ['Audio por app', 'Ventana tapada en Windows', 'Captura de Wayland'];
+  // Lo que desbloquea el ajuste «Experimental» y en qué sistema (existe, pero no se verificó en máquinas reales).
+  const EXPERIMENTAL_FEATURES = [
+    { name: 'Audio por app', where: 'Windows y Linux X11' },
+    { name: 'Ventana tapada en Windows', where: 'Windows' },
+    { name: 'Captura de Wayland', where: 'Linux' },
+  ];
   const QUALITY_KEYS = ['resolution', 'fps', 'codec', 'audio'];
 
   const HINTS = {
@@ -118,7 +122,7 @@
     return { draft: saveDir, notice: null, manual: false };
   }
 
-  const api = { EXPERIMENTAL_UPCOMING, saveDirLabel, applyPick, requirementsView, hintParts, DEFAULT_SHORTCUT_BY_OS, defaultShortcut, shortcutMods, shortcutMainKey, captureShortcut, EDITABLE_KEYS, QUALITY_KEYS, matchPreset, applyPreset, isDirty, hintFor, statusFor };
+  const api = { EXPERIMENTAL_FEATURES, saveDirLabel, applyPick, requirementsView, hintParts, DEFAULT_SHORTCUT_BY_OS, defaultShortcut, shortcutMods, shortcutMainKey, captureShortcut, EDITABLE_KEYS, QUALITY_KEYS, matchPreset, applyPreset, isDirty, hintFor, statusFor };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CeiboLogic = api;
 })(typeof window !== 'undefined' ? window : globalThis);

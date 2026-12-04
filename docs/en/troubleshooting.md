@@ -33,15 +33,27 @@ The app's messages are in Spanish; they are quoted as shown, with their meaning 
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| It does not record and says Wayland is not available | Wayland capture is not supported yet (the tray app and the extension say so and do not record) | Log in with X11. |
+| It does not record and says Wayland is not available | Wayland capture is experimental and off by default (the tray app and the extension say so and do not record) | Log in with X11, or turn on **Settings → Experimental** (not verified on real machines; see [what to report](#experimental-features-what-to-report-when-they-fail)). |
 | «No se encontró ffmpeg» | `ffmpeg` is not installed | Install it with your distribution's package manager. |
 | `ceibo-app` does not start: `error while loading shared libraries: libwebkit2gtk-4.1.so.0: cannot open shared object file` | A host library (WebKitGTK, ayatana-appindicator, libxdo) is not installed | Install it with your package manager (Debian/Ubuntu: `sudo apt install libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3`). With the Homebrew formula, a missing linked library (such as WebKitGTK) gives, instead of this error, a message that lists it and the package to install for your distribution (apt, dnf or pacman); the tray indicator library is loaded at runtime and is not checked there. |
-| Settings shows **Faltan requisitos** (missing requirements) | `ffmpeg` or `x11-utils` (`xprop`, `xwininfo`) is missing, or the session is Wayland | Install what each row says (`sudo apt install ffmpeg x11-utils`) or log in with X11; the row goes away when you come back to the window. See [Settings](settings.md#faltan-requisitos-windows-and-linux). |
+| Settings shows **Faltan requisitos** (missing requirements) | `ffmpeg` or `x11-utils` (`xprop`, `xwininfo`) is missing, or the session is Wayland (with **Experimental** on, GStreamer with PipeWire is asked for instead of X11) | Install what each row says (`sudo apt install ffmpeg x11-utils`) or log in with X11; the row goes away when you come back to the window. See [Settings](settings.md#faltan-requisitos-windows-and-linux). |
 | «Grabar una app» says **Falta xprop (paquete x11-utils)** | `xprop` or `xwininfo` is missing | `sudo apt install x11-utils` and open the menu again. |
 | No icon in GNOME | GNOME does not show tray icons | Install the [GNOME extension](install.md#gnome-extension) or the «AppIndicator» extension. |
 | The Ctrl+Alt+R shortcut does nothing | On Wayland global shortcuts may not work | With the GNOME extension the shell itself registers the shortcut; otherwise use the menu. |
 | Saving a new shortcut says «No se pudo usar ese atajo: ya lo usa otra app o el sistema.» (that app or the system already uses it) | Another app or the system already owns that combination | Pick another one, or **Restablecer** (Reset) to go back to Ctrl+Alt+R. The previous shortcut stays active. |
 | `ceibo-app` does not start | `libwebkit2gtk-4.1` or `libayatana-appindicator` is missing | Install those packages. |
+
+## Experimental features: what to report when they fail
+
+Per-app audio, covered windows on Windows and Wayland capture (turn them on with **Settings → Experimental** or `ceibo-app settings set experimental true`) have never been run on a real Windows, Linux audio stack or Wayland machine. If one fails or leaves an empty recording, open an issue with:
+
+- The operating system, the desktop (GNOME, KDE…), the session (X11 or Wayland), the Ceibo Cap version and, for audio, PulseAudio or PipeWire.
+- The `ceibo:` lines that `ceibo-app` writes to stderr (run `ceibo-app record --verbose` from a terminal, or start the tray app from one): they say which layer failed and whether it fell back (for example to the whole system audio or to `gdigrab`).
+- On Wayland, the file `wayland-last.log`, next to the settings file (`~/.config/ceibo/` on Linux): the last GStreamer and ffmpeg errors, truncated at every start. It is created with permissions `0600` and lines that mention the `restore_token` are left out, but read it before attaching it. The restore token itself lives in `wayland-portal.json` in the same folder: **do not attach that file**; deleting it brings the picker back.
+- The GNOME extension reads the `experimental` setting when the menu opens and before recording on Wayland: after turning it on or off, open the menu again (no reload of GNOME is needed).
+- For a covered window on Windows, whether the result was black, empty or showed the window that was on top.
+
+To go back to the old behaviour, turn **Experimental** off.
 
 ## On any system
 

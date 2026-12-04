@@ -1,6 +1,25 @@
-# Wayland capture: design (spike)
+# Wayland capture: design and implementation state
 
-Status: design plus pure, unit-tested helpers (`Source/Desktop/crates/ceibo-core/src/portal.rs`). **Not wired into recording.** Ceibo still refuses to record on Wayland. Nothing here has been run on a Wayland session. The portal behavior described comes from the xdg-desktop-portal documentation; it was not observed.
+Status: **implemented behind the `experimental` flag (off by default), unverified on a real Wayland session** (PR #98, commit fe6ff065). Without the flag Ceibo still refuses to record on Wayland. The portal behavior described comes from the xdg-desktop-portal documentation; it was not observed on a real desktop.
+
+## Implemented (what is where)
+- `ceibo-core/src/portal.rs`: the pure helpers (request/session paths, handle tokens, option builders, `Start` response parsing, gst/ffmpeg argument builders, restore-token file).
+- `ceibo-app/src/wayland.rs`: the D-Bus client (zbus 5.19, a direct dependency of `ceibo-app` only; never `ceibo-core`), CreateSession / SelectSources / Start / OpenPipeWireRemote, restore-token persistence in `wayland-portal.json` next to the settings file, the preflight (`gst-launch-1.0` and the `pipewiresrc` element), spawning `gst-launch-1.0 pipewiresrc … | ffmpeg`, and the private log `wayland-last.log` (0600, truncated at every start, lines mentioning the restore token omitted).
+- `ceibo-app/src/fd_inherit.rs`: clears `FD_CLOEXEC` on the PipeWire fd so `gst-launch-1.0` inherits it. It is the only unsafe code of `ceibo-app` (see `AGENTS.md`, «Unsafe code»). Unix only (`cfg(unix)`).
+- Recording wiring: the Wayland refusal is removed only with the flag on (`headless.rs`, `recorder.rs`); the tray shows one «Grabar pantalla» entry (picker); the GNOME extension re-reads `experimental` and delegates to `ceibo-app record`; Settings «Faltan requisitos» asks for GStreamer with PipeWire instead of X11.
+
+## What is verified and what is not
+- Verified (CI, macOS and Linux unit/integration tests): the pure helpers, the client logic against a **mock portal** (an in-process `PortalBus` mock in `wayland.rs`, not a real D-Bus service), the preflight and spawn logic with stubbed `gst-launch-1.0`/`ffmpeg`, the log permissions and redaction, the policy tests.
+- NOT verified: any real portal (GNOME, KDE, wlroots backends), a real PipeWire stream, the GStreamer plugin per distro, the picker from a tray-less background process, the restore token being honoured, the tray Wayland integration (only unit-tested), a real recording.
+
+## Known gaps
+- Portals older than v4 ignore `persist_mode`: the picker shows every time.
+- Odd stream sizes: rawvideo needs a fixed `W×H` from the stream `size`; odd sizes are not handled specially.
+- Window sources that resize mid-recording break the fixed-size rawvideo input (no scaling or restart).
+- No sender filtering on the `Response` signals: the client subscribes to the predicted request path but does not check the signal's sender.
+- Multi-monitor: `multiple=false` keeps one stream.
+
+
 
 ## Goal and non-goals
 - Goal: `ceibo-app record` (tray, shortcut and GNOME extension) records the screen or one window on a Wayland session with the same ffmpeg encoding, audio and output as X11.
@@ -37,7 +56,7 @@ gst-launch-1.0 -q pipewiresrc fd=<fd> path=<node> do-timestamp=true ! videoconve
   | ffmpeg -f rawvideo -pixel_format bgr0 -video_size <W>x<H> -framerate <fps> -i - [-f pulse …] <existing encoding args>
 ```
 - `portal::gst_pipeline_args` and `portal::ffmpeg_rawvideo_input_args` build both; they replace only the `-f x11grab … -i <display>` input of `record.rs`. Audio stays `-f pulse` (`default`, `@DEFAULT_MONITOR@`).
-- The PipeWire fd must be inherited by `gst-launch-1.0`: clear `FD_CLOEXEC` on it (or `dup2` to a fixed number in `pre_exec`) before spawning. Not implemented.
+- The PipeWire fd is inherited by `gst-launch-1.0` (`FD_CLOEXEC` cleared in `fd_inherit.rs`).
 - `W×H` from the stream `size`. Open: a window source can resize mid-recording; rawvideo with a fixed size would break (scale in gst with a fixed caps size, or restart).
 
 ## UX
@@ -49,25 +68,16 @@ gst-launch-1.0 -q pipewiresrc fd=<fd> path=<node> do-timestamp=true ! videoconve
 ## GNOME extension changes
 Only remove the refusal (`recordingSupport` in `Extensions/GNOME/lib.js`, and the TODO in `extension.js`) once the backend is wired and tested. No D-Bus code in the extension.
 
-## Dependency decision (pending, risk item 5)
-- Runtime: `gst-launch-1.0` plus the GStreamer PipeWire plugin (`gstreamer1.0-pipewire` / `gst-plugin-pipewire`), added to the «Faltan requisitos» check; alternative: PipeWire tools, unproven for this.
-- Build: a small D-Bus client. `zbus` is already in `Cargo.lock` only transitively; using it directly inside `ceibo-app` (never in `ceibo-core`) adds a direct dependency. **To be decided with the user.** Alternative without crates: `gdbus call`/`gdbus monitor` subprocesses (fragile signal handling, no fd passing).
+## Dependency decision (done: S7, `odd/tasks/experimental-parity.md`)
+- Runtime: `gst-launch-1.0` plus the GStreamer PipeWire plugin (`gstreamer1.0-pipewire` / `gst-plugin-pipewire`); «Faltan requisitos» checks the programs when the flag is on and the preflight checks the element at record time; alternative: PipeWire tools, unproven for this.
+- Build: a small D-Bus client. `zbus` is already in `Cargo.lock` only transitively; using it directly inside `ceibo-app` (never in `ceibo-core`) adds a direct dependency. Decided with the user: «Sumar zbus solo en ceibo-app (Recomendado)». The alternative without crates was: `gdbus call`/`gdbus monitor` subprocesses (fragile signal handling, no fd passing).
 
 ## Test strategy
-- Now: pure parts in `portal.rs`, unit-tested (paths, tokens, options, response parsing incl. malformed input, argument builders, token file).
-- Next: a mock portal service on a private session bus (`dbus-daemon --session` in a test) answering the four methods, to test the client without a compositor.
+- Done: pure parts in `portal.rs`; an in-process mock of the portal (`PortalBus`) answering the four methods (client logic without a compositor; a mock service on a private `dbus-daemon --session` is still not done); stubbed `gst-launch-1.0`/`ffmpeg` in `ceibo-app/tests/wayland.rs`.
 - Conceivable, unverified: a headless CI job with `mutter --headless` + PipeWire + xdg-desktop-portal-gnome.
-- Required before enabling: a real Wayland session (GNOME, and ideally KDE).
+- Required before enabling by default: a real Wayland session (GNOME, and ideally KDE). Report results as in [Troubleshooting](en/troubleshooting.md#experimental-features-what-to-report-when-they-fail).
 
 ## Open questions and risks
-- Portal versions without `persist_mode` (< v4): picker every time.
-- Window sources that resize; multi-monitor (`multiple=false` keeps one stream).
 - GStreamer plugin availability per distro; Flatpak/Snap packaging (not used today).
 - Whether GNOME's picker appears when called from a tray-less background process.
-
-## Not implemented
-- D-Bus client (calls, `Response` subscription, `OpenPipeWireRemote` fd handling).
-- fd inheritance and spawning `gst-launch-1.0` piped to ffmpeg.
-- Wiring into `record.rs`/recorder, tray, shortcut, requirements check, GNOME extension.
-- Reading/writing `wayland-portal.json` on disk.
-- Any test on a real Wayland session.
+- The gaps listed above under «Known gaps».

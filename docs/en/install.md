@@ -67,7 +67,7 @@ System audio is captured with WASAPI loopback (if it cannot open, it records wit
 
 ## Linux
 
-Requirements: `ffmpeg`, Rust and, for the tray app, `libwebkit2gtk-4.1` and `libayatana-appindicator`, plus `x11-utils` (provides `xprop` and `xwininfo`, which the window list needs). You need an **X11** session: on Wayland the app says so and does not record (not supported yet).
+Requirements: `ffmpeg`, Rust and, for the tray app, `libwebkit2gtk-4.1` and `libayatana-appindicator`, plus `x11-utils` (provides `xprop` and `xwininfo`, which the window list needs). You need an **X11** session: on Wayland the app says so and does not record, unless you turn on the experimental Wayland capture (off by default, not verified on real machines; it needs `gst-launch-1.0` with the `pipewiresrc` element instead of X11; see [Settings](settings.md#experimental-windows-and-linux)).
 
 ### With Homebrew
 
@@ -87,7 +87,7 @@ On GNOME, Homebrew never writes into your home folder: you install (or update, a
 ceibo-gnome-extension
 ```
 
-On X11 reload GNOME with Alt+F2 → `r`; on Wayland you have to log out and back in (and Wayland does not record anyway).
+On X11 reload GNOME with Alt+F2 → `r`; on Wayland you have to log out and back in (Wayland records only with the experimental option on).
 
 ### From source
 

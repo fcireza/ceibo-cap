@@ -41,7 +41,15 @@ The **System audio** and **Microphone** switches in the menu are shortcuts to th
 
 ## Experimental (Windows and Linux)
 
-The last section of Settings, **Experimental** (collapsed), has one switch, **off by default**. It will unlock features that have **not been verified on real machines** and may fail or leave empty recordings: per-app audio, covered windows on Windows and Wayland capture. None of them exists yet: the section lists them as «próximamente» (coming soon), so turning it on changes nothing today. Headless: `ceibo-app settings set experimental on|off` (same values as the other switches; anything else exits with code 2). Stored as `experimental` (Windows and Linux; a non-boolean value reads as off). macOS does not have this setting.
+The last section of Settings, **Experimental** (collapsed), has one switch, **off by default**. It unlocks features that **exist but have not been verified on real machines** (only CI and fakes): they may fail or leave empty recordings. The section lists them with the system each one applies to:
+
+| Feature | System | What it does |
+| --- | --- | --- |
+| **Audio por app** (per-app audio) | Windows and Linux X11 | Records only the sound of the app whose window you picked. Windows: WASAPI process loopback (minimum Windows build unconfirmed; detected at run time, otherwise the system audio is recorded). Linux: `pactl` finds the app's sink input and `parec --monitor-stream` captures it; your audio routing is never changed, the app must already be playing, and it needs `pulseaudio-utils` (optional row in **Faltan requisitos**). If it cannot be set up, the whole system audio is recorded. |
+| **Ventana tapada en Windows** (covered window) | Windows | Records a window with Windows Graphics Capture, so another window on top does not show; `gdigrab` stays the default and the fallback when it cannot start (starting can take a few seconds before falling back). |
+| **Captura de Wayland** (Wayland capture) | Linux | On a Wayland session records through xdg-desktop-portal ScreenCast + PipeWire + `gst-launch-1.0`; the system picker chooses what to record (there is no window list). Needs `gst-launch-1.0` with the `pipewiresrc` element and `ffmpeg`, not X11. |
+
+The warning in the section reads «Estas funciones no se verificaron en máquinas reales. Pueden fallar o dejar grabaciones vacías.» Turn it on with the switch (then **Guardar**) or headless with `ceibo-app settings set experimental true|false` (`on|off` also work; anything else exits with code 2). Stored as `experimental` (Windows and Linux; a non-boolean value reads as off). The GNOME extension re-reads it when the menu opens and before recording on Wayland. macOS does not have this setting. If something fails, see [what to report](troubleshooting.md#experimental-features-what-to-report-when-they-fail).
 
 ## Permissions (macOS)
 
@@ -55,7 +63,9 @@ Ceibo Cap cannot install the system tools it uses. If one is missing, Settings s
 | --- | --- | --- |
 | **ffmpeg** | Windows and Linux, when `ffmpeg` is not on the `PATH` | `winget install ffmpeg` (Windows) or your package manager (Linux, for example `sudo apt install ffmpeg`) |
 | **x11-utils** | Linux on X11, when `xprop` or `xwininfo` is missing (the «Grabar una app» window list needs them) | `sudo apt install x11-utils` |
-| **Sesión X11** (X11 session) | Linux in a Wayland session (capture does not work there yet) | Log out and log in with X11 |
+| **Sesión X11** (X11 session) | Linux in a Wayland session with **Experimental** off (capture does not work there) | Log out and log in with X11, or turn **Experimental** on |
+| **GStreamer con PipeWire** | Linux in a Wayland session with **Experimental** on, when `gst-launch-1.0` or `gst-inspect-1.0` is missing (replaces the **Sesión X11** row; the `pipewiresrc` element itself is checked when recording starts) | `sudo apt install gstreamer1.0-tools gstreamer1.0-pipewire` |
+| **pulseaudio-utils (opcional)** | Linux X11 with **Experimental** on, when `pactl` or `parec` is missing (optional: without it the whole system audio is recorded) | `sudo apt install pulseaudio-utils` |
 
 The block refreshes when Settings opens and whenever the window regains focus (install `ffmpeg`, come back to the window and the row goes away) and disappears when nothing is missing. Unlike the macOS **Faltan permisos** block, it hides no setting. While the window list is empty because a tool is missing, the menu's **Grabar una app** shows a single disabled line: **Falta xprop (paquete x11-utils)** on Linux, **No se pudo listar ventanas** (could not list windows) on Windows. `ceibo-app requirements --json` prints the same list.
 
