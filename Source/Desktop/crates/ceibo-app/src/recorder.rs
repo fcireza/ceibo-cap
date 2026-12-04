@@ -27,6 +27,8 @@ pub struct Active {
     /// Captura de la ventana con Windows Graphics Capture (Windows, experimental); se suelta al
     /// terminar la grabación.
     _window_video: Option<ceibo_core::wgc_logic::WindowCapture>,
+    /// Audio de una sola app (Linux X11, experimental); se suelta al terminar la grabación.
+    _app_audio: Option<ceibo_core::app_audio::AppAudio>,
     output: PathBuf,
     started: Instant,
     alerts: AlertState,
@@ -523,6 +525,28 @@ fn prepare_and_spawn(
             window_video = Some(c);
         }
     }
+    // Audio por app (experimental, Linux X11, `ceibo_core::app_audio`): con el flag apagado no
+    // hace nada; sin pid, flujo o pactl/parec se graba el monitor de siempre con una línea de
+    // registro. Nunca impide grabar.
+    let mut app_audio = None;
+    if os == TargetOs::Linux {
+        let (audio, line) = ceibo_core::app_audio::setup(
+            settings.experimental,
+            settings.system_audio,
+            target,
+            app_name,
+            &ceibo_core::app_audio::Tools::system(),
+            ceibo_core::requirements::is_installed,
+            ceibo_core::windows::list_windows,
+        );
+        if let Some(line) = line {
+            eprintln!("{line}");
+        }
+        if let Some(a) = &audio {
+            req.system_audio_input = Some(a.input());
+        }
+        app_audio = audio;
+    }
     let plan = match build_record_plan(&req, os) {
         Ok(p) => p,
         Err(e) => {
@@ -552,6 +576,7 @@ fn prepare_and_spawn(
             child,
             _loopback: loopback,
             _window_video: window_video,
+            _app_audio: app_audio,
             output,
             started: Instant::now(),
             alerts: AlertState::default(),

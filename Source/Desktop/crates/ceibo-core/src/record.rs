@@ -25,7 +25,8 @@ pub enum Target {
     AppArea(Rect),
 }
 
-/// Audio del sistema ya capturado por la app y servido por un socket local (Windows).
+/// Audio del sistema ya capturado por la app y servido por un socket local (Windows: loopback;
+/// Linux: audio por app experimental, `app_audio`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SystemAudioInput {
     pub port: u16,
@@ -44,8 +45,9 @@ pub struct RecordRequest {
     pub display: String,
     /// Solo Windows: nombre del dispositivo dshow del micrófono.
     pub mic_device: Option<String>,
-    /// Solo Windows: el audio del sistema (loopback WASAPI) que ffmpeg lee por TCP.
-    /// Sin esto, grabar con audio del sistema avisa y sigue sin él.
+    /// Windows: el audio del sistema (loopback WASAPI) que ffmpeg lee por TCP; sin esto, grabar
+    /// con audio del sistema avisa y sigue sin él. Linux: el flujo de una sola app (experimental,
+    /// `app_audio`); sin esto, el monitor por defecto de siempre.
     pub system_audio_input: Option<SystemAudioInput>,
     /// Solo Windows y `Target::Window`: entrada de vídeo ya preparada (rawvideo por TCP de
     /// Windows Graphics Capture, experimental) que sustituye a la de gdigrab. `None`: gdigrab.
@@ -133,6 +135,25 @@ fn push(args: &mut Vec<String>, items: &[&str]) {
     args.extend(items.iter().map(|s| (*s).to_string()));
 }
 
+/// Entrada de audio f32le servida por un socket local (loopback de Windows; audio por app en Linux).
+fn push_tcp_audio(args: &mut Vec<String>, sys: SystemAudioInput) {
+    push(
+        args,
+        &[
+            "-thread_queue_size",
+            "1024",
+            "-f",
+            "f32le",
+            "-ar",
+            &sys.sample_rate.to_string(),
+            "-ac",
+            &sys.channels.to_string(),
+            "-i",
+            &format!("tcp://127.0.0.1:{}", sys.port),
+        ],
+    );
+}
+
 /// Solo los argumentos (descarta los avisos).
 pub fn build_ffmpeg_args(req: &RecordRequest, os: TargetOs) -> Result<Vec<String>, RecordError> {
     build_record_plan(req, os).map(|p| p.args)
@@ -171,7 +192,12 @@ pub fn build_record_plan(req: &RecordRequest, os: TargetOs) -> Result<RecordPlan
                 audio_inputs += 1;
             }
             if s.system_audio {
-                push(&mut args, &["-f", "pulse", "-i", "@DEFAULT_MONITOR@"]);
+                // Audio por app (experimental, `app_audio`): solo si ya arrancó la captura del
+                // flujo de la app; si no, exactamente el monitor de siempre.
+                match req.system_audio_input {
+                    Some(sys) => push_tcp_audio(&mut args, sys),
+                    None => push(&mut args, &["-f", "pulse", "-i", "@DEFAULT_MONITOR@"]),
+                }
                 audio_inputs += 1;
             }
         }
@@ -222,21 +248,7 @@ pub fn build_record_plan(req: &RecordRequest, os: TargetOs) -> Result<RecordPlan
                 audio_inputs += 1;
             }
             if let (true, Some(sys)) = (s.system_audio, req.system_audio_input) {
-                push(
-                    &mut args,
-                    &[
-                        "-thread_queue_size",
-                        "1024",
-                        "-f",
-                        "f32le",
-                        "-ar",
-                        &sys.sample_rate.to_string(),
-                        "-ac",
-                        &sys.channels.to_string(),
-                        "-i",
-                        &format!("tcp://127.0.0.1:{}", sys.port),
-                    ],
-                );
+                push_tcp_audio(&mut args, sys);
                 audio_inputs += 1;
             }
         }
@@ -618,6 +630,53 @@ mod tests {
                 "[a]"
             ])[..]
         );
+    }
+
+    /// Audio por app (experimental): con la captura de `app_audio` se lee su socket en vez del
+    /// monitor; sin ella (el caso por defecto) los argumentos son los de siempre (pruebas de arriba).
+    #[test]
+    fn linux_app_audio_replaces_only_the_monitor_input() {
+        let sys = SystemAudioInput {
+            port: 4321,
+            sample_rate: 48_000,
+            channels: 2,
+        };
+        let r = req(|r| {
+            r.target = Target::Window("0x1".into());
+            r.settings.mic = true;
+            r.settings.system_audio = true;
+            r.system_audio_input = Some(sys);
+        });
+        let plan = build_record_plan(&r, TargetOs::Linux).expect("plan");
+        assert_eq!(
+            &plan.args[8..26],
+            &v(&[
+                "-f",
+                "pulse",
+                "-i",
+                "default",
+                "-thread_queue_size",
+                "1024",
+                "-f",
+                "f32le",
+                "-ar",
+                "48000",
+                "-ac",
+                "2",
+                "-i",
+                "tcp://127.0.0.1:4321",
+                "-filter_complex",
+                "[1:a][2:a]amix=inputs=2:duration=longest[a]",
+                "-map",
+                "0:v",
+            ])[..]
+        );
+        assert!(!plan.args.join(" ").contains("@DEFAULT_MONITOR@"));
+        assert!(plan.warnings.is_empty());
+        // Sin audio del sistema, el socket no se usa.
+        let r = req(|r| r.system_audio_input = Some(sys));
+        let args = build_ffmpeg_args(&r, TargetOs::Linux).expect("args");
+        assert!(args.contains(&"-an".to_string()), "{args:?}");
     }
 
     #[test]
