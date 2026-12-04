@@ -37,8 +37,12 @@ Exit codes:
           or the cover does not overlap/sit above the back window (tiling WM?)
   130/143 interrupted (INT/TERM)
 
+--self-test has its own exit codes, never a capture verdict:
+  0 all classifier cases pass
+  3 at least one case failed (names on stderr): the classifier is broken, not an X11 result
+
   --print-plan  print what would run (nothing is run)
-  --self-test   test the pixel classifier offline
+  --self-test   test the pixel classifier offline (exit 0 or 3, see above)
 EOF
 }
 
@@ -124,9 +128,12 @@ stacking_verdict() {
 
 self_test() {
   local fails=0 got blue4="32 64 160 32 64 160 32 64 160 32 64 160"
+  fail_case() { # label got want -> counts the failure and names it on stderr
+    echo "not ok: $1 -> $2 (want $3)" >&2; fails=$((fails + 1))
+  }
   check() { # expected label pixels
     got=$(classify_pixels "$3")
-    [ "$got" = "$1" ] || { echo "not ok: $2 -> $got (want $1)"; fails=1; }
+    [ "$got" = "$1" ] || fail_case "$2" "$got" "$1"
   }
   check unusable "empty input" ""
   check unusable "all black" "0 0 0 0 0 0 0 0 0 0 0 0"
@@ -148,7 +155,7 @@ self_test() {
   # Overlap: back 100x100 at 0,0; cover must cover >= 25% of the back area.
   check_overlap() { # expected label cx cy cw ch
     got=$(overlap_verdict 0 0 100 100 "$3" "$4" "$5" "$6")
-    [ "$got" = "$1" ] || { echo "not ok: overlap $2 -> $got (want $1)"; fails=1; }
+    [ "$got" = "$1" ] || fail_case "overlap $2" "$got" "$1"
   }
   check_overlap ok "partly overlapping (50x50 at 50,50 = 25%)" 50 50 50 50
   check_overlap ok "overlapping, large share (60x60 at 40,40)" 40 40 60 60
@@ -163,14 +170,15 @@ self_test() {
   # Stacking (bottom to top, as _NET_CLIENT_LIST_STACKING): ids may be hex or decimal.
   check_stack() { # expected label list back front
     got=$(stacking_verdict "$3" "$4" "$5")
-    [ "$got" = "$1" ] || { echo "not ok: stacking $2 -> $got (want $1)"; fails=1; }
+    [ "$got" = "$1" ] || fail_case "stacking $2" "$got" "$1"
   }
   check_stack above "cover above back" "0x10 0x20 0x30" 16 48
   check_stack below "cover below back" "0x30 0x20 0x10" 16 48
   check_stack unknown "cover missing from the list" "0x10 0x20" 16 48
   check_stack unknown "empty list" "" 16 48
-  if [ "$fails" -eq 0 ]; then echo "self-test: ok"; fi
-  return "$fails"
+  if [ "$fails" -eq 0 ]; then echo "self-test: ok"; return 0; fi
+  echo "self-test: $fails case(s) failed" >&2
+  return 3
 }
 
 print_plan() {
@@ -198,6 +206,7 @@ Plan (nothing is run):
    else if >= ${BACK_THRESHOLD_PERCENT}% are near $BACK_COLOR:
      "PASS: window content captured despite the cover" (exit 0);
    else "capture unusable" (exit 2).
+   (--self-test, which runs none of this, exits 0 = all classifier cases pass, 3 = a case failed.)
 8. Close both windows and delete the temp directory (on exit; INT/TERM exit 130/143).
 EOF
 }
