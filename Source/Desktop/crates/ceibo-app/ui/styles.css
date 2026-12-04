@@ -71,6 +71,6 @@ details.sec>summary h2{margin:0}
 .perms code{font:11px ui-monospace,Consolas,monospace}
 /* «Guardar en» sin selector de carpetas: la ruta se escribe a mano. */
 .path{display:block;width:100%;box-sizing:border-box;margin-top:4px;font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:4px 8px}
-/* «Experimental»: aviso de no verificado y lista de lo que vendrá */
+/* «Experimental»: aviso de no verificado y lista de lo que desbloquea */
 .exp .warn{color:#c2410c}
-.upcoming{margin:4px 0 0;padding-left:18px;color:var(--muted)}
+.unlocks{margin:4px 0 0;padding-left:18px;color:var(--muted)}

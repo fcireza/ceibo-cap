@@ -31,15 +31,27 @@
 
 | Síntoma | Causa probable | Solución |
 | --- | --- | --- |
-| No graba y dice que Wayland no está disponible | La captura en Wayland todavía no está soportada (la app de bandeja y la extensión lo avisan y no graban) | Iniciá sesión con X11. |
+| No graba y dice que Wayland no está disponible | La captura en Wayland es experimental y está apagada por defecto (la app de bandeja y la extensión lo avisan y no graban) | Iniciá sesión con X11, o activá **Ajustes → Experimental** (no verificado en máquinas reales; ver [qué reportar](#funciones-experimentales-qué-reportar-si-fallan)). |
 | «No se encontró ffmpeg» | `ffmpeg` no está instalado | Instalalo con el gestor de paquetes de tu distribución. |
 | `ceibo-app` no arranca: `error while loading shared libraries: libwebkit2gtk-4.1.so.0: cannot open shared object file` | Falta una biblioteca del sistema (WebKitGTK, ayatana-appindicator, libxdo) | Instalala con el gestor de paquetes (Debian/Ubuntu: `sudo apt install libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3`). Con la fórmula de Homebrew, si falta una biblioteca enlazada (como WebKitGTK), en lugar de este error sale un mensaje (en inglés) que la nombra junto con el paquete a instalar según tu distribución (apt, dnf o pacman); la biblioteca del indicador de bandeja se carga al ejecutarse y ahí no se comprueba. |
-| Ajustes muestra **Faltan requisitos** | Falta `ffmpeg`, `x11-utils` (`xprop`, `xwininfo`) o la sesión es Wayland | Instalá lo que dice cada fila (`sudo apt install ffmpeg x11-utils`) o entrá con X11; la fila se va al volver a la ventana. Ver [Ajustes](settings.md#faltan-requisitos-windows-y-linux). |
+| Ajustes muestra **Faltan requisitos** | Falta `ffmpeg`, `x11-utils` (`xprop`, `xwininfo`) o la sesión es Wayland (con **Experimental** encendido se pide GStreamer con PipeWire en vez de X11) | Instalá lo que dice cada fila (`sudo apt install ffmpeg x11-utils`) o entrá con X11; la fila se va al volver a la ventana. Ver [Ajustes](settings.md#faltan-requisitos-windows-y-linux). |
 | «Grabar una app» dice **Falta xprop (paquete x11-utils)** | No están `xprop` o `xwininfo` | `sudo apt install x11-utils` y volvé a abrir el menú. |
 | No se ve el ícono en GNOME | GNOME no muestra íconos de bandeja | Instalá la [extensión de GNOME](install.md#extensión-de-gnome) o la extensión «AppIndicator». |
 | El atajo Ctrl+Alt+R no hace nada | En Wayland los atajos globales pueden no funcionar | Con la extensión de GNOME el atajo lo registra el propio shell; si no, usá el menú. |
 | Al guardar un atajo nuevo dice «No se pudo usar ese atajo: ya lo usa otra app o el sistema.» | Otra app o el sistema ya tiene esa combinación | Elegí otra, o **Restablecer** para volver a Ctrl+Alt+R. Se mantiene el atajo anterior. |
 | `ceibo-app` no arranca | Faltan `libwebkit2gtk-4.1` o `libayatana-appindicator` | Instalá esos paquetes. |
+
+## Funciones experimentales: qué reportar si fallan
+
+El audio por app, la ventana tapada en Windows y la captura de Wayland (se activan en **Ajustes → Experimental** o con `ceibo-app settings set experimental true`) nunca corrieron en una máquina real con Windows, con audio de Linux ni con Wayland. Si una falla o deja una grabación vacía, abrí un issue con:
+
+- El sistema operativo, el escritorio (GNOME, KDE…), la sesión (X11 o Wayland), la versión de Ceibo Cap y, para el audio, si usás PulseAudio o PipeWire.
+- Las líneas `ceibo:` que `ceibo-app` escribe en stderr (corré `ceibo-app record --verbose` desde una terminal, o abrí la app de bandeja desde una): dicen qué capa falló y si hubo respaldo (por ejemplo, todo el audio del sistema o `gdigrab`).
+- En Wayland, el archivo `wayland-last.log`, junto al archivo de ajustes (`~/.config/ceibo/` en Linux): los últimos errores de GStreamer y de ffmpeg, se trunca en cada arranque. Se crea con permisos `0600` y las líneas que mencionan el `restore_token` se omiten, pero leelo antes de adjuntarlo. El token de restauración vive en `wayland-portal.json`, en la misma carpeta: **no adjuntes ese archivo**; borrarlo hace volver al selector.
+- La extensión de GNOME lee el ajuste `experimental` al abrir el menú y antes de grabar en Wayland: tras activarlo o apagarlo, abrí el menú de nuevo (no hace falta recargar GNOME).
+- En la ventana tapada de Windows, si el resultado salió negro, vacío o mostró la ventana que estaba encima.
+
+Para volver al comportamiento anterior, apagá **Experimental**.
 
 ## En cualquier sistema
 

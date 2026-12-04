@@ -99,10 +99,16 @@ Una sola ventana, con las mismas secciones en todos los sistemas y un **Guardar*
 | --- | --- | --- | --- | --- |
 | **macOS 15+** (Apple Silicon e Intel) | Swift nativo, barra de menú | ScreenCaptureKit | Sí | La más completa. Pantalla completa, una app o una ventana, sistema y micrófono. Pide los permisos al abrir y deja un aviso en Ajustes si falta alguno. |
 | **Windows 11** | Tauri 2 (Rust), bandeja | `ffmpeg` + `gdigrab` | Sí (WASAPI loopback; si no se puede abrir, graba sin él y avisa) | Pantalla completa, una app o una ventana. Compila y pasa los tests en CI; sin probar en una PC real. |
-| **Linux** | Tauri 2 (Rust), bandeja | `ffmpeg` + `x11grab` | Sí (PulseAudio / PipeWire) | **Solo X11** (pantalla completa o una ventana); **Wayland todavía no** (la app avisa y no graba). Sin probar en una máquina real. |
+| **Linux** | Tauri 2 (Rust), bandeja | `ffmpeg` + `x11grab` | Sí (PulseAudio / PipeWire) | **X11** (pantalla completa o una ventana). **Wayland: experimental**, apagado por defecto (sin activarlo la app avisa y no graba). Sin probar en una máquina real. |
 | **GNOME** | Extensión de Shell | igual que Linux | igual que Linux | Indicador nativo con clic izquierdo y derecho; sin probar en un GNOME real. |
 
-Pendiente: captura por Wayland (portal + PipeWire), prueba real del audio del sistema en Windows (WASAPI loopback, ya implementado), probar la lista de ventanas en Windows y Linux reales y la firma/notarización de las builds.
+### Funciones experimentales
+
+Existen tres funciones **experimentales, apagadas por defecto y no verificadas en máquinas reales** (pueden fallar o dejar grabaciones vacías; se implementaron y se probaron solo en CI y con simulaciones): **audio por app** (Windows y Linux X11), **ventana tapada en Windows** (Windows Graphics Capture; `gdigrab` sigue siendo el valor por defecto y el respaldo) y **captura de Wayland** (xdg-desktop-portal + PipeWire + GStreamer, Linux). macOS no las necesita: ScreenCaptureKit ya captura el audio de la app y la ventana tapada completa.
+
+Para activarlas: **Ajustes → Experimental** (interruptor, sección plegada al final) o `ceibo-app settings set experimental true` (`false` las apaga). Si fallan, mirá [Problemas frecuentes](docs/es/troubleshooting.md#funciones-experimentales-qué-reportar-si-fallan) y contá qué pasó. Detalle por sistema en [docs/PLATFORMS.md](docs/PLATFORMS.md).
+
+Pendiente: probar todo lo anterior en máquinas reales (Windows 11, Linux X11, Wayland con GNOME/KDE, ARM Linux: el build para aarch64 está apagado y nunca corrió), probar la lista de ventanas en Windows y Linux reales y la firma/notarización de las builds.
 
 ## Instalar
 
@@ -174,7 +180,7 @@ El micrófono usa solo el primer dispositivo de audio de `ffmpeg`; para elegir o
 
 ### Linux
 
-Requisitos: una sesión de **X11** (en Wayland la app avisa y no graba), `ffmpeg`, `libwebkit2gtk-4.1` y `libayatana-appindicator`. En GNOME el ícono de bandeja necesita la extensión AppIndicator, o usá la extensión de GNOME de abajo.
+Requisitos: una sesión de **X11** (en Wayland la app avisa y no graba, salvo que actives la captura experimental de Wayland: ver [Funciones experimentales](#funciones-experimentales), que pide `gst-launch-1.0` con el elemento `pipewiresrc` y no X11), `ffmpeg`, `libwebkit2gtk-4.1` y `libayatana-appindicator`. En GNOME el ícono de bandeja necesita la extensión AppIndicator, o usá la extensión de GNOME de abajo.
 
 Con Homebrew (fórmula para x86_64; es nueva y todavía no se probó en una máquina Linux real):
 
@@ -185,7 +191,7 @@ brew install ceibo-cap         # sin --cask: en Linux es una fórmula
 ceibo-gnome-extension          # opcional, en GNOME: instala o actualiza la extensión en tu perfil
 ```
 
-Homebrew no instala `ffmpeg`, `libwebkit2gtk-4.1`, `libayatana-appindicator` ni `x11-utils`: instalalos con el gestor de paquetes de tu distribución. Homebrew nunca escribe en tu carpeta personal; por eso la extensión la instalás vos con `ceibo-gnome-extension`. Después, en X11 recargá GNOME con Alt+F2 → `r`; en Wayland cerrá sesión y volvé a entrar (igual en Wayland no se graba).
+Homebrew no instala `ffmpeg`, `libwebkit2gtk-4.1`, `libayatana-appindicator` ni `x11-utils`: instalalos con el gestor de paquetes de tu distribución. Homebrew nunca escribe en tu carpeta personal; por eso la extensión la instalás vos con `ceibo-gnome-extension`. Después, en X11 recargá GNOME con Alt+F2 → `r`; en Wayland cerrá sesión y volvé a entrar (en Wayland solo se graba con la opción experimental activada).
 
 Con el `.tar.gz` de Releases: trae una carpeta `ceibo-<versión>-linux-x86_64` con `ceibo-app` y un `README.txt`.
 

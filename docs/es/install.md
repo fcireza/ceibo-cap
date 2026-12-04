@@ -67,7 +67,7 @@ El audio del sistema se captura con WASAPI loopback (si no se puede abrir, se gr
 
 ## Linux
 
-Requisitos: `ffmpeg`, Rust y, para la app de bandeja, `libwebkit2gtk-4.1` y `libayatana-appindicator`, además de `x11-utils` (trae `xprop` y `xwininfo`, que necesita la lista de ventanas). Necesitás una sesión de **X11**: en Wayland la app avisa y no graba (todavía no está soportado).
+Requisitos: `ffmpeg`, Rust y, para la app de bandeja, `libwebkit2gtk-4.1` y `libayatana-appindicator`, además de `x11-utils` (trae `xprop` y `xwininfo`, que necesita la lista de ventanas). Necesitás una sesión de **X11**: en Wayland la app avisa y no graba, salvo que actives la captura experimental de Wayland (apagada por defecto, no verificada en máquinas reales; pide `gst-launch-1.0` con el elemento `pipewiresrc` en vez de X11; ver [Ajustes](settings.md#experimental-windows-y-linux)).
 
 ### Con Homebrew
 
@@ -87,7 +87,7 @@ En GNOME, Homebrew no escribe en tu carpeta personal: la extensión la instalás
 ceibo-gnome-extension
 ```
 
-En X11 recargá GNOME con Alt+F2 → `r`; en Wayland hay que cerrar sesión y volver a entrar (y en Wayland no se graba).
+En X11 recargá GNOME con Alt+F2 → `r`; en Wayland hay que cerrar sesión y volver a entrar (en Wayland solo se graba con la opción experimental activada).
 
 ### Desde el código
 

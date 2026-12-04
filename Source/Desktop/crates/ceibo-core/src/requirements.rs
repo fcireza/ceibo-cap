@@ -43,6 +43,7 @@ pub const ID_FFMPEG: &str = "ffmpeg";
 pub const ID_X11_UTILS: &str = "x11-utils";
 pub const ID_X11: &str = "x11";
 pub const ID_PULSE_UTILS: &str = "pulseaudio-utils";
+pub const ID_GSTREAMER: &str = "gstreamer";
 
 const FFMPEG: Requirement = Requirement {
     id: ID_FFMPEG,
@@ -67,6 +68,15 @@ const PULSE_UTILS: Requirement = Requirement {
     hint: "Experimental: trae pactl y parec para grabar solo el audio de la app; sin él se graba todo el audio del sistema. sudo apt install pulseaudio-utils",
 };
 
+/// Wayland con el flag `experimental`: la captura pasa por `gst-launch-1.0` con el elemento
+/// `pipewiresrc` (`ceibo-app/src/wayland.rs`). Aquí solo se buscan los programas; el elemento lo
+/// comprueba `wayland::preflight` al grabar.
+const GSTREAMER: Requirement = Requirement {
+    id: ID_GSTREAMER,
+    title: "GStreamer con PipeWire",
+    hint: "Experimental: la captura de Wayland necesita gst-launch-1.0 y el elemento pipewiresrc. sudo apt install gstreamer1.0-tools gstreamer1.0-pipewire",
+};
+
 /// Línea deshabilitada de «Grabar una app» cuando la lista está vacía (diseño 04).
 pub const NO_WINDOWS_TEXT: &str = "No hay ventanas disponibles";
 pub const MISSING_XPROP_TEXT: &str = "Falta xprop (paquete x11-utils)";
@@ -79,8 +89,11 @@ pub fn missing(os: Os, session: Session, finder: impl Fn(&str) -> bool) -> Vec<R
     missing_for(os, session, false, finder)
 }
 
-/// Como `missing`; con `experimental` (Linux X11) suma al final la fila OPCIONAL
-/// pulseaudio-utils si faltan `pactl` o `parec` (audio por app, `app_audio`).
+/// Como `missing`; con `experimental`: en Linux X11 suma al final la fila OPCIONAL
+/// pulseaudio-utils si faltan `pactl` o `parec` (audio por app, `app_audio`); en Linux Wayland la
+/// fila «Sesión X11» se cambia por la REQUERIDA «GStreamer con PipeWire» si faltan
+/// `gst-launch-1.0` o `gst-inspect-1.0` (la captura de Wayland no necesita X11). Sin el flag, la
+/// salida es la de siempre.
 pub fn missing_for(
     os: Os,
     session: Session,
@@ -97,6 +110,11 @@ pub fn missing_for(
     if os == Os::Linux {
         match session {
             Session::X11 if !(finder("xprop") && finder("xwininfo")) => out.push(X11_UTILS),
+            Session::Wayland if experimental => {
+                if !(finder("gst-launch-1.0") && finder("gst-inspect-1.0")) {
+                    out.push(GSTREAMER);
+                }
+            }
             Session::Wayland => out.push(X11),
             Session::X11 => {}
         }
@@ -289,7 +307,12 @@ mod tests {
         );
         let all = ["ffmpeg", "xprop", "xwininfo", "pactl", "parec"];
         assert!(ids_exp(Os::Linux, Session::X11, &all, true).is_empty());
-        assert_eq!(ids_exp(Os::Linux, Session::Wayland, &base, true), [ID_X11]);
+        // Wayland con el flag pide GStreamer (no X11); sin él, «Sesión X11».
+        assert_eq!(
+            ids_exp(Os::Linux, Session::Wayland, &base, true),
+            [ID_GSTREAMER]
+        );
+        assert_eq!(ids_exp(Os::Linux, Session::Wayland, &base, false), [ID_X11]);
         assert!(ids_exp(Os::Windows, Session::X11, &["ffmpeg"], true).is_empty());
         assert!(ids_exp(Os::MacOs, Session::X11, &[], true).is_empty());
         let r = &missing_for(Os::Linux, Session::X11, true, |n| base.contains(&n))[0];
@@ -298,6 +321,48 @@ mod tests {
         assert_eq!(
             missing(Os::Linux, Session::X11, |n| base.contains(&n)),
             Vec::new()
+        );
+    }
+
+    /// Wayland con `experimental`: el requisito real es GStreamer (`gst-launch-1.0` y `gst-inspect-1.0`,
+    /// con el plugin `pipewiresrc`) y ffmpeg, NO una sesión X11. Sin el flag, la lista no cambia.
+    #[test]
+    fn wayland_with_the_flag_asks_for_gstreamer_instead_of_x11() {
+        let ids_exp = |present: &[&str], exp| -> Vec<&'static str> {
+            missing_for(Os::Linux, Session::Wayland, exp, |n| present.contains(&n))
+                .iter()
+                .map(|r| r.id)
+                .collect()
+        };
+        let all = ["ffmpeg", "gst-launch-1.0", "gst-inspect-1.0"];
+        assert!(ids_exp(&all, true).is_empty());
+        assert_eq!(ids_exp(&[], true), ["ffmpeg", ID_GSTREAMER]);
+        assert_eq!(ids_exp(&["ffmpeg", "gst-launch-1.0"], true), [ID_GSTREAMER]);
+        assert_eq!(
+            ids_exp(&["ffmpeg", "gst-inspect-1.0"], true),
+            [ID_GSTREAMER]
+        );
+        // xprop/xwininfo no cuentan en Wayland con el flag.
+        assert!(ids_exp(
+            &["ffmpeg", "gst-launch-1.0", "gst-inspect-1.0", "xprop"],
+            true
+        )
+        .is_empty());
+        // Sin el flag: byte a byte lo de siempre (fila «Sesión X11»).
+        assert_eq!(ids_exp(&all, false), [ID_X11]);
+        assert_eq!(ids_exp(&[], false), ["ffmpeg", ID_X11]);
+        let r = &missing_for(Os::Linux, Session::Wayland, true, |n| n == "ffmpeg")[0];
+        assert!(r.hint.contains("pipewiresrc"), "{}", r.hint);
+        // Otros sistemas y X11 no cambian con el flag (Windows/X11 no piden GStreamer).
+        assert!(missing_for(Os::Windows, Session::Wayland, true, |n| n == "ffmpeg").is_empty());
+        assert!(missing_for(Os::MacOs, Session::Wayland, true, |_| false).is_empty());
+        assert_eq!(
+            missing_for(Os::Linux, Session::X11, true, |n| n != "gst-launch-1.0"
+                && n != "pactl")
+            .iter()
+            .map(|r| r.id)
+            .collect::<Vec<_>>(),
+            [ID_PULSE_UTILS]
         );
     }
 
