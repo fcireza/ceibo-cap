@@ -1,8 +1,8 @@
 class CeiboCap < Formula
   desc "One-click screen recorder for the tray (Linux, X11)"
   homepage "https://github.com/fcireza/ceibo-cap"
-  url "https://github.com/fcireza/ceibo-cap/releases/download/v0.9.19/ceibo-0.9.19-linux-x86_64.tar.gz"
-  sha256 "ac690a2de86da21fc7e1dbc488fc550f5b48b53aa85ac8e1c57771b1a19f8d23"
+  url "https://github.com/fcireza/ceibo-cap/releases/download/v0.9.20/ceibo-0.9.20-linux-x86_64.tar.gz"
+  sha256 "08bdf2f1b249db5ac41f3fcce78ba76a2542aa85b87384329b0733d607a179cc"
   license all_of: ["MIT", "GPL-2.0-or-later"]
 
   livecheck do
@@ -14,8 +14,8 @@ class CeiboCap < Formula
   depends_on :linux
 
   resource "gnome-extension" do
-    url "https://github.com/fcireza/ceibo-cap/releases/download/v0.9.19/ceibo-0.9.19-gnome-extension.zip"
-    sha256 "fa8eb07ecc0deefb0579e70b7d90f681c01ec992f00b0951acc8f06a56a41fdb"
+    url "https://github.com/fcireza/ceibo-cap/releases/download/v0.9.20/ceibo-0.9.20-gnome-extension.zip"
+    sha256 "737066c5001a0d80e6312d41c9331582180d5c276f162fa4d1d1e93de8b62614"
   end
 
   def install
