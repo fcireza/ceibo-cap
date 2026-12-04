@@ -61,7 +61,7 @@ Order: T1 and T6 first (independent); then T2, T3, T4, T5 in parallel worktrees 
 - WGC capture start can delay a recording by up to ~3-6 s before falling back to `gdigrab`.
 - No behavioural test of the Windows-only layers (CI compiles and unit-tests them only).
 - The tray Wayland integration is only unit-tested.
-- Wayland: portals older than v4 ignore `persist_mode`, odd frame sizes, window sources that resize, no sender filtering on `Response` signals.
+- Wayland: portals older than v4 ignore `persist_mode`. (Closed in #108, mock-tested only, never on a real Wayland session: sender filtering of `Response` signals, odd frame sizes, resizing window sources via a GStreamer `compositor` with fixed output caps. Known residual: a flood of forged signals can shorten, never extend, the wait deadline; a process that owns the portal name before the real portal is not covered.)
 - Linux per-app audio follows only one stream; a replaced stream is not followed.
 - `Drop` of `WindowCapture` joins sequentially (~2 s).
 - The release job `build-linux-arm` never ran (`skipped` in v0.9.19-v0.9.22); the formula's arm block appears only with the first aarch64 release.
