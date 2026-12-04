@@ -49,8 +49,11 @@ pub struct RecordRequest {
     /// con audio del sistema avisa y sigue sin él. Linux: el flujo de una sola app (experimental,
     /// `app_audio`); sin esto, el monitor por defecto de siempre.
     pub system_audio_input: Option<SystemAudioInput>,
-    /// Solo Windows y `Target::Window`: entrada de vídeo ya preparada (rawvideo por TCP de
-    /// Windows Graphics Capture, experimental) que sustituye a la de gdigrab. `None`: gdigrab.
+    /// Entrada de vídeo ya preparada por quien llama (rawvideo por stdin o TCP) que sustituye a la
+    /// captura de pantalla o ventana propia del sistema; `None`: la de siempre (x11grab, gdigrab).
+    /// Quién la rellena depende del sistema: Linux/Wayland (portal ScreenCast, rawvideo por stdin)
+    /// la reemplaza solo con `Target::Screen`; Windows (Windows Graphics Capture, experimental) solo
+    /// se respeta con `Target::Window`. En cualquier otro destino se ignora (x11grab, gdigrab).
     pub video_input: Option<Vec<String>>,
 }
 
@@ -167,25 +170,35 @@ pub fn build_record_plan(req: &RecordRequest, os: TargetOs) -> Result<RecordPlan
 
     match os {
         TargetOs::Linux => {
-            push(
-                &mut args,
-                &["-f", "x11grab", "-framerate", &s.fps.to_string()],
-            );
-            if let Target::Window(id) = &req.target {
-                push(&mut args, &["-window_id", id]);
-            }
-            if let Target::AppArea(r) = &req.target {
+            // Linux: la entrada propia (portal de Wayland) solo vale para `Target::Screen`; con una
+            // ventana o un área X11 se ignora y sigue x11grab.
+            let custom_video = match (&req.target, &req.video_input) {
+                (Target::Screen, Some(input)) => Some(input),
+                _ => None,
+            };
+            if let Some(input) = custom_video {
+                args.extend(input.iter().cloned());
+            } else {
                 push(
                     &mut args,
-                    &[
-                        "-video_size",
-                        &format!("{}x{}", r.width, r.height),
-                        "-i",
-                        &format!("{}+{},{}", req.display, r.x, r.y),
-                    ],
+                    &["-f", "x11grab", "-framerate", &s.fps.to_string()],
                 );
-            } else {
-                push(&mut args, &["-i", &req.display]);
+                if let Target::Window(id) = &req.target {
+                    push(&mut args, &["-window_id", id]);
+                }
+                if let Target::AppArea(r) = &req.target {
+                    push(
+                        &mut args,
+                        &[
+                            "-video_size",
+                            &format!("{}x{}", r.width, r.height),
+                            "-i",
+                            &format!("{}+{},{}", req.display, r.x, r.y),
+                        ],
+                    );
+                } else {
+                    push(&mut args, &["-i", &req.display]);
+                }
             }
             if s.mic {
                 push(&mut args, &["-f", "pulse", "-i", "default"]);
@@ -340,6 +353,32 @@ mod tests {
 
     fn v(items: &[&str]) -> Vec<String> {
         items.iter().map(|s| (*s).to_string()).collect()
+    }
+
+    #[test]
+    fn linux_video_input_replaces_x11grab_and_keeps_audio_and_encoding() {
+        let input: Vec<String> = ["-f", "rawvideo", "-video_size", "1920x1080", "-i", "-"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let args = build_ffmpeg_args(
+            &req(|r| {
+                r.video_input = Some(input.clone());
+                r.settings.mic = true;
+            }),
+            TargetOs::Linux,
+        )
+        .expect("args");
+        assert_eq!(args[..input.len()], input[..]);
+        assert!(!args.iter().any(|a| a == "x11grab" || a == ":0.0"));
+        let rest = args[input.len()..].join(" ");
+        assert!(rest.starts_with("-f pulse -i default -map 0:v -map 1:a -c:v libx264"));
+    }
+
+    #[test]
+    fn linux_without_video_input_still_uses_x11grab() {
+        let args = build_ffmpeg_args(&req(|_| {}), TargetOs::Linux).expect("args");
+        assert_eq!(&args[..5], ["-f", "x11grab", "-framerate", "30", "-i"]);
     }
 
     #[test]

@@ -92,8 +92,24 @@ fn record(opts: &RecordOpts) -> Result<(), Failure> {
         }
         other => other?,
     };
+    // Wayland: sin el ajuste `experimental` se rechaza igual que siempre; con él se graba por el
+    // portal (`wayland.rs`, no verificado en una sesión real).
+    #[cfg(unix)]
+    let mut wayland = false;
     if os == TargetOs::Linux {
         if let Some(reason) = windows::wayland_refusal_from_env() {
+            #[cfg(unix)]
+            {
+                let experimental = resolve_settings_path()
+                    .map(|p| Settings::load(&p).experimental)
+                    .unwrap_or(false);
+                if !experimental {
+                    return Err(Failure::Runtime(reason.into()));
+                }
+                wayland = true;
+            }
+            // Sin Unix no hay captura de Wayland: el rechazo de siempre.
+            #[cfg(not(unix))]
             return Err(Failure::Runtime(reason.into()));
         }
     }
@@ -110,6 +126,10 @@ fn record(opts: &RecordOpts) -> Result<(), Failure> {
             save.dir.join(recording_file_name(Timestamp::now_local()))
         }
     };
+    #[cfg(unix)]
+    if wayland {
+        return record_wayland(opts, settings, output);
+    }
     let target = match (&opts.window, opts.app_area, &opts.app) {
         (Some(id), _, _) => Target::Window(id.clone()),
         (None, Some(area), _) => Target::AppArea(area),
@@ -191,6 +211,66 @@ fn record(opts: &RecordOpts) -> Result<(), Failure> {
     };
     drop(window_video);
     result
+}
+
+/// `record` en Wayland por el portal ScreenCast + PipeWire: el selector del sistema elige qué
+/// grabar (la primera vez; después el `restore_token` guardado).
+#[cfg(unix)]
+fn record_wayland(opts: &RecordOpts, settings: Settings, output: PathBuf) -> Result<(), Failure> {
+    use crate::wayland::{self, Timeouts};
+    if opts.window.is_some() || opts.app.is_some() || opts.app_area.is_some() {
+        return Err(Failure::Invalid(
+            "En Wayland el selector del sistema elige qué grabar: no se admiten --window, --app ni --app-area."
+                .into(),
+        ));
+    }
+    // Registro de diagnóstico (se trunca en cada arranque): ninguna función de esta ruta se puede
+    // probar en una máquina real desde aquí, así que todo fallo dice dónde mirar.
+    let spath = settings_path()?;
+    let log = wayland::PipeLog::open(&wayland::log_path(&spath));
+    let rt = |e: wayland::WaylandError| {
+        if e == wayland::WaylandError::Cancelled {
+            return Failure::Runtime(e.to_string());
+        }
+        log.note(&format!("error: {e}"));
+        Failure::Runtime(format!("{e} Registro: {}", log.path().display()))
+    };
+    wayland::preflight().map_err(rt)?;
+    let bus = wayland::connect().map_err(rt)?;
+    let (capture, held) = wayland::begin(bus, &spath, Timeouts::default()).map_err(rt)?;
+    let mut req = RecordRequest::new(Target::Screen, settings, output.clone());
+    wayland::apply_capture(&mut req, &capture).map_err(rt)?;
+    let plan =
+        build_record_plan(&req, TargetOs::Linux).map_err(|e| Failure::Invalid(e.to_string()))?;
+    if let Some(dir) = output.parent() {
+        std::fs::create_dir_all(dir)
+            .map_err(|e| Failure::Runtime(format!("No se pudo crear la carpeta: {e}")))?;
+    }
+    println!("Archivo: {}", output.display());
+    let fps = req.settings.fps;
+    let (mut child, mut hold) =
+        wayland::launch(capture, held, fps, &plan.args, true, &log).map_err(rt)?;
+    println!("Grabando… presiona Enter para detener.");
+    let waited = process_wait::wait_for_stop(&mut child, opts.seconds);
+    // En todos los caminos: GStreamer primero (ffmpeg ve el fin de la entrada), ffmpeg con gracia y
+    // recogido, y la sesión del portal cerrada; el primer error se informa después.
+    let stopped = wayland::finish_recording(waited, &mut hold.gst, &mut child);
+    let gst_failure = hold.gst_failure();
+    // Los lectores de stderr ya llegaron al fin de la salida: las colas están completas.
+    log.settle(std::time::Duration::from_secs(2));
+    drop(hold); // cierra la sesión del portal
+    let failed = |what: &str| Failure::Runtime(log.long_message(what));
+    match (gst_failure, stopped) {
+        (Some(what), _) => Err(failed(&what)),
+        (None, Ok(true)) => {
+            println!("Grabación guardada: {}", output.display());
+            Ok(())
+        }
+        (None, Ok(false)) => Err(failed(
+            "ffmpeg terminó con error; el archivo puede faltar o estar incompleto.",
+        )),
+        (None, Err(e)) => Err(failed(&format!("Error al detener ffmpeg: {e}"))),
+    }
 }
 
 fn set_setting(key: &str, value: &str) -> Result<(), Failure> {

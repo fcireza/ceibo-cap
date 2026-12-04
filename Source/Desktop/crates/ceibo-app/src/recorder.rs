@@ -24,6 +24,12 @@ pub struct Active {
     child: Child,
     /// Captura del audio del sistema (Windows); se suelta al terminar la grabación.
     _loopback: Option<ceibo_core::loopback::Loopback>,
+    /// Wayland (experimental): GStreamer y la sesión del portal, que se cierra al soltarlo.
+    #[cfg(unix)]
+    wayland: Option<crate::wayland::WaylandHold>,
+    /// Wayland: lo que queda tras cerrar la sesión (motivo de GStreamer y registro) para avisar.
+    #[cfg(unix)]
+    wayland_note: Option<WaylandNote>,
     /// Captura de la ventana con Windows Graphics Capture (Windows, experimental); se suelta al
     /// terminar la grabación.
     _window_video: Option<ceibo_core::wgc_logic::WindowCapture>,
@@ -33,6 +39,180 @@ pub struct Active {
     started: Instant,
     alerts: AlertState,
     last_check: Instant,
+}
+
+/// Diagnóstico de una grabación de Wayland ya detenida.
+#[cfg(unix)]
+struct WaylandNote {
+    gst_failure: Option<String>,
+    log: std::sync::Arc<crate::wayland::PipeLog>,
+}
+
+/// Decisión pura de Wayland al arrancar: sin `experimental` se rechaza con el texto de siempre.
+#[cfg(unix)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum WaylandGate {
+    /// Linux con X11, Windows: nada cambia.
+    NotWayland,
+    Refuse(&'static str),
+    Portal,
+}
+
+#[cfg(unix)]
+fn wayland_gate(os: TargetOs, refusal: Option<&'static str>, experimental: bool) -> WaylandGate {
+    match (os, refusal) {
+        (TargetOs::Linux, Some(_)) if experimental => WaylandGate::Portal,
+        (TargetOs::Linux, Some(reason)) => WaylandGate::Refuse(reason),
+        _ => WaylandGate::NotWayland,
+    }
+}
+
+/// Qué hace el atajo (o el clic del ícono) según la fase.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ToggleAction {
+    Stop,
+    /// Segunda pulsación mientras se arranca: cancela el arranque (el selector de Wayland).
+    CancelStart,
+    Start,
+    Ignore,
+}
+
+fn toggle_action(phase: Phase) -> ToggleAction {
+    match phase {
+        Phase::Recording => ToggleAction::Stop,
+        Phase::Starting => ToggleAction::CancelStart,
+        Phase::Idle => ToggleAction::Start,
+        Phase::Stopping => ToggleAction::Ignore,
+    }
+}
+
+/// Un paso del bucle de «Salir» según la fase.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum QuitStep {
+    Exit,
+    StopRecording,
+    /// Cancelar el arranque (selector abierto) y esperar a que termine.
+    CancelStartAndWait,
+    Wait,
+}
+
+fn quit_step(phase: Phase) -> QuitStep {
+    match phase {
+        Phase::Idle => QuitStep::Exit,
+        Phase::Recording => QuitStep::StopRecording,
+        Phase::Starting => QuitStep::CancelStartAndWait,
+        Phase::Stopping => QuitStep::Wait,
+    }
+}
+
+/// Los pasos de detener una grabación, para fijar su ORDEN: GStreamer, ffmpeg, sesión del portal.
+trait StopSteps {
+    fn stop_gst(&mut self);
+    fn stop_ffmpeg(&mut self) -> std::io::Result<bool>;
+    fn close_session(&mut self);
+}
+
+fn stop_in_order(steps: &mut impl StopSteps) -> std::io::Result<bool> {
+    steps.stop_gst();
+    let result = steps.stop_ffmpeg();
+    steps.close_session();
+    result
+}
+
+/// El aviso de una grabación que no se guardó bien: en Wayland, el motivo de GStreamer si lo hubo
+/// y dónde está el registro; en el resto, el texto tal cual.
+#[cfg(unix)]
+fn failure_text(base: &str, note: Option<&WaylandNote>) -> String {
+    match note {
+        Some(n) => n
+            .log
+            .short_message(n.gst_failure.as_deref().unwrap_or(base)),
+        None => base.to_string(),
+    }
+}
+
+/// Aviso de una grabación que no se guardó bien (en Windows no hay Wayland: el texto tal cual).
+fn failure_notice(base: &str, active: &Active) -> String {
+    #[cfg(unix)]
+    return failure_text(base, active.wayland_note.as_ref());
+    #[cfg(not(unix))]
+    {
+        let _ = active;
+        base.to_string()
+    }
+}
+
+/// ¿GStreamer murió con error? (Wayland; en Windows nunca hay GStreamer.)
+fn gst_failed(active: &Active) -> bool {
+    #[cfg(unix)]
+    return active
+        .wayland_note
+        .as_ref()
+        .is_some_and(|n| n.gst_failure.is_some());
+    #[cfg(not(unix))]
+    {
+        let _ = active;
+        false
+    }
+}
+
+/// Época de cancelación de un arranque (Wayland); en Windows no hay nada que cancelar.
+#[cfg(unix)]
+type CancelArg = crate::wayland::CancelToken;
+#[cfg(not(unix))]
+#[derive(Clone, Default)]
+struct CancelArg;
+
+/// Abre la época del arranque que acaba de reservarse.
+fn claim_epoch(app: &AppHandle) -> CancelArg {
+    #[cfg(unix)]
+    return app.state::<AppState>().wayland_cancel.claim();
+    #[cfg(not(unix))]
+    {
+        let _ = app;
+        CancelArg
+    }
+}
+
+/// Cancela el arranque en curso (el selector de Wayland); en Windows no hace nada.
+fn cancel_start(app: &AppHandle) {
+    #[cfg(unix)]
+    app.state::<AppState>().wayland_cancel.cancel();
+    #[cfg(not(unix))]
+    {
+        let _ = app;
+    }
+}
+
+/// Una grabación con GStreamer que murió con error no es una grabación guardada.
+fn saved_ok(ffmpeg_ok: bool, gst_failed: bool) -> bool {
+    ffmpeg_ok && !gst_failed
+}
+
+impl StopSteps for Active {
+    fn stop_gst(&mut self) {
+        #[cfg(unix)]
+        if let Some(w) = self.wayland.as_mut() {
+            w.gst.stop();
+        }
+    }
+
+    fn stop_ffmpeg(&mut self) -> std::io::Result<bool> {
+        process::stop_gracefully(&mut self.child)
+    }
+
+    fn close_session(&mut self) {
+        #[cfg(unix)]
+        if let Some(w) = self.wayland.take() {
+            // Los lectores de stderr ya llegaron al final: la cola está completa.
+            w.log.settle(Duration::from_secs(2));
+            self.wayland_note = Some(WaylandNote {
+                gst_failure: w.gst_failure(),
+                log: w.log.clone(),
+            });
+            drop(w); // cierra la sesión del portal
+        }
+    }
 }
 
 /// Estado de la grabación. `Starting` dura mientras se prepara ffmpeg (sin el candado tomado);
@@ -195,10 +375,20 @@ impl<T> Recorder<T> {
 /// `false` si otro inicio ganó la reserva o `prepare` falló.
 fn start_with<T>(
     rec: &Recorder<T>,
+    on_claim: impl FnOnce(),
     prepare: impl FnOnce() -> Option<T>,
     show_recording: impl FnOnce(),
 ) -> bool {
-    if rec.transition(|s| s.claim_start()) != Some(true) {
+    // `on_claim` corre con el candado del estado, ANTES de que `Starting` sea visible (la fase
+    // se copia al salir de `transition`): quien mire `Starting` ya encuentra la época abierta.
+    let claimed = rec.transition(|s| {
+        let ok = s.claim_start();
+        if ok {
+            on_claim();
+        }
+        ok
+    });
+    if claimed != Some(true) {
         return false;
     }
     let Some(active) = prepare() else {
@@ -318,10 +508,14 @@ pub fn is_idle(app: &AppHandle) -> bool {
 pub fn toggle(app: &AppHandle) {
     // Copia atómica: el hilo de eventos nunca espera al grabador (ver `Recorder`).
     let phase = app.state::<AppState>().recorder.phase();
-    let (recording, idle) = (phase == Phase::Recording, phase == Phase::Idle);
-    if recording {
+    let action = toggle_action(phase);
+    if action == ToggleAction::Stop {
         stop_async(app);
-    } else if idle {
+    } else if action == ToggleAction::CancelStart {
+        // Una segunda pulsación mientras el selector de Wayland está abierto cancela ESE arranque
+        // (la época vigente); en X11 no hay nada que cancelar y la cancelación no deja rastro.
+        cancel_start(app);
+    } else if action == ToggleAction::Start {
         let last = Settings::load(&app.state::<AppState>().settings_path).last_target;
         let is_app = last.starts_with(crate::menu_model::LAST_APP_PREFIX);
         let (mut groups, mut listed) = {
@@ -424,9 +618,14 @@ fn start_named(app: &AppHandle, target: Target, app_name: Option<&str>) {
     let settings = Settings::load(&state.settings_path);
     let save = effective_save_dir(&settings.save_dir);
     // Otro inicio pudo arrancar mientras se probaba la carpeta: este se descarta sin avisar.
+    let epoch: std::cell::RefCell<Option<CancelArg>> = std::cell::RefCell::new(None);
     let started = start_with(
         &state.recorder,
-        || prepare_and_spawn(app, &target, app_name, &settings, &save),
+        || *epoch.borrow_mut() = Some(claim_epoch(app)),
+        || {
+            let cancel = epoch.borrow().clone().unwrap_or_default();
+            prepare_and_spawn(app, &target, app_name, &settings, &save, &cancel)
+        },
         || tray::show_recording(app, 0),
     );
     if started {
@@ -446,6 +645,7 @@ fn prepare_and_spawn(
     app_name: Option<&str>,
     settings: &Settings,
     save: &ceibo_core::paths::SaveDir,
+    cancel: &CancelArg,
 ) -> Option<Active> {
     let Some(os) = host_os() else {
         notify::error(
@@ -454,18 +654,43 @@ fn prepare_and_spawn(
         );
         return None;
     };
-    if os == TargetOs::Linux {
-        if let Some(reason) = ceibo_core::windows::wayland_refusal_from_env() {
-            notify::error(app, reason);
-            return None;
+    // Wayland: sin `experimental` se rechaza igual que siempre; con él se graba por el portal.
+    // Sin Unix (Windows) no existe el portal: solo queda el rechazo de siempre.
+    #[cfg(unix)]
+    let wayland = {
+        let refusal = if os == TargetOs::Linux {
+            ceibo_core::windows::wayland_refusal_from_env()
+        } else {
+            None
+        };
+        match wayland_gate(os, refusal, settings.experimental) {
+            WaylandGate::Refuse(reason) => {
+                notify::error(app, reason);
+                return None;
+            }
+            WaylandGate::Portal => true,
+            WaylandGate::NotWayland => false,
         }
-    }
+    };
+    #[cfg(not(unix))]
+    let wayland = {
+        let _ = cancel;
+        if os == TargetOs::Linux {
+            if let Some(reason) = ceibo_core::windows::wayland_refusal_from_env() {
+                notify::error(app, reason);
+                return None;
+            }
+        }
+        false
+    };
     // «Guardar en»: una carpeta no disponible cae a la por defecto con un aviso, después de
     // aceptar el inicio (una vez por apertura de la app, ver `notify::save_dir_unavailable`).
     if let Some(notice) = &save.notice {
         notify::save_dir_unavailable(app, notice);
     }
     let output = save.dir.join(recording_file_name(Timestamp::now_local()));
+    // En Wayland no hay ventanas que enumerar: siempre la pantalla o ventana que elija el selector.
+    let target = if wayland { &Target::Screen } else { target };
     let mut req = RecordRequest::new(target.clone(), settings.clone(), output.clone());
     if let Ok(d) = std::env::var("DISPLAY") {
         req.display = d;
@@ -509,7 +734,40 @@ fn prepare_and_spawn(
             ),
         }
     }
-    // Sin el ajuste experimental no hace nada: gdigrab, sin ninguna línea.
+    #[cfg(unix)]
+    let mut portal_capture = None;
+    #[cfg(unix)]
+    let mut wayland_log = None;
+    #[cfg(unix)]
+    if wayland {
+        let state = app.state::<AppState>();
+        let log = crate::wayland::PipeLog::open(&crate::wayland::log_path(&state.settings_path));
+        let begun = crate::wayland::preflight()
+            .and_then(|()| crate::wayland::connect())
+            .and_then(|bus| {
+                crate::wayland::begin_cancellable(
+                    bus,
+                    &state.settings_path,
+                    crate::wayland::Timeouts::default(),
+                    cancel,
+                )
+            })
+            .and_then(|(capture, held)| {
+                crate::wayland::apply_capture(&mut req, &capture).map(|()| (capture, held))
+            });
+        match begun {
+            Ok(c) => portal_capture = Some(c),
+            // Cancelar el selector no es un error: no se graba ni se avisa.
+            Err(crate::wayland::WaylandError::Cancelled) => return None,
+            Err(e) => {
+                log.note(&format!("error: {e}"));
+                notify::error(app, &log.short_message(&e.to_string()));
+                return None;
+            }
+        }
+        wayland_log = Some(log);
+    }
+    // Windows Graphics Capture. Sin el ajuste experimental no hace nada: gdigrab, sin ninguna línea.
     let mut window_video = None;
     if os == TargetOs::Windows {
         let (capture, note) = ceibo_core::wgc_logic::start_window_video(
@@ -529,7 +787,7 @@ fn prepare_and_spawn(
     // hace nada; sin pid, flujo o pactl/parec se graba el monitor de siempre con una línea de
     // registro. Nunca impide grabar.
     let mut app_audio = None;
-    if os == TargetOs::Linux {
+    if os == TargetOs::Linux && !wayland {
         let (audio, line) = ceibo_core::app_audio::setup(
             settings.experimental,
             settings.system_audio,
@@ -571,10 +829,38 @@ fn prepare_and_spawn(
             return None;
         }
     }
+    #[cfg(unix)]
+    if let (Some((capture, held)), Some(log)) = (portal_capture, wayland_log) {
+        let fps = req.settings.fps;
+        return match crate::wayland::launch(capture, held, fps, &plan.args, false, &log) {
+            Ok((child, hold)) => Some(Active {
+                child,
+                _loopback: loopback,
+                #[cfg(unix)]
+                wayland: Some(hold),
+                #[cfg(unix)]
+                wayland_note: None,
+                _window_video: None,
+                _app_audio: None,
+                output,
+                started: Instant::now(),
+                alerts: AlertState::default(),
+                last_check: Instant::now(),
+            }),
+            Err(e) => {
+                notify::error(app, &log.short_message(&e.to_string()));
+                None
+            }
+        };
+    }
     match process::spawn_ffmpeg(&plan.args, false) {
         Ok(child) => Some(Active {
             child,
             _loopback: loopback,
+            #[cfg(unix)]
+            wayland: None,
+            #[cfg(unix)]
+            wayland_note: None,
             _window_video: window_video,
             _app_audio: app_audio,
             output,
@@ -633,7 +919,12 @@ pub fn stop_blocking(app: &AppHandle) {
     let Some((active, result)) = stop_with(
         &state.recorder,
         || tray::show_stopping(app),
-        |a: &mut Active| process::stop_gracefully(&mut a.child),
+        |a: &mut Active| {
+            // Wayland: GStreamer, luego ffmpeg y al final la sesión (ver `StopSteps`).
+            let result = stop_in_order(a);
+            let died = gst_failed(a);
+            result.map(|ok| saved_ok(ok, died))
+        },
         || tray::show_idle(app),
     ) else {
         return;
@@ -658,17 +949,14 @@ pub fn stop_blocking(app: &AppHandle) {
         }
         Ok(false) => {
             eprintln!("ceibo: ffmpeg terminó con error");
-            notify::error(
-                app,
-                "ffmpeg no terminó bien; el archivo puede estar incompleto.",
-            );
+            let base = "ffmpeg no terminó bien; el archivo puede estar incompleto.";
+            notify::error(app, &failure_notice(base, &active));
         }
         Err(e) => {
             eprintln!("ceibo: no se pudo detener ffmpeg: {e}");
-            notify::error(
-                app,
-                &format!("No se pudo detener ffmpeg ({e}); el archivo puede estar incompleto."),
-            );
+            let base =
+                format!("No se pudo detener ffmpeg ({e}); el archivo puede estar incompleto.");
+            notify::error(app, &failure_notice(&base, &active));
         }
     }
 }
@@ -767,12 +1055,15 @@ pub fn quit(app: &AppHandle) {
     std::thread::spawn(move || {
         // Si ya se estaba guardando o arrancando, espera a que termine antes de salir.
         for _ in 0..300 {
-            match app.state::<AppState>().recorder.phase() {
-                Phase::Idle => break,
-                Phase::Recording => stop_blocking(&app),
-                Phase::Starting | Phase::Stopping => {
+            match quit_step(app.state::<AppState>().recorder.phase()) {
+                QuitStep::Exit => break,
+                QuitStep::StopRecording => stop_blocking(&app),
+                QuitStep::CancelStartAndWait => {
+                    // Un selector de Wayland abierto no debe impedir salir: se cancela.
+                    cancel_start(&app);
                     std::thread::sleep(Duration::from_millis(100));
                 }
+                QuitStep::Wait => std::thread::sleep(Duration::from_millis(100)),
             }
         }
         app.exit(0);
@@ -887,6 +1178,156 @@ mod tests {
         assert!(!s.request_start(), "rechazado durante Stopping");
         s.stop_finished();
         assert!(s.request_start());
+    }
+
+    // ---- decisiones puras del arranque de Wayland
+
+    #[cfg(unix)]
+    #[test]
+    fn wayland_gate_refuses_exactly_like_before_unless_experimental() {
+        let msg = Some(ceibo_core::windows::WAYLAND_RECORDING_REFUSAL);
+        assert_eq!(
+            wayland_gate(TargetOs::Linux, msg, false),
+            WaylandGate::Refuse(ceibo_core::windows::WAYLAND_RECORDING_REFUSAL)
+        );
+        assert_eq!(
+            wayland_gate(TargetOs::Linux, msg, true),
+            WaylandGate::Portal
+        );
+        for experimental in [false, true] {
+            // X11 (sin rechazo) y Windows no cambian con el ajuste.
+            assert_eq!(
+                wayland_gate(TargetOs::Linux, None, experimental),
+                WaylandGate::NotWayland
+            );
+            assert_eq!(
+                wayland_gate(TargetOs::Windows, None, experimental),
+                WaylandGate::NotWayland
+            );
+        }
+    }
+
+    #[test]
+    fn a_second_press_while_starting_cancels_and_never_starts_again() {
+        assert_eq!(toggle_action(Phase::Idle), ToggleAction::Start);
+        assert_eq!(toggle_action(Phase::Starting), ToggleAction::CancelStart);
+        assert_eq!(toggle_action(Phase::Recording), ToggleAction::Stop);
+        assert_eq!(toggle_action(Phase::Stopping), ToggleAction::Ignore);
+    }
+
+    #[test]
+    fn quit_cancels_a_starting_picker_instead_of_just_waiting() {
+        assert_eq!(quit_step(Phase::Idle), QuitStep::Exit);
+        assert_eq!(quit_step(Phase::Recording), QuitStep::StopRecording);
+        assert_eq!(quit_step(Phase::Starting), QuitStep::CancelStartAndWait);
+        assert_eq!(quit_step(Phase::Stopping), QuitStep::Wait);
+    }
+
+    struct Steps {
+        log: Vec<&'static str>,
+        ffmpeg: std::io::Result<bool>,
+    }
+
+    impl StopSteps for Steps {
+        fn stop_gst(&mut self) {
+            self.log.push("gst");
+        }
+        fn stop_ffmpeg(&mut self) -> std::io::Result<bool> {
+            self.log.push("ffmpeg");
+            std::mem::replace(&mut self.ffmpeg, Ok(false))
+        }
+        fn close_session(&mut self) {
+            self.log.push("sesión");
+        }
+    }
+
+    #[test]
+    fn stopping_goes_gst_then_ffmpeg_then_session_and_always_closes_the_session() {
+        let mut ok = Steps {
+            log: vec![],
+            ffmpeg: Ok(true),
+        };
+        assert!(stop_in_order(&mut ok).expect("stop"));
+        assert_eq!(ok.log, ["gst", "ffmpeg", "sesión"]);
+        let mut bad = Steps {
+            log: vec![],
+            ffmpeg: Err(std::io::Error::other("x")),
+        };
+        assert!(stop_in_order(&mut bad).is_err());
+        assert_eq!(
+            bad.log,
+            ["gst", "ffmpeg", "sesión"],
+            "la sesión se cierra también si ffmpeg falla"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_dead_gst_means_not_saved_and_the_notice_points_at_the_log() {
+        assert!(saved_ok(true, false));
+        assert!(!saved_ok(true, true));
+        assert!(!saved_ok(false, false));
+        assert_eq!(failure_text("base", None), "base");
+        let dir = tempfile::tempdir().expect("tmp");
+        let log = crate::wayland::PipeLog::open(&dir.path().join("wayland-last.log"));
+        let note = WaylandNote {
+            gst_failure: Some("GStreamer murió.".into()),
+            log: log.clone(),
+        };
+        let text = failure_text("base", Some(&note));
+        assert!(text.starts_with("GStreamer murió. Detalles en "), "{text}");
+        assert!(text.contains("wayland-last.log"));
+        let only_ffmpeg = WaylandNote {
+            gst_failure: None,
+            log,
+        };
+        assert!(failure_text("base", Some(&only_ffmpeg)).starts_with("base Detalles en "));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_epoch_is_opened_before_starting_is_visible_and_only_by_the_winner() {
+        use crate::wayland::CancelHub;
+        let rec: Recorder<u8> = Recorder::default();
+        let hub = CancelHub::default();
+        let seen = std::cell::RefCell::new(None);
+        let token = std::cell::RefCell::new(None);
+        let ok = start_with(
+            &rec,
+            || {
+                // Dentro de la reserva: la fase todavía no es `Starting` para nadie.
+                *seen.borrow_mut() = Some(rec_phase_hint(&rec));
+                *token.borrow_mut() = Some(hub.claim());
+            },
+            || {
+                // Una pulsación que llega ya con `Starting` visible y antes de que el flujo
+                // empiece cancela esta época.
+                assert_eq!(rec.phase(), Phase::Starting);
+                hub.cancel();
+                let cancelled = token.borrow().as_ref().is_some_and(|t| t.is_cancelled());
+                assert!(cancelled);
+                None
+            },
+            || {},
+        );
+        assert!(!ok);
+        assert_eq!(*seen.borrow(), Some(Phase::Idle));
+        assert_eq!(rec.phase(), Phase::Idle);
+        // El que pierde la reserva no abre época.
+        rec.transition(|s| s.claim_start());
+        let claims = std::cell::Cell::new(0);
+        assert!(!start_with(
+            &rec,
+            || claims.set(claims.get() + 1),
+            || Some(1),
+            || {}
+        ));
+        assert_eq!(claims.get(), 0);
+    }
+
+    #[cfg(unix)]
+    fn rec_phase_hint(rec: &Recorder<u8>) -> Phase {
+        rec.phase()
     }
 
     #[test]
@@ -1068,6 +1509,7 @@ mod tests {
                 // `prepare` también puede esperar al hilo principal (avisos).
                 let ok = start_with(
                     rec,
+                    || {},
                     || {
                         native_call(main);
                         Some(3)

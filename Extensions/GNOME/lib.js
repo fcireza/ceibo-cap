@@ -105,12 +105,35 @@ export function acceleratorNeedsUpdate(current, accel) {
     return !(Array.isArray(current) && current.length === 1 && norm(current[0]) === accel);
 }
 
-// Hoy la captura usa `x11grab`: en una sesión Wayland no puede grabar. Devuelve si se permite y, si no, el motivo para el usuario.
-export function recordingSupport(isWayland) {
+// Wayland: sin el ajuste `experimental` la captura no existe (la extensión no graba nada y avisa).
+// Con `experimental` activo `ceibo-app record` graba por el portal xdg-desktop-portal ScreenCast
+// (no verificado en máquinas reales) y la extensión lo delega: `portal` indica que el sistema
+// elige qué grabar (no hay ventanas que listar). En X11 nada cambia. Devuelve si se permite y,
+// si no, el motivo para el usuario.
+export function recordingSupport(isWayland, experimental = false) {
+    if (isWayland && experimental === true)
+        return {allowed: true, reason: null, portal: true};
     if (isWayland)
         return {allowed: false, reason: 'La captura en Wayland todavía no está disponible; iniciá sesión con X11.'};
     return {allowed: true, reason: null};
 }
+
+// `experimental` de `ceibo-app settings` (solo `true` lo activa; falta o basura = apagado).
+export function experimentalEnabled(settings) {
+    return !!settings && settings.experimental === true;
+}
+
+// Valor nuevo del `experimental` en caché a partir del anterior y del resultado de leer
+// `ceibo-app settings` (`null` = la lectura falló o venció): un fallo pasajero conserva el último
+// valor conocido en vez de apagarlo; una lectura correcta manda (apagarlo se respeta).
+export function nextExperimental(previous, readResult) {
+    if (readResult === null || readResult === undefined || typeof readResult !== 'object' || Array.isArray(readResult))
+        return previous === true;
+    return experimentalEnabled(readResult);
+}
+
+// Entrada del menú cuando graba el portal de Wayland: el selector del sistema elige qué grabar.
+export const WAYLAND_PICKER_LABEL = 'Grabar pantalla o ventana (elige el sistema)';
 
 export const DEFAULT_SHORTCUT_LABEL = 'Ctrl+Alt+R';
 

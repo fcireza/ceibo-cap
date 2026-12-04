@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, shortcutLabel, acceleratorNeedsUpdate, parseWindowList, recordArgv, lastTargetForApp, lastTargetToArgs, resolveLastTarget, TARGET_GONE_MESSAGE, appIsLastTarget, alertsToRaise, LOW_DISK_THRESHOLD_BYTES, NO_WINDOWS_LABEL, ALL_WINDOWS_LABEL, parseRequirements, emptyWindowsLabel, MISSING_XPROP_LABEL, resolveSaveDir, saveDirCandidate, saveDirNoticeToShow, SAVE_DIR_UNAVAILABLE_TITLE} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, experimentalEnabled, nextExperimental, WAYLAND_PICKER_LABEL, shortcutToAccelerator, shortcutLabel, acceleratorNeedsUpdate, parseWindowList, recordArgv, lastTargetForApp, lastTargetToArgs, resolveLastTarget, TARGET_GONE_MESSAGE, appIsLastTarget, alertsToRaise, LOW_DISK_THRESHOLD_BYTES, NO_WINDOWS_LABEL, ALL_WINDOWS_LABEL, parseRequirements, emptyWindowsLabel, MISSING_XPROP_LABEL, resolveSaveDir, saveDirCandidate, saveDirNoticeToShow, SAVE_DIR_UNAVAILABLE_TITLE} from './lib.js';
 
 test('formatElapsed', () => {
     assert.equal(formatElapsed(0), '00:00');
@@ -70,6 +70,46 @@ test('recordingSupport: Wayland no puede grabar y explica por qué', () => {
 
 test('recordingSupport: X11 puede grabar y no hay motivo', () => {
     assert.deepEqual(recordingSupport(false), {allowed: true, reason: null});
+});
+
+test('recordingSupport: Wayland sin el ajuste experimental sigue rechazando con el mismo texto', () => {
+    const refusal = {allowed: false, reason: 'La captura en Wayland todavía no está disponible; iniciá sesión con X11.'};
+    for (const flag of [undefined, false, null, 'true', 1, 'si'])
+        assert.deepEqual(recordingSupport(true, flag), refusal, String(flag));
+    assert.deepEqual(recordingSupport(true), refusal);
+});
+
+test('recordingSupport: Wayland con experimental=true delega en el portal (selector del sistema)', () => {
+    assert.deepEqual(recordingSupport(true, true), {allowed: true, reason: null, portal: true});
+});
+
+test('recordingSupport: en X11 el ajuste experimental no cambia nada', () => {
+    for (const flag of [undefined, false, true])
+        assert.deepEqual(recordingSupport(false, flag), {allowed: true, reason: null});
+});
+
+test('nextExperimental: una lectura correcta manda (también para apagarlo)', () => {
+    assert.equal(nextExperimental(true, {experimental: false}), false);
+    assert.equal(nextExperimental(false, {experimental: true}), true);
+    assert.equal(nextExperimental(true, {experimental: true}), true);
+    assert.equal(nextExperimental(true, {}), false);
+    assert.equal(nextExperimental(true, {experimental: 'true'}), false);
+});
+
+test('nextExperimental: un fallo de lectura conserva el último valor conocido', () => {
+    for (const failed of [null, undefined, [], 'x', 7]) {
+        assert.equal(nextExperimental(true, failed), true, String(failed));
+        assert.equal(nextExperimental(false, failed), false, String(failed));
+    }
+    assert.equal(nextExperimental(undefined, null), false);
+});
+
+test('experimentalEnabled: solo el booleano true de `ceibo-app settings` lo activa', () => {
+    assert.equal(experimentalEnabled(parseCeiboSettings(fixture('settings.json'))), false);
+    assert.equal(experimentalEnabled({experimental: true}), true);
+    for (const bad of [null, undefined, {}, {experimental: 'true'}, {experimental: 1}, {experimental: false}])
+        assert.equal(experimentalEnabled(bad), false);
+    assert.match(WAYLAND_PICKER_LABEL, /sistema/);
 });
 
 // --- Contrato con `ceibo-app`: los fixtures de ./fixtures son la salida exacta (ver fixtures/README.md).
@@ -145,13 +185,30 @@ test('acceleratorNeedsUpdate: solo cuando difiere del valor guardado', () => {
 test('extension.js wires the Wayland guard (source-level contract)', () => {
     const src = readFileSync(new URL('./extension.js', import.meta.url), 'utf8');
     assert.match(src, /^import Meta from 'gi:\/\/Meta';$/m);
-    assert.match(src, /recordingSupport\(Meta\.is_wayland_compositor\(\)\)/);
+    assert.match(src, /recordingSupport\(Meta\.is_wayland_compositor\(\), /);
     const start = src.slice(src.indexOf('async _start('));
     const guard = start.slice(0, start.indexOf('const ceibo = this._findProgram'));
     assert.match(guard, /this\._support\(\)/);
     assert.match(guard, /!support\.allowed/);
     assert.match(guard, /this\._notify\('Ceibo Cap', support\.reason\)/);
     assert.doesNotMatch(src, /_waylandNotified/, 'the notice must appear on every attempt');
+});
+
+// The experimental Wayland path asks `ceibo-app settings` (cached, refreshed on menu open and before a Wayland
+// start), keeps the menus honest (no window list on the portal path) and never passes a window to `record`.
+test('extension.js wires the experimental Wayland path (source-level contract)', () => {
+    const src = readFileSync(new URL('./extension.js', import.meta.url), 'utf8');
+    assert.match(src, /recordingSupport\(Meta\.is_wayland_compositor\(\), this\._experimental === true\)/);
+    assert.match(src, /experimentalEnabled\(settings\)/);
+    assert.match(src, /it\.windows\.visible = vis\.targets && !support\.portal/);
+    const start = src.slice(src.indexOf('async _start('));
+    const beforeGuard = start.slice(0, start.indexOf('this._notify(\'Ceibo Cap\', support.reason)'));
+    assert.match(beforeGuard, /if \(Meta\.is_wayland_compositor\(\)\) \{/);
+    assert.doesNotMatch(beforeGuard, /this\._experimental !== true/, 'always re-read the flag before a Wayland start');
+    assert.match(beforeGuard, /await this\._refreshExperimental\(\)/);
+    const beforeSpawn = start.slice(0, start.indexOf('const ceibo = this._findProgram'));
+    assert.match(beforeSpawn, /if \(support\.portal\) \{\s+windowId = null;\s+appName = null;/);
+    assert.doesNotMatch(src, /Screencast|org\.freedesktop\.portal/, 'no D-Bus code in the extension');
 });
 
 test('shortcutLabel: el atajo guardado, o Ctrl+Alt+R si falta o no es válido', () => {
@@ -234,7 +291,7 @@ test('extension.js wires the app/window list (source-level contract)', () => {
     // the list is requested when the menu opens, asynchronously, and never on Wayland
     assert.match(src, /if \(open\) \{\s*this\._loadWindows\(\);/);
     const load = src.slice(src.indexOf('async _loadWindows()'));
-    assert.match(load.slice(0, load.indexOf('const ceibo')), /!this\._support\(\)\.allowed/);
+    assert.match(load.slice(0, load.indexOf('const ceibo')), /const support = this\._support\(\);\s+if \(this\._listingWindows \|\| !support\.allowed \|\| support\.portal\)/);
     assert.match(load, /runCapture\(\[ceibo, 'windows', '--json'\]/);
     assert.match(load, /gen !== this\._gen/);
     // clicking records through the existing start path with the window id

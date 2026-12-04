@@ -21,8 +21,19 @@ tauri-plugin-autostart = "2"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-notification = "2"
 
+# Cliente D-Bus del portal ScreenCast (solo aquí, nunca en ceibo-core, y solo en Unix: la captura
+# de Wayland no existe en Windows). La misma 5.19.0 que ya está en Cargo.lock por tauri, sin las
+# características por defecto (solo async-io y la API bloqueante).
+[target.'cfg(unix)'.dependencies]
+zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"] }
+
 [dev-dependencies]
 tempfile = "3"
 
-[lints]
-workspace = true
+# Copia de los lints del workspace (`Source/Desktop/Cargo.toml`) salvo `unsafe_code`: "deny" en
+# lugar de "forbid" para permitir el único módulo `src/fd_inherit.rs` (ver `tests/policy.rs`).
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+unwrap_used = "warn"

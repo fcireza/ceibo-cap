@@ -2,6 +2,10 @@
 
 mod command;
 mod commands;
+// Wayland (portal ScreenCast + PipeWire) y el paso del fd solo existen en Unix; en Windows no se
+// compila nada de esto.
+#[cfg(unix)]
+mod fd_inherit;
 mod folder_picker;
 mod format;
 mod headless;
@@ -17,6 +21,8 @@ mod setting_keys;
 mod settings_window;
 mod tray;
 mod update_check;
+#[cfg(unix)]
+mod wayland;
 mod window_list;
 
 use ceibo_core::settings::resolve_settings_path;
@@ -31,6 +37,10 @@ pub struct AppState {
     pub settings_path: PathBuf,
     /// Grabador; ver en `recorder::Recorder` el protocolo de candados con la bandeja.
     pub recorder: recorder::Recorder<recorder::Active>,
+    /// Cancela el arranque de Wayland mientras espera al selector del sistema (salir, o pulsar
+    /// el atajo otra vez); ver `recorder::toggle` y `recorder::quit`.
+    #[cfg(unix)]
+    pub wayland_cancel: wayland::CancelHub,
     pub recording_menu: Mutex<Option<Menu<Wry>>>,
     /// Apps y ventanas del menú «Grabar una app» (se lista fuera del hilo de la interfaz).
     pub windows: Mutex<window_list::WindowCache>,
@@ -90,6 +100,8 @@ fn main() {
         .manage(AppState {
             settings_path,
             recorder: recorder::Recorder::default(),
+            #[cfg(unix)]
+            wayland_cancel: wayland::CancelHub::default(),
             recording_menu: Mutex::new(None),
             windows: Mutex::new(window_list::WindowCache::default()),
             update: Mutex::new(None),

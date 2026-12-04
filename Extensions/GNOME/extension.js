@@ -15,7 +15,7 @@ import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, shortcutToAccelerator, acceleratorNeedsUpdate, shortcutLabel, parseWindowList, recordArgv, lastTargetForApp, resolveLastTarget, TARGET_GONE_MESSAGE, appIsLastTarget, alertsToRaise, ALL_WINDOWS_LABEL, parseRequirements, emptyWindowsLabel, resolveSaveDir, saveDirCandidate, saveDirNoticeToShow, SAVE_DIR_UNAVAILABLE_TITLE} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, experimentalEnabled, nextExperimental, WAYLAND_PICKER_LABEL, shortcutToAccelerator, acceleratorNeedsUpdate, shortcutLabel, parseWindowList, recordArgv, lastTargetForApp, resolveLastTarget, TARGET_GONE_MESSAGE, appIsLastTarget, alertsToRaise, ALL_WINDOWS_LABEL, parseRequirements, emptyWindowsLabel, resolveSaveDir, saveDirCandidate, saveDirNoticeToShow, SAVE_DIR_UNAVAILABLE_TITLE} from './lib.js';
 
 const STOP_TIMEOUT_SECONDS = 10;
 // Tras disable(): ventana máxima antes de forzar la salida de la CLI.
@@ -31,9 +31,10 @@ const ALERT_POLL_SECONDS = 30;
 const UPDATE_FIRST_CHECK_SECONDS = 10;
 const UPDATE_INTERVAL_SECONDS = 24 * 3600;
 
-// TODO(Wayland): la captura en Wayland debería usar la API D-Bus
-// `org.gnome.Shell.Screencast` (solo para el propio shell) o, de forma general, el
-// portal xdg-desktop-portal ScreenCast + PipeWire. No está implementado ni probado.
+// Wayland: la extensión no captura nada ni habla D-Bus con el portal. Con el ajuste experimental
+// `experimental` de ceibo-app activo delega en `ceibo-app record`, que graba por el portal
+// xdg-desktop-portal ScreenCast + PipeWire (no verificado en máquinas reales); sin él, se
+// rechaza como siempre.
 
 // Carpeta por defecto de las grabaciones (la misma que `ceibo-app`: <Videos>/Grabaciones).
 function defaultRecordingsDir() {
@@ -161,6 +162,8 @@ export default class CeiboExtension extends Extension {
         this._lastStderr = '';
         this._destroyed = false;
         this._starting = false;
+        // Ajuste `experimental` de ceibo-app (solo cambia el comportamiento en Wayland).
+        this._experimental = false;
     }
 
     enable() {
@@ -207,6 +210,7 @@ export default class CeiboExtension extends Extension {
         this._gen++;
         this._destroyed = true;
         this._starting = false;
+        this._experimental = false;
         Main.wm.removeKeybinding('toggle-recording');
         if (this._lastTargetId) {
             this._gsettings.disconnect(this._lastTargetId);
@@ -254,7 +258,15 @@ export default class CeiboExtension extends Extension {
     }
 
     _support() {
-        return recordingSupport(Meta.is_wayland_compositor());
+        return recordingSupport(Meta.is_wayland_compositor(), this._experimental === true);
+    }
+
+    // `experimental` leído de `ceibo-app settings` (al abrir el menú y antes de grabar en Wayland).
+    async _refreshExperimental() {
+        const gen = this._gen;
+        const settings = await this._readCeiboSettings();
+        if (gen === this._gen)
+            this._experimental = nextExperimental(this._experimental, settings);
     }
 
     // ---- menú ----
@@ -350,6 +362,9 @@ export default class CeiboExtension extends Extension {
         it.unsupported.visible = vis.targets && !support.allowed;
         it.screen.setSensitive(support.allowed);
         it.windows.setSensitive(support.allowed);
+        // Wayland con el portal: el selector del sistema elige qué grabar; no hay ventanas que listar.
+        it.windows.visible = vis.targets && !support.portal;
+        it.screen.label.text = support.portal ? WAYLAND_PICKER_LABEL : 'Grabar pantalla completa';
         it.systemAudio.visible = vis.audio;
         it.mic.visible = vis.audio;
         it.update.visible = vis.update;
@@ -410,7 +425,8 @@ export default class CeiboExtension extends Extension {
     // lista sale vacía pregunta a `ceibo-app requirements --json` (igual de async y con el mismo
     // tiempo límite) si falta x11-utils, para decirlo en vez de «No hay ventanas disponibles».
     async _loadWindows() {
-        if (this._listingWindows || !this._support().allowed)
+        const support = this._support();
+        if (this._listingWindows || !support.allowed || support.portal)
             return;
         const ceibo = this._findProgram('ceibo-app');
         if (!ceibo)
@@ -465,6 +481,10 @@ export default class CeiboExtension extends Extension {
         const settings = await this._readCeiboSettings();
         if (gen !== this._gen || !settings || !this._items.mic)
             return;
+        if (this._experimental !== experimentalEnabled(settings)) {
+            this._experimental = experimentalEnabled(settings);
+            this._refreshMenu();
+        }
         this._items.systemAudio.setToggleState(!!settings.systemAudio);
         this._items.mic.setToggleState(!!settings.mic);
         this._saveDir = settings.saveDir;
@@ -693,7 +713,8 @@ export default class CeiboExtension extends Extension {
         const last = this._gsettings?.get_string('last-target');
         const saved = resolveLastTarget(last, null).args;
         const ceibo = this._findProgram('ceibo-app');
-        if ((!saved.windowId && !saved.appName) || !ceibo || !this._support().allowed) {
+        const support = this._support();
+        if ((!saved.windowId && !saved.appName) || !ceibo || !support.allowed || support.portal) {
             this._start(saved.windowId, saved.appName);   // _start avisa si falta algo
             return;
         }
@@ -717,11 +738,30 @@ export default class CeiboExtension extends Extension {
     async _start(windowId = null, appName = null) {
         if (this._proc || this._starting)
             return;
+        // En Wayland el ajuste pudo cambiar (también a apagado) desde la última lectura: se vuelve a leer
+        // SIEMPRE antes de decidir; si la lectura falla se conserva el último valor conocido.
+        if (Meta.is_wayland_compositor()) {
+            const gen = this._gen;
+            this._starting = true;
+            try {
+                await this._refreshExperimental();
+            } finally {
+                if (gen === this._gen)
+                    this._starting = false;
+            }
+            if (gen !== this._gen)
+                return;
+        }
         const support = this._support();
         if (!support.allowed) {
             // Se avisa en cada intento (menú o atajo): si no, el atajo parece roto.
             this._notify('Ceibo Cap', support.reason);
             return;
+        }
+        // Wayland con el portal: el selector del sistema elige qué grabar (no hay ventanas que pasar).
+        if (support.portal) {
+            windowId = null;
+            appName = null;
         }
         const ceibo = this._findProgram('ceibo-app');
         if (!ceibo) {
