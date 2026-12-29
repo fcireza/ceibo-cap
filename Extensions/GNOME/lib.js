@@ -123,6 +123,11 @@ export function isWaylandSession(Meta) {
     return Meta.is_wayland_compositor?.() ?? true;
 }
 
+// Argumento de `menu.close()` para cerrarlo sin animación: GNOME 51 lo cambió de un número a un objeto.
+export function closeAtOnce(shellVersion) {
+    return Number.parseInt(shellVersion, 10) >= 51 ? {animate: false} : 0;
+}
+
 // `experimental` de `ceibo-app settings` (solo `true` lo activa; falta o basura = apagado).
 export function experimentalEnabled(settings) {
     return !!settings && settings.experimental === true;

@@ -10,12 +10,13 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+import {PACKAGE_VERSION} from 'resource:///org/gnome/shell/misc/config.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, experimentalEnabled, nextExperimental, isWaylandSession, WAYLAND_PICKER_LABEL, shortcutToAccelerator, acceleratorNeedsUpdate, shortcutLabel, parseWindowList, recordArgv, lastTargetForApp, resolveLastTarget, TARGET_GONE_MESSAGE, appIsLastTarget, alertsToRaise, ALL_WINDOWS_LABEL, parseRequirements, emptyWindowsLabel, resolveSaveDir, saveDirCandidate, saveDirNoticeToShow, SAVE_DIR_UNAVAILABLE_TITLE} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, experimentalEnabled, nextExperimental, isWaylandSession, closeAtOnce, WAYLAND_PICKER_LABEL, shortcutToAccelerator, acceleratorNeedsUpdate, shortcutLabel, parseWindowList, recordArgv, lastTargetForApp, resolveLastTarget, TARGET_GONE_MESSAGE, appIsLastTarget, alertsToRaise, ALL_WINDOWS_LABEL, parseRequirements, emptyWindowsLabel, resolveSaveDir, saveDirCandidate, saveDirNoticeToShow, SAVE_DIR_UNAVAILABLE_TITLE} from './lib.js';
 
 const STOP_TIMEOUT_SECONDS = 10;
 // Tras disable(): ventana máxima antes de forzar la salida de la CLI.
@@ -741,6 +742,8 @@ export default class CeiboExtension extends Extension {
     async _start(windowId = null, appName = null) {
         if (this._proc || this._starting)
             return;
+        // Sin animación: si no, el menú que se está cerrando sale en los primeros cuadros.
+        this._indicator.menu.close(closeAtOnce(PACKAGE_VERSION));
         // En Wayland el ajuste pudo cambiar (también a apagado) desde la última lectura: se vuelve a leer
         // SIEMPRE antes de decidir; si la lectura falla se conserva el último valor conocido.
         if (isWaylandSession(Meta)) {
