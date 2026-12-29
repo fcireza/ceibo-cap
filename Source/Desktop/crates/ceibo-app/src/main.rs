@@ -19,6 +19,7 @@ mod process_wait;
 mod recorder;
 mod setting_keys;
 mod settings_window;
+mod single_instance;
 mod tray;
 mod update_check;
 #[cfg(unix)]
@@ -77,6 +78,8 @@ fn main() {
         eprintln!("ceibo: no se encontró la carpeta de configuración.");
         std::process::exit(1);
     };
+    // Un segundo arranque de la bandeja abre solo Ajustes. `_lock` vive hasta que termina el proceso.
+    let (mode, _lock) = single_instance::claim(mode, &settings_path.with_file_name("ceibo.lock"));
     // Modo --settings: siempre una ventana propia, sin segunda bandeja ni atajo
     // (lo más simple y seguro; Guardar escribe el mismo JSON que lee la app de bandeja).
     let settings_only = mode == launch_mode::LaunchMode::SettingsOnly;
