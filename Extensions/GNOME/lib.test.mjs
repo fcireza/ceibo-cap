@@ -286,7 +286,9 @@ test('closeAtOnce: sin animación, con el argumento de cada versión', () => {
 test('extension.js closes the menu before recording (source-level contract)', () => {
     const src = readFileSync(new URL('./extension.js', import.meta.url), 'utf8');
     const start = src.slice(src.indexOf('async _start('));
-    const beforeSpawn = start.slice(0, start.indexOf('new Gio.Subprocess'));
+    const spawn = start.indexOf('new Gio.Subprocess');
+    assert.ok(spawn > 0);
+    const beforeSpawn = start.slice(0, spawn);
     assert.match(beforeSpawn, /this\._indicator\.menu\.close\(closeAtOnce\(PACKAGE_VERSION\)\);/);
 });
 

@@ -70,8 +70,7 @@ pub fn install_now(app: &AppHandle) {
             "Ceibo Cap",
             &format!("Descargando la versión {}…", release.version),
         );
-        // Se mantiene hasta salir: nadie vacía la carpeta antes de que se instale el paquete.
-        let _turn = take_turn(&DOWNLOADS);
+        let turn = take_turn(&DOWNLOADS);
         let state = app.state::<AppState>();
         let result = package_to_install(&state.staged, &release.version, || {
             updater::download_and_verify(&release.version)
@@ -87,6 +86,9 @@ pub fn install_now(app: &AppHandle) {
                     *s = None;
                 }
                 notify::info(&app, "Ceibo Cap", "Instalando; la app se reinicia sola.");
+                // `exit` solo pide salir y vuelve. El turno no se devuelve nunca: otra descarga vaciaría
+                // la carpeta antes de que se instale el paquete.
+                std::mem::forget(turn);
                 app.exit(0);
             }
             Err(e) => {

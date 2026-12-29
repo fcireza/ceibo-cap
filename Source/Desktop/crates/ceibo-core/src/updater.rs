@@ -613,6 +613,21 @@ mod tests {
     }
 
     #[test]
+    fn signed_checksums_of_an_older_release_do_not_serve_a_newer_one() {
+        let d = tempfile::tempdir().expect("tmp");
+        let dir = d.path().join("u");
+        let mut http = fake(Ok(format!("{ABC}  {NAME}\n")), Ok("abc"));
+        for file in &mut http.files {
+            file.0 = file.0.replace("1.2.3", "1.2.4");
+        }
+        assert_eq!(
+            download(&http, "1.2.4", &dir),
+            Err("SHA256SUMS no lista ceibo-1.2.4-linux-x86_64.tar.gz".to_string())
+        );
+        assert!(!dir.exists());
+    }
+
+    #[test]
     fn the_release_key_is_the_one_sparkle_uses_on_macos() {
         let plist = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../macOS/Info.plist");
         let plist = std::fs::read_to_string(plist).expect("Info.plist");
