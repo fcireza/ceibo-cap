@@ -49,6 +49,9 @@ extension RecApp {
     func refreshSources() async {
         guard let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true) else { return }
         display = content.displays.first
+        let pointed = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) }?
+            .deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
+        pointerDisplay = displayToRecord(content.displays, id: \.displayID, pointed: pointed)
         windows = content.windows
         let me = Bundle.main.bundleIdentifier
         var seen = Set<String>()
@@ -86,7 +89,7 @@ extension RecApp {
                 if case .window(let id, let wid) = parsed, app != nil {
                     window = windows.first { $0.windowID == wid && $0.owningApplication?.bundleIdentifier == id && $0.isOnScreen }
                 }
-                let filter = window.map(makeWindowFilter) ?? makeFilter(display: display, app: app)
+                let filter = window.map(makeWindowFilter) ?? makeFilter(display: app == nil ? pointerDisplay ?? display : display, app: app)
                 // Never request the microphone from here when the permission is missing (it stays hidden in Ajustes);
                 // the stored option is left as is and simply has no effect until the permission is granted.
                 var micAccess = microphoneAccess(AVCaptureDevice.authorizationStatus(for: .audio))

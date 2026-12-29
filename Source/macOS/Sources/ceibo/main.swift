@@ -16,6 +16,8 @@ final class RecApp: NSObject, NSApplicationDelegate, SPUUpdaterDelegate, NSMenuD
     var recordingFinished = false
     var finishWaiter: (() -> Void)?
     var display: SCDisplay?
+    /// Display recorded by the "screen" target: the one the pointer is on.
+    var pointerDisplay: SCDisplay?
     var startedAt: Date?
     var ticker: Timer?
     var lastFile: URL?
