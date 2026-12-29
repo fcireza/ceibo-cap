@@ -63,8 +63,16 @@ fn sh_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', r"'\''"))
 }
 
+/// PowerShell también cierra la cadena con los apóstrofos tipográficos (U+2018 a U+201B).
 fn ps_quote(s: &str) -> String {
-    format!("'{}'", s.replace('\'', "''"))
+    let mut quoted = String::from("'");
+    for c in s.chars() {
+        if matches!(c, '\'' | '\u{2018}'..='\u{201b}') {
+            quoted.push(c);
+        }
+        quoted.push(c);
+    }
+    quoted + "'"
 }
 
 /// Carpeta propia del usuario (nunca `/tmp`, que es compartida) para descargas y la marca de falla.
@@ -127,8 +135,9 @@ pub fn linux_script(
     )
 }
 
-/// Script auxiliar para Windows (PowerShell). Empieza con BOM: sin él PowerShell 5.1 lo lee como ANSI
-/// y rompe las rutas con acentos.
+/// Script auxiliar para Windows (PowerShell). Un `.exe` en uso no se puede pisar ni borrar, pero sí
+/// renombrar: el viejo se aparta con un nombre único y se borra cuando se pueda. La marca guarda el
+/// error. Empieza con BOM: sin él PowerShell 5.1 lo lee como ANSI y rompe las rutas con acentos.
 pub fn windows_script(
     asset: &Path,
     install_dir: &Path,
@@ -153,21 +162,20 @@ pub fn windows_script(
          $t = Join-Path $env:TEMP ('ceibo-update-' + [guid]::NewGuid())\r\n\
          $exe = Join-Path {dir} 'ceibo-app.exe'\r\n\
          $new = \"$exe.new\"\r\n\
-         $old = \"$exe.old\"\r\n\
+         $old = \"$exe.$([guid]::NewGuid()).old\"\r\n\
          try {{\r\n\
          \x20 Expand-Archive -LiteralPath {asset} -DestinationPath $t\r\n\
          \x20 $src = Get-ChildItem -Path $t -Recurse -Filter 'ceibo-app.exe' | Select-Object -First 1\r\n\
          \x20 if (-not $src) {{ throw 'el paquete no trae ceibo-app.exe' }}\r\n\
          \x20 Copy-Item -LiteralPath $src.FullName -Destination $new -Force\r\n\
-         \x20 Remove-Item -LiteralPath $old -Force -ErrorAction SilentlyContinue\r\n\
          \x20 if (Test-Path -LiteralPath $exe) {{ Move-Item -LiteralPath $exe -Destination $old }}\r\n\
          \x20 Move-Item -LiteralPath $new -Destination $exe\r\n\
          }} catch {{\r\n\
          \x20 if (-not (Test-Path -LiteralPath $exe)) {{ Move-Item -LiteralPath $old -Destination $exe -ErrorAction SilentlyContinue }}\r\n\
          \x20 Remove-Item -LiteralPath $new -Force -ErrorAction SilentlyContinue\r\n\
-         \x20 Set-Content -LiteralPath {marker} -Value 'failed' -ErrorAction SilentlyContinue\r\n\
+         \x20 Set-Content -LiteralPath {marker} -Value \"$_\" -ErrorAction SilentlyContinue\r\n\
          }}\r\n\
-         if (Test-Path -LiteralPath $exe) {{ Remove-Item -LiteralPath $old -Force -ErrorAction SilentlyContinue }}\r\n\
+         if (Test-Path -LiteralPath $exe) {{ Get-ChildItem -LiteralPath {dir} -Filter 'ceibo-app.exe*.old' | Remove-Item -Force -ErrorAction SilentlyContinue }}\r\n\
          Remove-Item -Recurse -Force $t, {asset} -ErrorAction SilentlyContinue\r\n\
          {relaunch}"
     )
@@ -419,6 +427,7 @@ mod tests {
             None,
         );
         assert!(ps.contains(r"'C:\u''s\update-failed'"));
+        assert_eq!(ps_quote("d’Or"), "'d’’Or'");
         assert!(ps.contains("Wait-Process -Id 7"));
         assert!(ps.contains(r"'C:\Ceibo''s'"));
         assert!(!ps.contains("Start-Process"));
@@ -733,7 +742,7 @@ mod tests {
     /// Corre el script de Windows de verdad con el PowerShell del sistema, en una carpeta con acentos
     /// y apóstrofo. `before` se antepone para simular fallas. Devuelve lo instalado y si dejó la marca.
     #[cfg(windows)]
-    fn run_windows_script(binary: Option<&str>, before: &str) -> (String, bool) {
+    fn run_windows_script(binary: Option<&str>, before: &str, running: bool) -> (String, bool) {
         let powershell = |script: &Path| {
             let ok = Command::new("powershell")
                 .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
@@ -743,11 +752,26 @@ mod tests {
             assert!(ok.success());
         };
         let d = tempfile::tempdir().expect("tmp");
-        let root = d.path().join("José's");
+        let root = d.path().join("José's d’Or");
         let install = root.join("bin");
         std::fs::create_dir_all(&install).expect("bin");
         let exe = install.join("ceibo-app.exe");
         std::fs::write(&exe, "old-app").expect("w");
+        // Con `running`, el programa y un resto de otra actualización están en ejecución de verdad.
+        let mut children = Vec::new();
+        if running {
+            let cmd = std::env::var_os("ComSpec").expect("ComSpec");
+            for name in ["ceibo-app.exe", "ceibo-app.exe.old"] {
+                std::fs::copy(&cmd, install.join(name)).expect("copy");
+                children.push(
+                    Command::new(install.join(name))
+                        .stdin(Stdio::piped())
+                        .stdout(Stdio::null())
+                        .spawn()
+                        .expect("spawn"),
+                );
+            }
+        }
         let asset = root.join("a.zip");
         match binary {
             Some(name) => {
@@ -756,7 +780,7 @@ mod tests {
                 std::fs::write(pkg.join(name), "new-app").expect("w");
                 let zip = root.join("zip.ps1");
                 let body = format!(
-                    "\u{feff}Compress-Archive -LiteralPath {} -DestinationPath {}\r\n",
+                    "\u{feff}$ErrorActionPreference = 'Stop'\r\nCompress-Archive -LiteralPath {} -DestinationPath {}\r\n",
                     ps_quote(&pkg.display().to_string()),
                     ps_quote(&asset.display().to_string())
                 );
@@ -782,12 +806,20 @@ mod tests {
         }
         assert!(reopened.exists(), "se reabre la app");
         assert!(!asset.exists(), "el paquete descargado se borra");
-        let left: Vec<_> = std::fs::read_dir(&install)
-            .expect("bin")
-            .map(|e| e.expect("entry").file_name())
-            .collect();
-        assert_eq!(left, ["ceibo-app.exe"]);
-        let installed = std::fs::read_to_string(&exe).expect("r");
+        for child in &mut children {
+            assert!(child.try_wait().expect("wait").is_none(), "seguía en uso");
+            child.kill().expect("kill");
+            child.wait().expect("wait");
+        }
+        // Lo que estaba en uso queda como `.old` hasta la próxima actualización; nada más.
+        let left = std::fs::read_dir(&install).expect("bin").count();
+        assert_eq!(left, 1 + children.len());
+        assert!(!install.join("ceibo-app.exe.new").exists());
+        if let Ok(why) = std::fs::read(&marker) {
+            eprintln!("marca: {}", String::from_utf8_lossy(&why));
+        }
+        let installed = std::fs::read(&exe).expect("r");
+        let installed = String::from_utf8_lossy(&installed).into_owned();
         (installed, marker.exists())
     }
 
@@ -796,18 +828,25 @@ mod tests {
     fn windows_script_installs_or_keeps_the_old_binary() {
         let new = ("new-app".to_string(), false);
         let old = ("old-app".to_string(), true);
-        assert_eq!(run_windows_script(Some("ceibo-app.exe"), ""), new);
-        assert_eq!(run_windows_script(None, ""), old, "paquete dañado");
-        assert_eq!(run_windows_script(Some("otro.exe"), ""), old, "sin la app");
+        assert_eq!(run_windows_script(Some("ceibo-app.exe"), "", false), new);
+        assert_eq!(run_windows_script(None, "", false), old, "paquete dañado");
+        assert_eq!(
+            run_windows_script(Some("otro.exe"), "", false),
+            old,
+            "sin la app"
+        );
         // Falla justo al poner el nuevo, con el viejo ya apartado.
         let broken_move = "function Move-Item { [CmdletBinding()] param($LiteralPath, $Destination, [switch]$Force) \
              if ($LiteralPath -like '*.new') { throw 'falla' } \
              Microsoft.PowerShell.Management\\Move-Item -LiteralPath $LiteralPath -Destination $Destination }";
         assert_eq!(
-            run_windows_script(Some("ceibo-app.exe"), broken_move),
+            run_windows_script(Some("ceibo-app.exe"), broken_move, false),
             old,
             "el viejo vuelve a su lugar"
         );
+        let result = run_windows_script(Some("ceibo-app.exe"), "", true);
+        assert_eq!(result.0.len(), 7, "no se reemplazó el programa en uso");
+        assert_eq!(result, new, "programa en uso");
     }
 
     #[test]
