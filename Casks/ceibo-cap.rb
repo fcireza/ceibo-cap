@@ -14,16 +14,15 @@ cask "ceibo-cap" do
 
   # The app updates itself with Sparkle (signed appcast on each release).
   auto_updates true
-
   depends_on macos: :sequoia
 
   app "Ceibo Cap.app"
 
   # The app is signed ad hoc, not notarized: without this macOS asks to confirm the first launch.
-  postflight do
-    system_command "/usr/bin/xattr",
-                   args:         ["-dr", "com.apple.quarantine", "#{appdir}/Ceibo Cap.app"],
-                   must_succeed: false
+  postflight_steps do
+    run "/usr/bin/xattr",
+        args:         ["-dr", "com.apple.quarantine", "{{appdir}}/Ceibo Cap.app"],
+        must_succeed: false
   end
 
   zap trash: [

@@ -4,6 +4,7 @@ name: Rerun runner-starved jobs
 # conclusion "cancelled", no runner. Rerunning the failed jobs fixes it. This workflow does that
 # automatically, at most twice per run (attempts 1 and 2), and ONLY when every failed or cancelled
 # job never got a runner. Real failures (tests, build, lint) are never rerun.
+# A Release run that fails for good (a real failure, or no runner after the reruns) opens an issue.
 # Decision rules and tests: Builds/release/should-rerun-failed.sh, Builds/release/test-release-scripts.sh.
 # It runs on the default branch's copy of this file and never executes code from the failed run.
 
@@ -33,6 +34,8 @@ jobs:
     permissions:
       actions: write
       contents: read
+    outputs:
+      rerun: ${{ steps.decide.outputs.rerun }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,6 +43,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: Builds/release
       - name: Rerun the failed jobs if they only lacked a runner
+        id: decide
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -53,4 +57,33 @@ jobs:
           echo "Run $RUN_ID attempt $RUN_ATTEMPT: $decision"
           if [ "$decision" = "rerun" ]; then
             gh run rerun "$RUN_ID" --failed --repo "$REPO"
+            echo "rerun=true" >> "$GITHUB_OUTPUT"
           fi
+
+  report:
+    name: report a failed release
+    needs: rerun
+    # always(): also when "rerun" was skipped (attempt 3) or failed.
+    if: >-
+      always() &&
+      needs.rerun.outputs.rerun != 'true' &&
+      github.event.workflow_run.name == 'Release' &&
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open one issue per failed commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          URL: ${{ github.event.workflow_run.html_url }}
+        run: |
+          set -euo pipefail
+          title="Release failed at ${SHA:0:7}"
+          open=$(gh issue list --state open --limit 200 --json title --jq '.[].title')
+          if grep -qxF -- "$title" <<< "$open"; then echo "Already reported: $title"; exit 0; fi
+          gh issue create --title "$title" --body "The Release workflow failed and will not be rerun by itself, so this version was not published: $URL"

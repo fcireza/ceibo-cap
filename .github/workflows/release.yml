@@ -184,7 +184,8 @@ jobs:
           retry timeout -k 10 300 sudo apt-get install -y --no-install-recommends --download-only libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf libglib2.0-dev-bin zip
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf libglib2.0-dev-bin zip
       - name: Toolchain
-        run: rustup toolchain install stable --profile minimal
+        working-directory: Source/Desktop   # rust-toolchain.toml
+        run: rustup toolchain install
       - name: Build (expects ./Builds/linux/build.sh to write the packages into ./Builds/out/dist)
         env:
           CEIBO_VERSION: ${{ needs.prepare.outputs.version }}
@@ -240,9 +241,10 @@ jobs:
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf libglib2.0-dev-bin zip
       - name: Toolchain
         # The arm64 images are not guaranteed to ship rustup: fail clearly instead of guessing an installer.
+        working-directory: Source/Desktop   # rust-toolchain.toml
         run: |
           command -v rustup >/dev/null || { echo "::error::rustup is not installed on $(uname -m) runner image"; exit 1; }
-          rustup toolchain install stable --profile minimal
+          rustup toolchain install
       - name: Build (Builds/linux/build.sh names the package after uname -m, here aarch64)
         env:
           CEIBO_VERSION: ${{ needs.prepare.outputs.version }}
@@ -269,7 +271,8 @@ jobs:
         with:
           persist-credentials: false
       - name: Toolchain
-        run: rustup toolchain install stable --profile minimal
+        working-directory: Source/Desktop   # rust-toolchain.toml
+        run: rustup toolchain install
       - name: Build (expects ./Builds/windows/build.ps1 to write the installer into ./Builds/out/dist)
         shell: pwsh
         env:

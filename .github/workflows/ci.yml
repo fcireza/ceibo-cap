@@ -88,7 +88,8 @@ jobs:
           retry timeout -k 10 300 sudo apt-get install -y --no-install-recommends --download-only libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
       - name: Toolchain
-        run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+        working-directory: Source/Desktop   # rust-toolchain.toml
+        run: rustup toolchain install
       - name: UI logic check
         run: node Source/Desktop/crates/ceibo-app/ui/logic.test.js
       - name: Format

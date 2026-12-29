@@ -1,0 +1,5 @@
+# Pinned so that a new stable Rust cannot break CI or a release by itself. Dependabot proposes the updates.
+[toolchain]
+channel = "1.99.1"
+profile = "minimal"
+components = ["rustfmt", "clippy"]
