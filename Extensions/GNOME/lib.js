@@ -118,6 +118,11 @@ export function recordingSupport(isWayland, experimental = false) {
     return {allowed: true, reason: null};
 }
 
+// Mutter 50+ no tiene `Meta.is_wayland_compositor()` (GJS devuelve `undefined`): ahí toda sesión es Wayland.
+export function isWaylandSession(Meta) {
+    return Meta.is_wayland_compositor?.() ?? true;
+}
+
 // `experimental` de `ceibo-app settings` (solo `true` lo activa; falta o basura = apagado).
 export function experimentalEnabled(settings) {
     return !!settings && settings.experimental === true;
