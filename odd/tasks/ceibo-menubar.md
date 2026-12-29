@@ -39,8 +39,8 @@ Simplest possible UX; saves into a subfolder of the system Videos dir.
 - [x] T19 (S18) ceibo-app: stopping state until ffmpeg finalizes, last_target after a successful start, tick/stop race, format_size boundary, recorder tests
 - [x] T20 (S18) ceibo-cli/core: --output overwrite needs --force, warnings for ignored platform flags, record path tests with a fake ffmpeg
 - [x] T21 (swift test unrunnable with Command Line Tools; wired for CI) (S18) macOS: recordings folder fallback, preset hints from values, --snapshot exits non-zero on failure, tests if feasible
-- [ ] T15 (S16) Windows WASAPI loopback system audio (needs a Windows machine)
-- [ ] T16 (S16) Wayland capture through xdg-desktop-portal + PipeWire (needs a Linux machine)
+- [~] T15 (implemented, `ceibo-core/src/loopback.rs`; never run on a real Windows) (S16) Windows WASAPI loopback system audio (needs a Windows machine)
+- [~] T16 (implemented behind the `experimental` flag, PR #98; never run on a real Wayland session) (S16) Wayland capture through xdg-desktop-portal + PipeWire (needs a Linux machine)
 - [ ] T12 (S13) Real-machine verification on Linux and Windows (needs the user's machines)
 - [x] T4 (merged on main) (S4,S5) Linux backend (later, separate decision)
 
@@ -71,3 +71,4 @@ Simplest possible UX; saves into a subfolder of the system Videos dir.
 - L24: user: "mudame el design de la app al repo". The design moved from ~/design/rec-settings into the repo at design/ceibo-cap/ (flat artboards 02-15, design.json for the gentle-design canvas, generators, implemented screenshots and a brand gallery that points at brand/). docs/design was merged into it.
 - L25: user: "borra lo deprecado y quedemos con lo que quedamos en la APP". Removed the discarded logo directions (artboards 09-13 and 15 and gen_brand.py; the chosen one is now 09-logo.html) and rewrote docs/PLATFORMS.md as a current status page instead of the original plan.
 - L26: checkboxes reconciled against main, 2026-12-01. T4 evidence: Source/Desktop/crates/ceibo-core/src/record.rs:147 x11grab backend (Linux X11). T15 stays open although the WASAPI loopback code exists (Source/Desktop/crates/ceibo-core/src/loopback.rs:1): it needs a real Windows PC. T3, T12, T16 stay open (real machines).
+- L27: checkboxes reconciled against main, 2026-12-29: T15 and T16 exist in code. T3, T12 and T17 stay open: they need the user on real machines.

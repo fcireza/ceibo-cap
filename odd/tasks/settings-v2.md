@@ -30,7 +30,7 @@ Apply the approved design (design/ceibo-cap/02-una-pagina.html) to the real apps
 - [x] T7 (S10) macOS: hide the Micrófono row and the Notificaciones section while their permission is missing (pure function `hiddenSettings(missing)` tested; SwiftUI conditionals; snapshot switch shows the hidden state).
 - [x] T8 (S12,S13) macOS: the review fixes (refresh the sources without waiting for the permission prompts and really ask one at a time; a notice when the microphone option is on but the permission is missing; the menu key equivalent never double-triggers with the Carbon hotkey; key names outside letters/digits/F-keys never reach NSMenuItem) plus per-window recording from the app list.
 - [x] T9 (S12,S13) Desktop + GNOME: the review fixes (tray menu build never aborts when the accelerator cannot be parsed; the fragile menu test) plus the app/window list for Windows (HWND, `gdigrab hwnd=`) and Linux X11 (window id), a headless `ceibo-app windows --json` listing, `record --window`, the tray submenu and the GNOME submenu.
-- [ ] T3 Review (native), PR, CI, merge; then confirm with the user how the macOS result looks.
+- [~] T3 (merged and released; the user's confirmation of the macOS look is not recorded) Review (native), PR, CI, merge; then confirm with the user how the macOS result looks.
 - [x] T10 (S14) Desktop + GNOME: «Todas las ventanas» on Linux X11 = record the bounding area of the app's windows with x11grab, tray + GNOME submenu entry, tests, docs/PLATFORMS.md, design 04 already updated
 - [x] T11 (S14) Windows: «Todas las ventanas» as a gdigrab region (`-offset_x/-offset_y/-video_size`) of the union of the app's windows (see L4)
 

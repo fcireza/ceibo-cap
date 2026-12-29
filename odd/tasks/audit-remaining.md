@@ -14,12 +14,14 @@ Derived from the audit report and the list the user answered with L1, not user q
 - S8: `odd/tasks` checkboxes match the real state.
 
 ## Tasks
-- [ ] T1 (S1) Signature. Risk: item 2 (integrity of installed code), item 5 (release, new dependency `ed25519-dalek`). Route: inline. commit: _pending_
-- [ ] T2 (S2) Downloads one at a time. Risk: item 4. Route: inline. commit: _pending_
-- [ ] T3 (S3) macOS display. Risk: none. Route: inline. commit: _pending_
-- [ ] T4 (S4) GNOME menu. Risk: none. Route: inline. commit: _pending_
-- [ ] T5 (S5, S6, S7) CI, toolchain and cask. Risk: item 5. Route: inline. commit: _pending_
-- [ ] T6 (S8) Task documents. Risk: none. Route: inline. commit: _pending_
+- [x] T1 (S1) Signature. Risk: item 2 (integrity of installed code), item 5 (release, new dependency `ed25519-dalek`). Route: inline. commit: 8a74938f
+- [x] T2 (S2) Downloads one at a time. Risk: item 4. Route: inline. commit: d407bd89
+- [x] T3 (S3) macOS display. Risk: none. Route: inline. commit: 36ed14ca
+- [x] T4 (S4) GNOME menu. Risk: none. Route: inline. commit: 765bc684
+- [x] T5 (S5, S6, S7) CI, toolchain and cask. Risk: item 5. Route: inline. commit: 56171a76
+- [x] T6 (S8) Task documents. Risk: none. Route: inline. commit: the one that adds this line
 
 ## Log
 - L1: «vamos con lo restante» (2026-12-29), answering the list of what was missing compared with the audit.
+- L2: 2026-12-29, decision: reuse the Sparkle key instead of asking the user for a new one. It already protects macOS updates and lives in the same secret, so a second key would add a step without a real gain; the cost is that losing it affects every platform (documented in `docs/RELEASING.md`).
+- L3: 2026-12-29, checks: Rust tests, fmt and clippy; `clippy` of `ceibo-core` for Windows; release script tests; extension tests 63/63; `swift build` with the documented Sparkle override; `brew style`. Without the signature check the new test fails. Swift tests run only in CI. Not run anywhere: the signing step with the real secret, the failed-release issue and the cask install (the same `postflight_steps` block works in ceibo-shot); nor a real GNOME or a second display.
