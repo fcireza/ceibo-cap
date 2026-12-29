@@ -211,7 +211,7 @@ cd Source/Desktop && cargo build --release -p ceibo-app && ./target/release/ceib
 
 ### Extensión de GNOME
 
-Necesita `ffmpeg` y el binario `ceibo-app` de Linux (el de arriba) en el `PATH` o en `~/.local/bin`, por ejemplo `install -Dm755 ceibo-0.9.0-linux-x86_64/ceibo-app ~/.local/bin/ceibo-app`. Graba solo en X11.
+Necesita `ffmpeg` y el binario `ceibo-app` de Linux (el de arriba) en el `PATH` o en `~/.local/bin`, por ejemplo `install -Dm755 ceibo-0.9.0-linux-x86_64/ceibo-app ~/.local/bin/ceibo-app`. Graba en X11; en Wayland (la única sesión de GNOME 50 en adelante) solo con la [captura experimental](#funciones-experimentales) activada.
 
 Con el `.zip` de Releases:
 

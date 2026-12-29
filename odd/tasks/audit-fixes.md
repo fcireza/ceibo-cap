@@ -18,11 +18,14 @@ Every S# is derived from the audit report the user approved with L1 and L2, not 
 Parity: macOS needs none of S4-S9 (Sparkle verifies and installs, LaunchServices keeps one instance, UserDefaults is atomic); the GNOME extension is a single instance and only links to the download page.
 
 ## Tasks
-- [ ] T1 (S1, S2, S3, S10 for `Extensions/GNOME/README.md`) GNOME extension. Risk: none. Route: writer. commit: _pending_
-- [ ] T2 (S4, S5, S6, S7) Updater, `ceibo-core/src/updater.rs` and `ceibo-app/src/update_check.rs`. Risk: item 2 (installs downloaded code). Route: writer. commit: _pending_
-- [ ] T3 (S8, S9) Single instance and atomic settings. Risk: item 1 (rewrites the stored settings). Route: same writer as T2, after it. commit: _pending_
-- [ ] T4 (S10, docs of S5-S8) `README.en.md`, `docs/`. Risk: none. Route: inline. commit: _pending_
+- [x] T1 (S1, S2, S3, S10 for `Extensions/GNOME/README.md`) GNOME extension. Risk: none. Route: writer. commit: 13f65fb1
+- [x] T2 (S4, S5, S6, S7) Updater, `ceibo-core/src/updater.rs` and `ceibo-app/src/update_check.rs`. Risk: item 2 (installs downloaded code). Route: writer. commit: 36d6c903
+- [x] T3 (S8, S9) Single instance and atomic settings. Risk: item 1 (rewrites the stored settings). Route: same writer as T2, after it. commit: f0684875
+- [x] T4 (S10, docs of S5-S8) `README.en.md`, `docs/`. Risk: none. Route: inline. commit: the one that adds this line
 
 ## Log
 - L1: «arranca con la implementacion» (2026-12-29), approving the audit report and its order: GNOME (1, 2, 4), updater (3, 5, 6, 7), single instance and settings (9, 10) plus docs (11); signature (8) apart.
 - L2: «sigue» (2026-12-29), after a session cut before anything was written.
+- L3: 2026-12-29, checks: Rust workspace tests, fmt and clippy green on macOS (`arch -arm64`, the shell runs under Rosetta); extension tests 61/61. The real `windows_script` was run with PowerShell 7 on Linux (Docker): success, corrupt zip, package without the binary and read-only install folder behave as S6. Not verified: real Windows (Windows PowerShell 5.1), real Linux, any real GNOME Shell; the code was not compiled for Windows or Linux (CI does it on the PR).
+- L4: 2026-12-29, native assess of T1 was unavailable: «untracked files require an explicit declaration» (`.agents/`, `.claude/`, `skills-lock.json`, not part of this work).
+- L5: 2026-12-29, left open: on GNOME 50+ the refusal message still says «iniciá sesión con X11», which is impossible there; clicking «Actualizar a X» during the automatic background download uses the same folder and one of the two can fail with a notice (the hash check still applies).
