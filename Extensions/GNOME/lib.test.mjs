@@ -64,7 +64,7 @@ test('menuVisibility: recording hides targets, audio switches and the update ite
 test('recordingSupport: Wayland no puede grabar y explica por qué', () => {
     assert.deepEqual(recordingSupport(true), {
         allowed: false,
-        reason: 'La captura en Wayland todavía no está disponible; iniciá sesión con X11.',
+        reason: 'En Wayland la captura es experimental: activala en Ajustes → Experimental, o iniciá sesión con X11 si tu sistema lo ofrece.',
     });
 });
 
@@ -73,7 +73,7 @@ test('recordingSupport: X11 puede grabar y no hay motivo', () => {
 });
 
 test('recordingSupport: Wayland sin el ajuste experimental sigue rechazando con el mismo texto', () => {
-    const refusal = {allowed: false, reason: 'La captura en Wayland todavía no está disponible; iniciá sesión con X11.'};
+    const refusal = {allowed: false, reason: 'En Wayland la captura es experimental: activala en Ajustes → Experimental, o iniciá sesión con X11 si tu sistema lo ofrece.'};
     for (const flag of [undefined, false, null, 'true', 1, 'si'])
         assert.deepEqual(recordingSupport(true, flag), refusal, String(flag));
     assert.deepEqual(recordingSupport(true), refusal);

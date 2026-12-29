@@ -9,7 +9,7 @@ use std::path::Path;
 use std::process::{Command, Output, Stdio};
 
 const REFUSAL: &str =
-    "Error: La captura en Wayland todavía no está disponible; iniciá sesión con X11.\n";
+    "Error: En Wayland la captura es experimental: activala en Ajustes → Experimental, o iniciá sesión con X11 si tu sistema lo ofrece.\n";
 
 /// Ejecutable falso `name` en `bin` (sin carrera ETXTBSY: lo crea `cp`, otro proceso).
 fn stub(bin: &Path, name: &str, body: &str) {

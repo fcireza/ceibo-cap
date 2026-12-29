@@ -114,7 +114,7 @@ export function recordingSupport(isWayland, experimental = false) {
     if (isWayland && experimental === true)
         return {allowed: true, reason: null, portal: true};
     if (isWayland)
-        return {allowed: false, reason: 'La captura en Wayland todavía no está disponible; iniciá sesión con X11.'};
+        return {allowed: false, reason: 'En Wayland la captura es experimental: activala en Ajustes → Experimental, o iniciá sesión con X11 si tu sistema lo ofrece.'};
     return {allowed: true, reason: null};
 }
 

@@ -686,7 +686,7 @@ fn record_refuses_on_wayland_with_the_gnome_message() {
         .expect("run ceibo-app");
     assert_eq!(o.status.code(), Some(1));
     assert!(err(&o)
-        .contains("La captura en Wayland todavía no está disponible; iniciá sesión con X11."));
+        .contains("En Wayland la captura es experimental: activala en Ajustes → Experimental, o iniciá sesión con X11 si tu sistema lo ofrece."));
     assert_eq!(out(&o), "");
     assert!(!target.exists());
 }

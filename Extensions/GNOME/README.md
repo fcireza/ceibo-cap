@@ -4,9 +4,9 @@
 > **Ajustes → Experimental** or with `ceibo-app settings set experimental true`: the extension then delegates to
 > `ceibo-app record`, which records through xdg-desktop-portal + PipeWire + GStreamer, and the system picker chooses
 > what to record. Without it, on Wayland sessions the recording menu items are disabled, a non-clickable item says
-> why, and every attempt to record (menu or shortcut) shows «La captura en Wayland todavía no está disponible;
-> iniciá sesión con X11.». GNOME 50 and later only have Wayland sessions, so there the extension records only with
-> the experimental option.
+> why, and every attempt to record (menu or shortcut) shows «En Wayland la captura es experimental:
+> activala en Ajustes → Experimental, o iniciá sesión con X11 si tu sistema lo ofrece.». GNOME 50 and later only have
+> Wayland sessions, so there the extension records only with the experimental option.
 
 Native top-bar indicator for the Ceibo Cap screen recorder. GNOME hides classic tray icons, and an
 extension can tell the buttons apart: **left click** starts/stops recording, **right click** opens
