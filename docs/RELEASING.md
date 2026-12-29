@@ -147,6 +147,19 @@ both are current. Checksums come from `SHA256SUMS`. Checks do not run on bot PRs
 bypass. To preview offline: `./Builds/release/update-brew.sh apply <v> <SHA256SUMS file> <checkout>`
 (it edits the files under `<checkout>`).
 
+## Signed checksums (Windows and Linux updates)
+
+The publish job signs `SHA256SUMS` with `Builds/release/sign-checksums.sh` and publishes `SHA256SUMS.sig`
+(base64 Ed25519). It uses the Sparkle key pair: the `SPARKLE_ED_PRIVATE_KEY` secret and `SUPublicEDKey` in
+`Source/macOS/Info.plist`, which the updater carries as `RELEASE_PUBLIC_KEY`
+(`Source/Desktop/crates/ceibo-core/src/updater.rs`; a test keeps both equal). The Windows and Linux updater
+installs nothing from a release whose signature is missing or invalid, so:
+
+- the release fails if the signature does not verify against the public key;
+- never edit `SHA256SUMS` of a published release by hand: publish a new version instead;
+- losing or replacing the private key cuts off updates on **every** platform: installed copies only trust the
+  old key and need a manual install. Keep the backup safe.
+
 ## Appcast gate (Sparkle updates, offline)
 
 The publish job runs `Builds/release/check-appcast.sh <appcast.xml> <dmg> <public-key> <previous-build|->`

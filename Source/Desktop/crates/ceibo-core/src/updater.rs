@@ -1,7 +1,8 @@
 //! Instalar una versión nueva en Windows y Linux: descarga el paquete del release desde
 //! `https://github.com/<repo>/releases/download/v<versión>/` con `curl` (o PowerShell en Windows, ver
-//! [`crate::update::SystemHttp`]), sin sesión ni `gh`, verifica su SHA-256 contra `SHA256SUMS` y deja un script auxiliar que espera a que el programa termine,
-//! reemplaza `ceibo-app` y, si se pide, vuelve a abrir la app.
+//! [`crate::update::SystemHttp`]), sin sesión ni `gh`, verifica la firma de `SHA256SUMS` y el
+//! SHA-256 del paquete, y deja un script auxiliar que espera a que el programa termine, reemplaza
+//! `ceibo-app` y, si se pide, vuelve a abrir la app.
 //!
 //! Lo puro (nombres, sumas, scripts) se prueba aparte; descargar y lanzar el script hacen E/S.
 
@@ -46,6 +47,24 @@ pub fn expected_hash(sums: &str, name: &str) -> Option<String> {
         let file = it.next()?.trim_start_matches('*');
         (file == name && hash.len() == 64).then(|| hash.to_ascii_lowercase())
     })
+}
+
+/// Clave pública de los releases: la misma que `SUPublicEDKey` de macOS (`Source/macOS/Info.plist`).
+/// La privada solo existe como secreto del repositorio.
+const RELEASE_PUBLIC_KEY: &str = "pOyzM8mH76ZX0ErkK2CaM8yewNNasf/E+693cqHUF7M=";
+
+/// `true` si `signature` (base64) es la firma Ed25519 de `data` con `public_key` (base64).
+fn signature_is_valid(data: &[u8], signature: &str, public_key: &str) -> bool {
+    use base64::{prelude::BASE64_STANDARD, Engine};
+    let decode = |s: &str| BASE64_STANDARD.decode(s.trim()).ok();
+    let key = decode(public_key)
+        .and_then(|k| k.try_into().ok())
+        .and_then(|k| ed25519_dalek::VerifyingKey::from_bytes(&k).ok());
+    let signature = decode(signature).and_then(|s| ed25519_dalek::Signature::from_slice(&s).ok());
+    match (key, signature) {
+        (Some(key), Some(signature)) => key.verify_strict(data, &signature).is_ok(),
+        _ => false,
+    }
 }
 
 pub fn sha256_hex(path: &Path) -> std::io::Result<String> {
@@ -228,7 +247,7 @@ fn install_dir_for(exe: &Path) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-/// Tope de `SHA256SUMS`.
+/// Tope de `SHA256SUMS` y de su firma.
 const MAX_SUMS_BYTES: u64 = 64 * 1024;
 /// Tope de un paquete del release.
 const MAX_ASSET_BYTES: u64 = 512 * 1024 * 1024;
@@ -245,14 +264,22 @@ fn http_error(e: HttpError, failed: String) -> String {
     }
 }
 
-/// Descarga el paquete de `version` y verifica su SHA-256. Devuelve la ruta del paquete.
+/// Descarga el paquete de `version` y verifica la firma del release y su SHA-256. Devuelve la ruta
+/// del paquete.
 pub fn download_and_verify(version: &str) -> Result<PathBuf, String> {
     let os = host_os().ok_or("este sistema se actualiza desde la app de macOS")?;
     let dir = download_dir()?;
-    download_and_verify_with(&SystemHttp::default(), version, os, package_arch(), &dir)
+    download_and_verify_with(
+        &SystemHttp::default(),
+        version,
+        os,
+        package_arch(),
+        &dir,
+        RELEASE_PUBLIC_KEY,
+    )
 }
 
-/// Como [`download_and_verify`], con la red y la carpeta inyectables. Solo escribe dentro de `dir`
+/// Como [`download_and_verify`], con la red, la carpeta y la clave pública inyectables. Solo escribe dentro de `dir`
 /// (que vacía antes); ante cualquier falla de verificación borra `dir` y no devuelve nada que instalar.
 pub fn download_and_verify_with(
     http: &dyn Http,
@@ -260,6 +287,7 @@ pub fn download_and_verify_with(
     os: Os,
     arch: &str,
     dir: &Path,
+    public_key: &str,
 ) -> Result<PathBuf, String> {
     if version.starts_with('v') || parse_version(version).is_none() {
         return Err(format!("versión inválida: {version}"));
@@ -273,7 +301,7 @@ pub fn download_and_verify_with(
     }
     std::fs::create_dir_all(dir)
         .map_err(|e| format!("no se pudo crear la carpeta de descarga: {e}"))?;
-    let result = fetch_and_check(http, version, &name, dir);
+    let result = fetch_and_check(http, version, &name, dir, public_key);
     if result.is_err() {
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -285,6 +313,7 @@ fn fetch_and_check(
     version: &str,
     name: &str,
     dir: &Path,
+    public_key: &str,
 ) -> Result<PathBuf, String> {
     let sums_path = dir.join("SHA256SUMS");
     http.get(
@@ -295,6 +324,18 @@ fn fetch_and_check(
     .map_err(|e| http_error(e, "el release no trae SHA256SUMS".to_string()))?;
     let sums = std::fs::read_to_string(&sums_path)
         .map_err(|_| "el release no trae SHA256SUMS".to_string())?;
+    // Las sumas solo valen si las firmó el release: vienen del mismo lugar que el paquete.
+    let sig_path = dir.join("SHA256SUMS.sig");
+    http.get(
+        &release_asset_url(version, "SHA256SUMS.sig"),
+        Some(&sig_path),
+        MAX_SUMS_BYTES,
+    )
+    .map_err(|e| http_error(e, "el release no trae la firma SHA256SUMS.sig".to_string()))?;
+    let signature = std::fs::read_to_string(&sig_path).unwrap_or_default();
+    if !signature_is_valid(sums.as_bytes(), &signature, public_key) {
+        return Err("la firma de SHA256SUMS no es válida: se descartó la descarga".to_string());
+    }
     let want = expected_hash(&sums, name).ok_or_else(|| format!("SHA256SUMS no lista {name}"))?;
     let asset = dir.join(name);
     http.get(
@@ -463,9 +504,25 @@ mod tests {
     const NAME: &str = "ceibo-1.2.3-linux-x86_64.tar.gz";
     const ABC: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 
+    /// Firma con una clave de prueba; devuelve (firma, clave pública), las dos en base64.
+    fn sign(data: &str) -> (String, String) {
+        use base64::{prelude::BASE64_STANDARD, Engine};
+        use ed25519_dalek::{Signer, SigningKey};
+        let key = SigningKey::from_bytes(&[7; 32]);
+        (
+            BASE64_STANDARD.encode(key.sign(data.as_bytes()).to_bytes()),
+            BASE64_STANDARD.encode(key.verifying_key().to_bytes()),
+        )
+    }
+
     fn fake(sums: Result<String, HttpError>, asset: Result<&str, HttpError>) -> Fake {
+        let signature = sign(sums.as_deref().unwrap_or_default()).0;
         Fake {
             files: vec![
+                (
+                    release_asset_url("1.2.3", "SHA256SUMS.sig"),
+                    Ok(signature.into_bytes()),
+                ),
                 (
                     release_asset_url("1.2.3", "SHA256SUMS"),
                     sums.map(String::into_bytes),
@@ -480,7 +537,7 @@ mod tests {
     }
 
     fn download(http: &Fake, version: &str, dir: &Path) -> Result<PathBuf, String> {
-        download_and_verify_with(http, version, Os::Linux, "x86_64", dir)
+        download_and_verify_with(http, version, Os::Linux, "x86_64", dir, &sign("").1)
     }
 
     #[test]
@@ -505,6 +562,7 @@ mod tests {
             *http.asked.borrow(),
             vec![
                 release_asset_url("1.2.3", "SHA256SUMS"),
+                release_asset_url("1.2.3", "SHA256SUMS.sig"),
                 release_asset_url("1.2.3", NAME)
             ]
         );
@@ -525,6 +583,44 @@ mod tests {
     }
 
     #[test]
+    fn an_unsigned_or_badly_signed_release_is_never_installed() {
+        let sums = format!("{ABC}  {NAME}\n");
+        let (good, _) = sign(&sums);
+        let missing = Err(HttpError::Failed("404".into()));
+        let invalid = "la firma de SHA256SUMS no es válida: se descartó la descarga";
+        for (signature, error) in [
+            (missing, "el release no trae la firma SHA256SUMS.sig"),
+            (Ok(sign("otras sumas").0.into_bytes()), invalid),
+            (Ok(good.as_bytes()[..40].to_vec()), invalid),
+            (Ok(b"no es base64".to_vec()), invalid),
+            (Ok(Vec::new()), invalid),
+        ] {
+            let d = tempfile::tempdir().expect("tmp");
+            let dir = d.path().join("u");
+            let mut http = fake(Ok(sums.clone()), Ok("abc"));
+            http.files[0].1 = signature;
+            assert_eq!(download(&http, "1.2.3", &dir), Err(error.to_string()));
+            assert!(!dir.exists(), "no queda nada para instalar");
+            let package = release_asset_url("1.2.3", NAME);
+            assert!(!http.asked.borrow().contains(&package), "no se descarga");
+        }
+        // Firmado, pero con otra clave que la de los releases.
+        assert!(!signature_is_valid(
+            sums.as_bytes(),
+            &good,
+            RELEASE_PUBLIC_KEY
+        ));
+    }
+
+    #[test]
+    fn the_release_key_is_the_one_sparkle_uses_on_macos() {
+        let plist = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../macOS/Info.plist");
+        let plist = std::fs::read_to_string(plist).expect("Info.plist");
+        let key = format!("<key>SUPublicEDKey</key><string>{RELEASE_PUBLIC_KEY}</string>");
+        assert!(plist.contains(&key));
+    }
+
+    #[test]
     fn a_missing_hash_line_fails_closed_without_downloading_the_package() {
         let d = tempfile::tempdir().expect("tmp");
         let dir = d.path().join("u");
@@ -534,7 +630,7 @@ mod tests {
             Err(format!("SHA256SUMS no lista {NAME}"))
         );
         assert!(!dir.exists());
-        assert_eq!(http.asked.borrow().len(), 1);
+        assert_eq!(http.asked.borrow().len(), 2);
     }
 
     #[test]
@@ -589,11 +685,12 @@ mod tests {
     fn system_download_uses_curl_with_output_inside_the_temp_dir() {
         let d = tempfile::tempdir().expect("tmp");
         let log = d.path().join("log");
+        let (signature, public_key) = sign(&format!("{ABC}  {NAME}\n"));
         // Toma `--output <ruta>` y la URL final; sirve SHA256SUMS o el paquete.
         let body = format!(
             "#!/bin/sh\nout=\nt=\nwhile [ $# -gt 0 ]; do case \"$1\" in --output) out=\"$2\"; shift;; --max-time|--speed-limit|--speed-time) t=\"$t $1 $2\"; shift;; esac; last=\"$1\"; shift; done\n\
              echo \"$out $last |$t\" >> '{log}'\n\
-             case \"$last\" in */SHA256SUMS) printf '{ABC}  {NAME}\\n' > \"$out\";; */{NAME}) printf abc > \"$out\";; *) exit 22;; esac\n",
+             case \"$last\" in */SHA256SUMS) printf '{ABC}  {NAME}\\n' > \"$out\";; */SHA256SUMS.sig) printf '{signature}' > \"$out\";; */{NAME}) printf abc > \"$out\";; *) exit 22;; esac\n",
             log = log.display()
         );
         let curl = crate::update::tests::script(d.path(), "curl", &body);
@@ -603,14 +700,15 @@ mod tests {
         };
         let dir = d.path().join("ceibo-update-1.2.3");
         let asset =
-            download_and_verify_with(&http, "1.2.3", Os::Linux, "x86_64", &dir).expect("ok");
+            download_and_verify_with(&http, "1.2.3", Os::Linux, "x86_64", &dir, &public_key)
+                .expect("ok");
         assert_eq!(asset, dir.join(NAME));
         let log = std::fs::read_to_string(&log).expect("log");
         for line in log.lines() {
             assert!(line.starts_with(&dir.display().to_string()), "{line}");
         }
-        assert_eq!(log.lines().count(), 2);
-        // SHA256SUMS: tope total corto; el paquete: corte por estancamiento y tope total amplio.
+        assert_eq!(log.lines().count(), 3);
+        // SHA256SUMS y su firma: tope total corto; el paquete: corte por estancamiento y tope total amplio.
         let lines: Vec<&str> = log.lines().collect();
         assert!(
             lines[0].ends_with("/SHA256SUMS | --max-time 30"),
@@ -618,11 +716,16 @@ mod tests {
             lines[0]
         );
         assert!(
-            lines[1].ends_with(&format!(
+            lines[1].ends_with("/SHA256SUMS.sig | --max-time 30"),
+            "{}",
+            lines[1]
+        );
+        assert!(
+            lines[2].ends_with(&format!(
                 "/{NAME} | --max-time 3600 --speed-limit 10240 --speed-time 60"
             )),
             "{}",
-            lines[1]
+            lines[2]
         );
     }
 

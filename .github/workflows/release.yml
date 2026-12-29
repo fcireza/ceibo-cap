@@ -282,7 +282,8 @@ jobs:
           if-no-files-found: error
 
   # Sparkle's generate_appcast is a macOS binary, so the appcast is built on macOS and handed to publish
-  # as the dist-appcast artifact (the publish job attaches every dist-*). The private key only exists here.
+  # as the dist-appcast artifact (the publish job attaches every dist-*). The private key is only used here and to
+  # sign SHA256SUMS in publish.
   appcast:
     needs: [prepare, build-macos]
     if: ${{ needs.prepare.outputs.release == 'true' }}
@@ -345,6 +346,13 @@ jobs:
           path: dist
       - name: Checksums (one .sha256 per asset and SHA256SUMS)
         run: ./Builds/release/release-checksums.sh dist
+      - name: Sign SHA256SUMS (the Windows and Linux updater requires SHA256SUMS.sig)
+        env:
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          pubkey=$(python3 -I -c 'import plistlib,sys; print(plistlib.load(open(sys.argv[1],"rb"))["SUPublicEDKey"])' Source/macOS/Info.plist)
+          ./Builds/release/sign-checksums.sh dist "$pubkey"
       - name: Release gate (expected assets present, checksums verify)
         env:
           VERSION: ${{ needs.prepare.outputs.version }}

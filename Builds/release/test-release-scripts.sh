@@ -3,10 +3,20 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+# Throwaway Ed25519 pair: prints "<base64 seed> <base64 public key>".
+read -r test_seed test_pub < <(node -e '
+const k = require("crypto").generateKeyPairSync("ed25519");
+const last32 = (key, type) => key.export({ format: "der", type }).subarray(-32).toString("base64");
+console.log(last32(k.privateKey, "pkcs8") + " " + last32(k.publicKey, "spki"));')
+# checksums <dir>: what the publish job does, checksums and then their signature.
+checksums() {
+  "$here/release-checksums.sh" "$1" >/dev/null
+  SPARKLE_ED_PRIVATE_KEY="$test_seed" "$here/sign-checksums.sh" "$1" "$test_pub" >/dev/null
+}
 d="$tmp/dist"; mkdir "$d"
 echo a > "$d/CeiboCap-1.2.3.dmg"; echo "<rss/>" > "$d/appcast.xml"; echo b > "$d/CeiboCap-1.2.3.dSYM.zip"; echo c > "$d/ceibo-1.2.3-linux-x86_64.tar.gz"
 echo e > "$d/ceibo-1.2.3-gnome-extension.zip"
-"$here/release-checksums.sh" "$d" >/dev/null
+checksums "$d"
 "$here/check-release-assets.sh" "$d" 1.2.3 --linux >/dev/null || { echo "gate failed on a complete release" >&2; exit 1; }
 # expect_fail <message fragment> <gate args...>: the gate must fail AND say why.
 expect_fail() {
@@ -23,25 +33,32 @@ expect_fail "does not verify" "$d" 1.2.3 --linux                                
 cp "$tmp/dmg.orig" "$d/CeiboCap-1.2.3.dmg"
 rm "$d/CeiboCap-1.2.3.dmg.sha256"
 expect_fail "missing checksum file: CeiboCap-1.2.3.dmg.sha256" "$d" 1.2.3 --linux
-"$here/release-checksums.sh" "$d" >/dev/null
+checksums "$d"
 rm "$d/CeiboCap-1.2.3.dSYM.zip"
-"$here/release-checksums.sh" "$d" >/dev/null                                      # checksums are fresh: only the dSYM is missing
+checksums "$d"                                      # checksums are fresh: only the dSYM is missing
 expect_fail "missing or empty asset: CeiboCap-1.2.3.dSYM.zip" "$d" 1.2.3 --linux
 rm "$d/SHA256SUMS"
 expect_fail "missing SHA256SUMS" "$d" 1.2.3 --linux
+checksums "$d"; rm "$d/SHA256SUMS.sig"
+expect_fail "missing SHA256SUMS.sig" "$d" 1.2.3 --linux
+# Signing: no key or a key that is not the published one fails and leaves no signature.
+if SPARKLE_ED_PRIVATE_KEY= "$here/sign-checksums.sh" "$d" "$test_pub" >/dev/null 2>&1; then echo "sign-checksums.sh should fail without a key" >&2; exit 1; fi
+if out="$(SPARKLE_ED_PRIVATE_KEY="$test_seed" "$here/sign-checksums.sh" "$d" "pOyzM8mH76ZX0ErkK2CaM8yewNNasf/E+693cqHUF7M=" 2>&1)"; then echo "sign-checksums.sh should fail with another key" >&2; exit 1; fi
+case "$out" in *"does not verify against the public key"*) ;; *) echo "sign-checksums.sh failed for the wrong reason: $out" >&2; exit 1 ;; esac
+[ ! -e "$d/SHA256SUMS.sig" ] || { echo "sign-checksums.sh left a bad signature" >&2; exit 1; }
 rm "$d/appcast.xml"
-"$here/release-checksums.sh" "$d" >/dev/null
+checksums "$d"
 expect_fail "missing or empty asset: appcast.xml" "$d" 1.2.3 --linux
 echo "<rss/>" > "$d/appcast.xml"
-"$here/release-checksums.sh" "$d" >/dev/null
+checksums "$d"
 # A stray hidden file: the checksum script must include it (so everything else verifies) and the gate must flag it.
 cp "$tmp/dmg.orig" "$d/CeiboCap-1.2.3.dSYM.zip"      # any content works for the restored dSYM
 echo h > "$d/.hidden"
-"$here/release-checksums.sh" "$d" >/dev/null
+checksums "$d"
 [ -s "$d/.hidden.sha256" ] || { echo "release-checksums.sh skipped a hidden file" >&2; exit 1; }
 grep -q "  .hidden\$" "$d/SHA256SUMS" || { echo "SHA256SUMS does not list the hidden file" >&2; exit 1; }
 expect_fail "unexpected asset: .hidden" "$d" 1.2.3 --linux
-rm "$d/.hidden" "$d/.hidden.sha256"; "$here/release-checksums.sh" "$d" >/dev/null
+rm "$d/.hidden" "$d/.hidden.sha256"; checksums "$d"
 "$here/check-release-assets.sh" "$d" 1.2.3 --linux >/dev/null || { echo "gate failed on a complete release (dotglob regression)" >&2; exit 1; }
 
 # --- more behaviors -------------------------------------------------------------------------
@@ -49,15 +66,15 @@ w="$tmp/win"; mkdir "$w"
 echo a > "$w/CeiboCap-2.0.0.dmg"; echo "<rss/>" > "$w/appcast.xml"; echo b > "$w/CeiboCap-2.0.0.dSYM.zip"
 echo l > "$w/ceibo-2.0.0-linux-x86_64.tar.gz"; echo e > "$w/ceibo-2.0.0-gnome-extension.zip"
 echo w > "$w/ceibo-2.0.0-windows-x86_64.zip"
-"$here/release-checksums.sh" "$w" >/dev/null
+checksums "$w"
 "$here/check-release-assets.sh" "$w" 2.0.0 --linux --windows >/dev/null || { echo "gate failed on a complete linux+windows release" >&2; exit 1; }
 
 : > "$w/CeiboCap-2.0.0.dSYM.zip"                    # a zero-byte asset is not an asset
-"$here/release-checksums.sh" "$w" >/dev/null
+checksums "$w"
 expect_fail "missing or empty asset: CeiboCap-2.0.0.dSYM.zip" "$w" 2.0.0 --linux --windows
 
 # A name that only matches SHA256SUMS as a regex (dots) must not count as listed.
-echo b > "$w/CeiboCap-2.0.0.dSYM.zip"; "$here/release-checksums.sh" "$w" >/dev/null
+echo b > "$w/CeiboCap-2.0.0.dSYM.zip"; checksums "$w"
 sed -i.bak 's/ceibo-2.0.0-gnome-extension.zip/ceibo-2.0.0-gnome_extension.zip/' "$w/SHA256SUMS"; rm "$w/SHA256SUMS.bak"
 expect_fail "ceibo-2.0.0-gnome-extension.zip is not listed" "$w" 2.0.0 --linux --windows
 
@@ -69,21 +86,21 @@ if "$here/release-checksums.sh" "$tmp/empty" >/dev/null 2>&1; then echo "release
 a="$tmp/arm"; mkdir "$a"
 echo a > "$a/CeiboCap-3.0.0.dmg"; echo "<rss/>" > "$a/appcast.xml"; echo b > "$a/CeiboCap-3.0.0.dSYM.zip"
 echo r > "$a/ceibo-3.0.0-linux-aarch64.tar.gz"
-"$here/release-checksums.sh" "$a" >/dev/null
+checksums "$a"
 [ -s "$a/ceibo-3.0.0-linux-aarch64.tar.gz.sha256" ] && grep -q '  ceibo-3.0.0-linux-aarch64.tar.gz$' "$a/SHA256SUMS" \
   || { echo "release-checksums.sh did not checksum the aarch64 tarball" >&2; exit 1; }
 "$here/check-release-assets.sh" "$a" 3.0.0 --linux-arm >/dev/null || { echo "gate failed on a complete arm-only release" >&2; exit 1; }
 expect_fail "unexpected asset: ceibo-3.0.0-linux-aarch64.tar.gz" "$a" 3.0.0              # arm file while BUILD_LINUX_ARM is off
 expect_fail "no asset matching ceibo-3.0.0-gnome-extension.zip" "$a" 3.0.0 --linux --linux-arm
 # --linux expects exactly the x86_64 package: an aarch64 one never stands in for it.
-echo e > "$a/ceibo-3.0.0-gnome-extension.zip"; "$here/release-checksums.sh" "$a" >/dev/null
+echo e > "$a/ceibo-3.0.0-gnome-extension.zip"; checksums "$a"
 expect_fail "no asset matching ceibo-3.0.0-linux-x86_64.tar.gz" "$a" 3.0.0 --linux --linux-arm   # only aarch64 present
 expect_fail "no asset matching ceibo-3.0.0-linux-x86_64.tar.gz" "$a" 3.0.0 --linux               # --linux alone, only aarch64
 echo l > "$a/ceibo-3.0.0-linux-x86_64.tar.gz"
-"$here/release-checksums.sh" "$a" >/dev/null
+checksums "$a"
 out="$("$here/check-release-assets.sh" "$a" 3.0.0 --linux --linux-arm)" || { echo "gate failed on a complete linux+arm release" >&2; exit 1; }
 [ "$out" = "release gate: 6 expected assets present and verified." ] || { echo "linux+arm: wrong asset count: $out" >&2; exit 1; }
-rm "$a/ceibo-3.0.0-linux-aarch64.tar.gz"; "$here/release-checksums.sh" "$a" >/dev/null
+rm "$a/ceibo-3.0.0-linux-aarch64.tar.gz"; checksums "$a"
 expect_fail "no asset matching ceibo-3.0.0-linux-aarch64.tar.gz" "$a" 3.0.0 --linux --linux-arm   # enabled, asset missing (only x86_64)
 "$here/check-release-assets.sh" "$a" 3.0.0 --linux >/dev/null || { echo "gate failed on linux without arm" >&2; exit 1; }
 expect_fail "usage: check-release-assets.sh <dist-dir> <version> [--linux] [--linux-arm] [--windows]" ""

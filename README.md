@@ -121,7 +121,7 @@ Cada sistema tiene más de una forma de instalarse. Con Homebrew: en macOS se in
 | **Linux (X11)** | Sí, fórmula (`brew install ceibo-cap`, x86_64; nueva, sin probar en una máquina real) | `ceibo-<versión>-linux-x86_64.tar.gz` | `./Builds/linux/build.sh` o `cargo` |
 | **Extensión de GNOME** | Viene con la fórmula de Linux; la instalás vos con `ceibo-gnome-extension` | `ceibo-<versión>-gnome-extension.zip` | `./Extensions/GNOME/install.sh` |
 
-Cada versión trae además un `.sha256` por archivo, `SHA256SUMS` (las sumas de todos), `appcast.xml` (las actualizaciones automáticas de macOS) y un `CeiboCap-<versión>.dSYM.zip` (símbolos de depuración de macOS); esos no hace falta bajarlos. En los ejemplos, cambiá `0.9.0` por la versión que bajes.
+Cada versión trae además un `.sha256` por archivo, `SHA256SUMS` (las sumas de todos) y su firma `SHA256SUMS.sig` (la verifica el actualizador de Windows y Linux), `appcast.xml` (las actualizaciones automáticas de macOS) y un `CeiboCap-<versión>.dSYM.zip` (símbolos de depuración de macOS); esos no hace falta bajarlos. En los ejemplos, cambiá `0.9.0` por la versión que bajes.
 
 **Verificar una descarga.** Bajá `SHA256SUMS` a la misma carpeta y:
 
