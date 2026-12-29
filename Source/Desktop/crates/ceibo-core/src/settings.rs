@@ -192,6 +192,10 @@ impl Settings {
                     .map(|to| path.parent().unwrap_or_else(|| Path::new("")).join(to))
             })
             .unwrap_or_else(|_| path.to_path_buf());
+        // Renombrar pisaría un archivo que el usuario protegió como de solo lectura.
+        if std::fs::metadata(&target).is_ok_and(|m| m.permissions().readonly()) {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
         if let Some(dir) = target.parent() {
             std::fs::create_dir_all(dir)?;
         }
@@ -332,6 +336,20 @@ mod tests {
         let result = Settings::default().save(&path);
         mode(0o700).expect("rw");
         assert!(result.is_err());
+        assert_eq!(std::fs::read_to_string(&path).expect("read"), "anterior");
+        assert_eq!(names(dir.path()), ["s.json"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_read_only_settings_file_is_not_overwritten() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tmp();
+        let path = dir.path().join("s.json");
+        std::fs::write(&path, "anterior").expect("write");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o400)).expect("mode");
+        let err = Settings::default().save(&path).expect_err("solo lectura");
+        assert_eq!(err.kind(), io::ErrorKind::PermissionDenied);
         assert_eq!(std::fs::read_to_string(&path).expect("read"), "anterior");
         assert_eq!(names(dir.path()), ["s.json"]);
     }
