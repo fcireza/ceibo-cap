@@ -8,6 +8,8 @@ use crate::{notify, tray, AppState};
 use ceibo_core::settings::Settings;
 use ceibo_core::update::{available_update, current_version, Release};
 use ceibo_core::updater;
+use std::path::PathBuf;
+use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
 
@@ -65,7 +67,11 @@ pub fn install_now(app: &AppHandle) {
             "Ceibo Cap",
             &format!("Descargando la versión {}…", release.version),
         );
-        let result = updater::download_and_verify(&release.version).and_then(|asset| {
+        let state = app.state::<AppState>();
+        let result = download_discarding_staged(&state.staged, || {
+            updater::download_and_verify(&release.version)
+        })
+        .and_then(|asset| {
             let exe = std::env::current_exe().map_err(|e| e.to_string())?;
             updater::spawn_apply(&asset, std::process::id(), Some(&exe))
         });
@@ -179,28 +185,46 @@ fn stage_automatic(app: &AppHandle, r: &Release, settings: &Settings) {
     if !settings.auto_update {
         return;
     }
-    let already = app
-        .state::<AppState>()
-        .staged
-        .lock()
-        .map(|s| s.is_some())
-        .unwrap_or(true);
-    if already {
-        return;
-    }
-    match updater::install_dir().and_then(|_| updater::download_and_verify(&r.version)) {
-        Ok(asset) => {
-            if let Ok(mut s) = app.state::<AppState>().staged.lock() {
-                *s = Some(asset);
-            }
-            notify::info(
-                app,
-                "Ceibo Cap",
-                &format!("La versión {} se instalará al cerrar la app.", r.version),
-            );
-        }
+    let staged = stage_once(&app.state::<AppState>().staged, || {
+        updater::install_dir().and_then(|_| updater::download_and_verify(&r.version))
+    });
+    match staged {
+        Ok(true) => notify::info(
+            app,
+            "Ceibo Cap",
+            &format!("La versión {} se instalará al cerrar la app.", r.version),
+        ),
+        Ok(false) => {}
         Err(e) => eprintln!("ceibo: no se pudo preparar la actualización automática: {e}"),
     }
+}
+
+/// Descarga y deja listo el paquete, salvo que ya haya uno: volver a descargar vaciaría la carpeta
+/// donde está. Devuelve si dejó uno nuevo.
+fn stage_once(
+    staged: &Mutex<Option<PathBuf>>,
+    download: impl FnOnce() -> Result<PathBuf, String>,
+) -> Result<bool, String> {
+    if staged.lock().map(|s| s.is_some()).unwrap_or(true) {
+        return Ok(false);
+    }
+    let asset = download()?;
+    if let Ok(mut s) = staged.lock() {
+        *s = Some(asset);
+    }
+    Ok(true)
+}
+
+/// Descarga para instalar ya. Antes olvida el paquete que estuviera listo: la descarga vacía su
+/// carpeta y, si falla, al cerrar la app no queda nada que instalar.
+fn download_discarding_staged(
+    staged: &Mutex<Option<PathBuf>>,
+    download: impl FnOnce() -> Result<PathBuf, String>,
+) -> Result<PathBuf, String> {
+    if let Ok(mut s) = staged.lock() {
+        *s = None;
+    }
+    download()
 }
 
 #[cfg(test)]
@@ -221,5 +245,28 @@ mod tests {
     #[test]
     fn an_already_announced_version_is_staged_again_without_a_notice() {
         assert_eq!(run("1.2.3"), (false, false, true));
+    }
+
+    #[test]
+    fn a_staged_package_is_kept_and_only_a_failure_is_retried() {
+        let staged = Mutex::new(None);
+        assert!(stage_once(&staged, || Err("sin red".into())).is_err());
+        assert_eq!(stage_once(&staged, || Ok("a".into())), Ok(true));
+        assert_eq!(
+            stage_once(&staged, || panic!("no se vuelve a descargar")),
+            Ok(false)
+        );
+        assert_eq!(*staged.lock().expect("staged"), Some("a".into()));
+    }
+
+    #[test]
+    fn installing_now_forgets_the_staged_package_before_downloading() {
+        let staged = Mutex::new(Some(PathBuf::from("a")));
+        let result = download_discarding_staged(&staged, || {
+            assert_eq!(*staged.lock().expect("staged"), None);
+            Err("sin red".into())
+        });
+        assert_eq!(result, Err("sin red".into()));
+        assert_eq!(*staged.lock().expect("staged"), None);
     }
 }
