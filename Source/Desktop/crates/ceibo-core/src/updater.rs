@@ -138,6 +138,8 @@ pub fn linux_script(
 /// Script auxiliar para Windows (PowerShell). Un `.exe` en uso no se puede pisar ni borrar, pero sí
 /// renombrar: el viejo se aparta con un nombre único y se borra cuando se pueda. La marca guarda el
 /// error. Empieza con BOM: sin él PowerShell 5.1 lo lee como ANSI y rompe las rutas con acentos.
+/// Usa solo los módulos propios: abierta desde PowerShell 7, la app hereda los de esa versión y
+/// `Expand-Archive` fallaría.
 pub fn windows_script(
     asset: &Path,
     install_dir: &Path,
@@ -158,6 +160,7 @@ pub fn windows_script(
         .unwrap_or_default();
     format!(
         "\u{feff}$ErrorActionPreference = 'Stop'\r\n\
+         $env:PSModulePath = Join-Path $PSHOME 'Modules'\r\n\
          Wait-Process -Id {pid} -ErrorAction SilentlyContinue\r\n\
          $t = Join-Path $env:TEMP ('ceibo-update-' + [guid]::NewGuid())\r\n\
          $exe = Join-Path {dir} 'ceibo-app.exe'\r\n\
@@ -780,7 +783,7 @@ mod tests {
                 std::fs::write(pkg.join(name), "new-app").expect("w");
                 let zip = root.join("zip.ps1");
                 let body = format!(
-                    "\u{feff}$ErrorActionPreference = 'Stop'\r\nCompress-Archive -LiteralPath {} -DestinationPath {}\r\n",
+                    "\u{feff}$ErrorActionPreference = 'Stop'\r\n$env:PSModulePath = Join-Path $PSHOME 'Modules'\r\nCompress-Archive -LiteralPath {} -DestinationPath {}\r\n",
                     ps_quote(&pkg.display().to_string()),
                     ps_quote(&asset.display().to_string())
                 );
