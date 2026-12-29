@@ -76,11 +76,25 @@ pub fn install_now(app: &AppHandle) {
             updater::download_and_verify(&release.version)
         })
         .and_then(|asset| {
+            // Mientras descargaba se pudo empezar a grabar: salir ahora cortaría la grabación.
+            let Some(asset) =
+                install_unless_recording(&state.staged, asset, || !crate::recorder::is_idle(&app))
+            else {
+                return Ok(false);
+            };
             let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-            updater::spawn_apply(&asset, std::process::id(), Some(&exe))
+            updater::spawn_apply(&asset, std::process::id(), Some(&exe)).map(|()| true)
         });
         match result {
-            Ok(()) => {
+            Ok(false) => notify::info(
+                &app,
+                "Ceibo Cap",
+                &format!(
+                    "Estás grabando: la versión {} se instalará al cerrar la app.",
+                    release.version
+                ),
+            ),
+            Ok(true) => {
                 // Lo ya descargado para el cierre automático queda reemplazado por esta instalación.
                 if let Ok(mut s) = app.state::<AppState>().staged.lock() {
                     *s = None;
@@ -250,6 +264,21 @@ fn package_to_install(
     }
 }
 
+/// El paquete para instalar ya; `None` si se está grabando: entonces queda listo para el cierre.
+fn install_unless_recording(
+    staged: &Mutex<Option<PathBuf>>,
+    asset: PathBuf,
+    recording: impl FnOnce() -> bool,
+) -> Option<PathBuf> {
+    if !recording() {
+        return Some(asset);
+    }
+    if let Ok(mut s) = staged.lock() {
+        *s = Some(asset);
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -309,6 +338,18 @@ mod tests {
         std::fs::remove_file(&package).expect("rm");
         let staged = Mutex::new(Some(package));
         assert_eq!(package_to_install(&staged, "1.2.3", fresh), fresh());
+    }
+
+    #[test]
+    fn a_recording_started_during_the_download_leaves_the_package_for_the_exit() {
+        let staged = Mutex::new(None);
+        let package = PathBuf::from("a");
+        let now = install_unless_recording(&staged, package.clone(), || false);
+        assert_eq!(now, Some(package.clone()));
+        assert_eq!(*staged.lock().expect("staged"), None);
+        let now = install_unless_recording(&staged, package.clone(), || true);
+        assert_eq!(now, None);
+        assert_eq!(*staged.lock().expect("staged"), Some(package));
     }
 
     #[test]
