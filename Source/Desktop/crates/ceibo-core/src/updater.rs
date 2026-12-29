@@ -67,10 +67,43 @@ fn ps_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "''"))
 }
 
+/// Carpeta propia del usuario (nunca `/tmp`, que es compartida) para descargas y la marca de falla.
+fn cache_dir() -> Result<PathBuf, String> {
+    dirs::cache_dir()
+        .map(|d| d.join("ceibo"))
+        .ok_or_else(|| "no se encontró la carpeta de caché".to_string())
+}
+
+/// Una sola carpeta para todas las versiones: cada descarga la vacía y no se acumulan restos.
+fn download_dir() -> Result<PathBuf, String> {
+    Ok(cache_dir()?.join("update"))
+}
+
+/// Marca que deja el script auxiliar cuando no pudo instalar.
+fn failed_marker_path() -> Result<PathBuf, String> {
+    Ok(cache_dir()?.join("update-failed"))
+}
+
+/// Si la última instalación falló. Borra la marca: el aviso sale una sola vez.
+pub fn take_failed_update() -> bool {
+    failed_marker_path().is_ok_and(|p| take_marker(&p))
+}
+
+fn take_marker(path: &Path) -> bool {
+    std::fs::remove_file(path).is_ok()
+}
+
 /// Script auxiliar para Linux: espera al proceso, reemplaza los binarios y reabre si corresponde.
-pub fn linux_script(asset: &Path, install_dir: &Path, pid: u32, relaunch: Option<&Path>) -> String {
+pub fn linux_script(
+    asset: &Path,
+    install_dir: &Path,
+    marker: &Path,
+    pid: u32,
+    relaunch: Option<&Path>,
+) -> String {
     let asset = sh_quote(&asset.display().to_string());
     let dir = sh_quote(&install_dir.display().to_string());
+    let marker = sh_quote(&marker.display().to_string());
     let relaunch = relaunch
         .map(|p| {
             format!(
@@ -81,15 +114,15 @@ pub fn linux_script(asset: &Path, install_dir: &Path, pid: u32, relaunch: Option
         .unwrap_or_default();
     format!(
         "#!/bin/sh\nwhile kill -0 {pid} 2>/dev/null; do sleep 0.5; done\n\
-         T=$(mktemp -d) || exit 1\n\
-         tar -xzf {asset} -C \"$T\" || exit 1\n\
          DIR={dir}\n\
-         for f in ceibo-app; do\n\
-         \x20 SRC=$(find \"$T\" -type f -name \"$f\" | head -n 1)\n\
-         \x20 [ -n \"$SRC\" ] || continue\n\
-         \x20 cp \"$SRC\" \"$DIR/$f.new\" && chmod 755 \"$DIR/$f.new\" && mv -f \"$DIR/$f.new\" \"$DIR/$f\"\n\
-         done\n\
-         rm -rf \"$T\" {asset}\n\
+         OK=\n\
+         T=$(mktemp -d) && tar -xzf {asset} -C \"$T\" \\\n\
+         \x20 && SRC=$(find \"$T\" -type f -name ceibo-app | head -n 1) && [ -n \"$SRC\" ] \\\n\
+         \x20 && cp \"$SRC\" \"$DIR/ceibo-app.new\" && chmod 755 \"$DIR/ceibo-app.new\" \\\n\
+         \x20 && mv -f \"$DIR/ceibo-app.new\" \"$DIR/ceibo-app\" && OK=1\n\
+         [ -n \"$OK\" ] || {{ rm -f \"$DIR/ceibo-app.new\"; echo failed > {marker}; }}\n\
+         [ -z \"$T\" ] || rm -rf \"$T\"\n\
+         rm -f {asset}\n\
          {relaunch}"
     )
 }
@@ -98,11 +131,13 @@ pub fn linux_script(asset: &Path, install_dir: &Path, pid: u32, relaunch: Option
 pub fn windows_script(
     asset: &Path,
     install_dir: &Path,
+    marker: &Path,
     pid: u32,
     relaunch: Option<&Path>,
 ) -> String {
     let asset = ps_quote(&asset.display().to_string());
     let dir = ps_quote(&install_dir.display().to_string());
+    let marker = ps_quote(&marker.display().to_string());
     let relaunch = relaunch
         .map(|p| {
             format!(
@@ -115,10 +150,16 @@ pub fn windows_script(
         "$ErrorActionPreference = 'Stop'\r\n\
          Wait-Process -Id {pid} -ErrorAction SilentlyContinue\r\n\
          $t = Join-Path $env:TEMP ('ceibo-update-' + [guid]::NewGuid())\r\n\
-         Expand-Archive -LiteralPath {asset} -DestinationPath $t\r\n\
-         foreach ($f in 'ceibo-app.exe') {{\r\n\
-         \x20 $src = Get-ChildItem -Path $t -Recurse -Filter $f | Select-Object -First 1\r\n\
-         \x20 if ($src) {{ Copy-Item -LiteralPath $src.FullName -Destination {dir} -Force }}\r\n\
+         $new = Join-Path {dir} 'ceibo-app.exe.new'\r\n\
+         try {{\r\n\
+         \x20 Expand-Archive -LiteralPath {asset} -DestinationPath $t\r\n\
+         \x20 $src = Get-ChildItem -Path $t -Recurse -Filter 'ceibo-app.exe' | Select-Object -First 1\r\n\
+         \x20 if (-not $src) {{ throw 'el paquete no trae ceibo-app.exe' }}\r\n\
+         \x20 Copy-Item -LiteralPath $src.FullName -Destination $new -Force\r\n\
+         \x20 Move-Item -LiteralPath $new -Destination (Join-Path {dir} 'ceibo-app.exe') -Force\r\n\
+         }} catch {{\r\n\
+         \x20 Remove-Item -LiteralPath $new -Force -ErrorAction SilentlyContinue\r\n\
+         \x20 Set-Content -LiteralPath {marker} -Value 'failed' -ErrorAction SilentlyContinue\r\n\
          }}\r\n\
          Remove-Item -Recurse -Force $t, {asset} -ErrorAction SilentlyContinue\r\n\
          {relaunch}"
@@ -138,6 +179,21 @@ fn host_os() -> Option<Os> {
 /// Carpeta donde viven los binarios actuales; error si no se puede escribir en ella.
 pub fn install_dir() -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|e| format!("no se encontró el programa: {e}"))?;
+    install_dir_for(&exe)
+}
+
+/// Copia instalada con Homebrew (el programa está bajo una carpeta `Cellar`).
+pub fn is_homebrew_copy(exe: &Path) -> bool {
+    exe.components().any(|c| c.as_os_str() == "Cellar")
+}
+
+fn install_dir_for(exe: &Path) -> Result<PathBuf, String> {
+    if is_homebrew_copy(exe) {
+        return Err(
+            "Ceibo Cap está instalada con Homebrew: actualizala con `brew upgrade ceibo-cap`"
+                .to_string(),
+        );
+    }
     let dir = exe
         .parent()
         .ok_or("no se encontró la carpeta del programa")?
@@ -174,7 +230,7 @@ fn http_error(e: HttpError, failed: String) -> String {
 /// Descarga el paquete de `version` y verifica su SHA-256. Devuelve la ruta del paquete.
 pub fn download_and_verify(version: &str) -> Result<PathBuf, String> {
     let os = host_os().ok_or("este sistema se actualiza desde la app de macOS")?;
-    let dir = std::env::temp_dir().join(format!("ceibo-update-{version}"));
+    let dir = download_dir()?;
     download_and_verify_with(&SystemHttp::default(), version, os, package_arch(), &dir)
 }
 
@@ -191,9 +247,14 @@ pub fn download_and_verify_with(
         return Err(format!("versión inválida: {version}"));
     }
     let name = asset_name(version, os, arch);
-    let _ = std::fs::remove_dir_all(dir);
+    match std::fs::remove_dir_all(dir) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            return Err(format!("no se pudo vaciar la carpeta de descarga: {e}"));
+        }
+        _ => {}
+    }
     std::fs::create_dir_all(dir)
-        .map_err(|e| format!("no se pudo crear la carpeta temporal: {e}"))?;
+        .map_err(|e| format!("no se pudo crear la carpeta de descarga: {e}"))?;
     let result = fetch_and_check(http, version, &name, dir);
     if result.is_err() {
         let _ = std::fs::remove_dir_all(dir);
@@ -237,9 +298,16 @@ fn fetch_and_check(
 pub fn spawn_apply(asset: &Path, pid: u32, relaunch: Option<&Path>) -> Result<(), String> {
     let os = host_os().ok_or("este sistema se actualiza desde la app de macOS")?;
     let dir = install_dir()?;
+    let marker = failed_marker_path()?;
     let (file, body) = match os {
-        Os::Linux => ("apply.sh", linux_script(asset, &dir, pid, relaunch)),
-        Os::Windows => ("apply.ps1", windows_script(asset, &dir, pid, relaunch)),
+        Os::Linux => (
+            "apply.sh",
+            linux_script(asset, &dir, &marker, pid, relaunch),
+        ),
+        Os::Windows => (
+            "apply.ps1",
+            windows_script(asset, &dir, &marker, pid, relaunch),
+        ),
     };
     let script = asset
         .parent()
@@ -327,6 +395,7 @@ mod tests {
         let sh = linux_script(
             Path::new("/tmp/it's/a.tar.gz"),
             Path::new("/opt/ceibo app"),
+            Path::new("/home/it's/update-failed"),
             42,
             Some(Path::new("/opt/ceibo app/ceibo-app")),
         );
@@ -334,7 +403,15 @@ mod tests {
         assert!(sh.contains(r"'/tmp/it'\''s/a.tar.gz'"));
         assert!(sh.contains("DIR='/opt/ceibo app'"));
         assert!(sh.contains("nohup '/opt/ceibo app/ceibo-app'"));
-        let ps = windows_script(Path::new(r"C:\t\a.zip"), Path::new(r"C:\Ceibo's"), 7, None);
+        assert!(sh.contains(r"'/home/it'\''s/update-failed'"));
+        let ps = windows_script(
+            Path::new(r"C:\t\a.zip"),
+            Path::new(r"C:\Ceibo's"),
+            Path::new(r"C:\u's\update-failed"),
+            7,
+            None,
+        );
+        assert!(ps.contains(r"'C:\u''s\update-failed'"));
         assert!(ps.contains("Wait-Process -Id 7"));
         assert!(ps.contains(r"'C:\Ceibo''s'"));
         assert!(!ps.contains("Start-Process"));
@@ -530,37 +607,170 @@ mod tests {
         );
     }
 
-    /// Corre el script de Linux de verdad con un paquete falso: reemplaza el binario y no deja basura.
+    /// Corre el script de Linux de verdad. `binary` es el nombre del archivo dentro del paquete;
+    /// `None` deja un paquete dañado. Devuelve el contenido instalado y si dejó la marca.
     #[cfg(unix)]
-    #[test]
-    fn linux_script_replaces_the_binaries() {
+    fn run_linux_script(binary: Option<&str>) -> (String, bool) {
         let d = tempfile::tempdir().expect("tmp");
-        let pkg = d.path().join("pkg/ceibo-9.9.9-linux-x86_64");
-        std::fs::create_dir_all(&pkg).expect("pkg");
-        std::fs::write(pkg.join("ceibo-app"), "new-app").expect("w");
         let asset = d.path().join("ceibo-9.9.9-linux-x86_64.tar.gz");
-        let ok = Command::new("tar")
-            .arg("-czf")
-            .arg(&asset)
-            .arg("-C")
-            .arg(d.path().join("pkg"))
-            .arg("ceibo-9.9.9-linux-x86_64")
-            .status()
-            .expect("tar");
-        assert!(ok.success());
+        match binary {
+            Some(name) => {
+                let pkg = d.path().join("pkg/ceibo-9.9.9-linux-x86_64");
+                std::fs::create_dir_all(&pkg).expect("pkg");
+                std::fs::write(pkg.join(name), "new-app").expect("w");
+                let ok = Command::new("tar")
+                    .arg("-czf")
+                    .arg(&asset)
+                    .arg("-C")
+                    .arg(d.path().join("pkg"))
+                    .arg("ceibo-9.9.9-linux-x86_64")
+                    .status()
+                    .expect("tar");
+                assert!(ok.success());
+            }
+            None => std::fs::write(&asset, "no es un tar").expect("w"),
+        }
         let install = d.path().join("bin");
         std::fs::create_dir_all(&install).expect("bin");
         std::fs::write(install.join("ceibo-app"), "old-app").expect("w");
-        let script = d.path().join("apply.sh");
-        // pid 1 + 1 millón: un proceso que no existe, así que no espera.
-        std::fs::write(&script, linux_script(&asset, &install, 4_000_000, None)).expect("script");
-        let st = Command::new("sh").arg(&script).status().expect("sh");
-        assert!(st.success());
-        assert_eq!(
-            std::fs::read_to_string(install.join("ceibo-app")).expect("r"),
-            "new-app"
+        let reopened = d.path().join("reopened");
+        let relaunch = crate::update::tests::script(
+            d.path(),
+            "relaunch",
+            &format!("#!/bin/sh\n: > '{}'\n", reopened.display()),
         );
+        let marker = d.path().join("update-failed");
+        let tmp = d.path().join("tmp");
+        std::fs::create_dir_all(&tmp).expect("tmp");
+        let script = d.path().join("apply.sh");
+        // Un pid que no existe, así que no espera.
+        let body = linux_script(
+            &asset,
+            &install,
+            &marker,
+            4_000_000,
+            Some(Path::new(&relaunch)),
+        );
+        std::fs::write(&script, body).expect("script");
+        let st = Command::new("sh")
+            .arg(&script)
+            .env("TMPDIR", &tmp)
+            .status()
+            .expect("sh");
+        assert!(st.success());
+        for _ in 0..100 {
+            if reopened.exists() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        assert!(reopened.exists(), "se reabre la app");
         assert!(!install.join("ceibo-app.new").exists());
         assert!(!asset.exists(), "el paquete descargado se borra");
+        assert_eq!(std::fs::read_dir(&tmp).expect("tmp").count(), 0);
+        let installed = std::fs::read_to_string(install.join("ceibo-app")).expect("r");
+        (installed, marker.exists())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn linux_script_replaces_the_binaries() {
+        assert_eq!(
+            run_linux_script(Some("ceibo-app")),
+            ("new-app".to_string(), false)
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn linux_script_keeps_the_old_binary_and_marks_a_corrupt_package() {
+        assert_eq!(run_linux_script(None), ("old-app".to_string(), true));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn linux_script_marks_a_package_without_the_binary() {
+        assert_eq!(
+            run_linux_script(Some("otro")),
+            ("old-app".to_string(), true)
+        );
+    }
+
+    #[test]
+    fn windows_script_replaces_atomically_and_marks_failures() {
+        let ps = windows_script(
+            Path::new("a.zip"),
+            Path::new("dir"),
+            Path::new("marca"),
+            7,
+            Some(Path::new("app.exe")),
+        );
+        let at = |s: &str| ps.find(s).unwrap_or_else(|| panic!("falta {s}: {ps}"));
+        assert!(at("try {") < at("Expand-Archive"));
+        assert!(at("throw") < at("Copy-Item"));
+        assert!(ps.contains("Join-Path 'dir' 'ceibo-app.exe.new'"));
+        assert!(at("Copy-Item") < at("Move-Item"));
+        assert!(at("Move-Item") < at("catch {"));
+        assert!(at("catch {") < at("Set-Content -LiteralPath 'marca'"));
+        assert!(at("Set-Content") < at("Remove-Item -Recurse"));
+        assert!(at("Remove-Item -Recurse") < at("Start-Process"));
+    }
+
+    #[test]
+    fn the_failure_marker_is_reported_once() {
+        let d = tempfile::tempdir().expect("tmp");
+        let marker = d.path().join("update-failed");
+        assert!(!take_marker(&marker));
+        std::fs::write(&marker, "x").expect("w");
+        assert!(take_marker(&marker));
+        assert!(!marker.exists());
+        assert!(!take_marker(&marker));
+    }
+
+    #[test]
+    fn the_package_is_downloaded_to_the_user_cache() {
+        let cache = dirs::cache_dir().expect("cache");
+        assert_eq!(download_dir(), Ok(cache.join("ceibo").join("update")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_old_folder_that_cannot_be_removed_stops_the_download() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().expect("tmp");
+        let parent = d.path().join("p");
+        let dir = parent.join("u");
+        std::fs::create_dir_all(&dir).expect("dir");
+        let mode = |m| std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(m));
+        mode(0o500).expect("ro");
+        let http = fake(Ok(format!("{ABC}  {NAME}\n")), Ok("abc"));
+        let result = download(&http, "1.2.3", &dir);
+        mode(0o700).expect("rw");
+        let err = result.expect_err("no se reutiliza");
+        assert!(
+            err.starts_with("no se pudo vaciar la carpeta de descarga: "),
+            "{err}"
+        );
+        assert!(http.asked.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_homebrew_copy_is_never_overwritten() {
+        let d = tempfile::tempdir().expect("tmp");
+        let dir = d.path().join("Cellar/ceibo-cap/1.0/bin");
+        std::fs::create_dir_all(&dir).expect("dir");
+        let exe = dir.join("ceibo-app");
+        assert!(is_homebrew_copy(&exe));
+        assert_eq!(
+            install_dir_for(&exe),
+            Err(
+                "Ceibo Cap está instalada con Homebrew: actualizala con `brew upgrade ceibo-cap`"
+                    .to_string()
+            )
+        );
+        let other = d.path().join("Cellarium");
+        std::fs::create_dir_all(&other).expect("dir");
+        assert!(!is_homebrew_copy(&other.join("ceibo-app")));
+        assert_eq!(install_dir_for(&other.join("ceibo-app")), Ok(other));
     }
 }

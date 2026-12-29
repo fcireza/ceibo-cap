@@ -52,6 +52,14 @@ pub fn install_now(app: &AppHandle) {
     }
     let app = app.clone();
     std::thread::spawn(move || {
+        if let Err(e) = updater::install_dir() {
+            notify::error(&app, &format!("No se pudo actualizar: {e}."));
+            // Con Homebrew no se manda a la página: la copia se actualiza con `brew`.
+            if !std::env::current_exe().is_ok_and(|p| updater::is_homebrew_copy(&p)) {
+                open_url(&app, &release.url);
+            }
+            return;
+        }
         notify::info(
             &app,
             "Ceibo Cap",
@@ -97,6 +105,12 @@ pub fn apply_staged(app: &AppHandle) {
 pub fn spawn(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
+        if updater::take_failed_update() {
+            notify::error(
+                &app,
+                "No se pudo instalar la actualización: seguís usando la versión actual.",
+            );
+        }
         std::thread::sleep(FIRST_CHECK_DELAY);
         loop {
             refresh(&app);
@@ -115,26 +129,49 @@ fn refresh(app: &AppHandle) {
         return;
     };
     let path = app.state::<AppState>().settings_path.clone();
-    if Settings::load(&path).notified_version == r.version {
+    let settings = Settings::load(&path);
+    let notified = announce_and_stage(
+        &settings.notified_version,
+        &r.version,
+        || {
+            notify::info(
+                app,
+                "Ceibo Cap",
+                &format!(
+                    "Hay una versión nueva: {} (instalada: {}). Usa «Actualizar a {}» en el menú.",
+                    r.version,
+                    current_version(),
+                    r.version
+                ),
+            )
+        },
+        || stage_automatic(app, &r, &settings),
+    );
+    if !notified {
         return;
     }
-    notify::info(
-        app,
-        "Ceibo Cap",
-        &format!(
-            "Hay una versión nueva: {} (instalada: {}). Usa «Actualizar a {}» en el menú.",
-            r.version,
-            current_version(),
-            r.version
-        ),
-    );
-    stage_automatic(app, &r, &Settings::load(&path));
     // Se relee antes de guardar: no pisa lo que cambió Ajustes mientras se consultaba.
     let mut latest = Settings::load(&path);
     latest.notified_version = r.version;
     if let Err(e) = latest.save(&path) {
         eprintln!("ceibo: no se pudo guardar el aviso de versión: {e}");
     }
+}
+
+/// El aviso sale una vez por versión; la descarga automática se intenta en cada chequeo.
+/// Devuelve si se mostró el aviso.
+fn announce_and_stage(
+    notified: &str,
+    version: &str,
+    notice: impl FnOnce(),
+    stage: impl FnOnce(),
+) -> bool {
+    let new = notified != version;
+    if new {
+        notice();
+    }
+    stage();
+    new
 }
 
 /// Con «Actualizaciones» activado: baja y verifica el paquete ya, y se instala al cerrar la app.
@@ -163,5 +200,26 @@ fn stage_automatic(app: &AppHandle, r: &Release, settings: &Settings) {
             );
         }
         Err(e) => eprintln!("ceibo: no se pudo preparar la actualización automática: {e}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(notified: &str) -> (bool, bool, bool) {
+        let (mut noticed, mut staged) = (false, false);
+        let shown = announce_and_stage(notified, "1.2.3", || noticed = true, || staged = true);
+        (shown, noticed, staged)
+    }
+
+    #[test]
+    fn a_new_version_is_announced_and_staged() {
+        assert_eq!(run(""), (true, true, true));
+    }
+
+    #[test]
+    fn an_already_announced_version_is_staged_again_without_a_notice() {
+        assert_eq!(run("1.2.3"), (false, false, true));
     }
 }
