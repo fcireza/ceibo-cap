@@ -10,6 +10,9 @@ dirs = "5"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
+# Firma de `SHA256SUMS` (solo verificar): la misma clave Ed25519 con la que Sparkle firma en macOS.
+base64 = "0.23"
+ed25519-dalek = { version = "2", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 cpal = "0.15"

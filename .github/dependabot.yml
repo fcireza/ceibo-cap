@@ -8,3 +8,9 @@ updates:
       default-days: 7
     commit-message:
       prefix: "ci"
+  - package-ecosystem: rust-toolchain
+    directory: /Source/Desktop
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "ci"

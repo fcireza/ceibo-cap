@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, experimentalEnabled, nextExperimental, WAYLAND_PICKER_LABEL, shortcutToAccelerator, shortcutLabel, acceleratorNeedsUpdate, parseWindowList, recordArgv, lastTargetForApp, lastTargetToArgs, resolveLastTarget, TARGET_GONE_MESSAGE, appIsLastTarget, alertsToRaise, LOW_DISK_THRESHOLD_BYTES, NO_WINDOWS_LABEL, ALL_WINDOWS_LABEL, parseRequirements, emptyWindowsLabel, MISSING_XPROP_LABEL, resolveSaveDir, saveDirCandidate, saveDirNoticeToShow, SAVE_DIR_UNAVAILABLE_TITLE, isWaylandSession} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, experimentalEnabled, nextExperimental, WAYLAND_PICKER_LABEL, shortcutToAccelerator, shortcutLabel, acceleratorNeedsUpdate, parseWindowList, recordArgv, lastTargetForApp, lastTargetToArgs, resolveLastTarget, TARGET_GONE_MESSAGE, appIsLastTarget, alertsToRaise, LOW_DISK_THRESHOLD_BYTES, NO_WINDOWS_LABEL, ALL_WINDOWS_LABEL, parseRequirements, emptyWindowsLabel, MISSING_XPROP_LABEL, resolveSaveDir, saveDirCandidate, saveDirNoticeToShow, SAVE_DIR_UNAVAILABLE_TITLE, isWaylandSession, closeAtOnce} from './lib.js';
 
 test('formatElapsed', () => {
     assert.equal(formatElapsed(0), '00:00');
@@ -275,6 +275,22 @@ for (const [shell, hasGesture] of [['46-49', false], ['50/51', true]]) {
         assert.deepEqual(click('enter'), [0, 0, false]);
     });
 }
+
+test('closeAtOnce: sin animación, con el argumento de cada versión', () => {
+    assert.equal(closeAtOnce('46.4'), 0);
+    assert.equal(closeAtOnce('50.1'), 0);
+    assert.deepEqual(closeAtOnce('51.beta'), {animate: false});
+    assert.deepEqual(closeAtOnce('52.0'), {animate: false});
+});
+
+test('extension.js closes the menu before recording (source-level contract)', () => {
+    const src = readFileSync(new URL('./extension.js', import.meta.url), 'utf8');
+    const start = src.slice(src.indexOf('async _start('));
+    const spawn = start.indexOf('new Gio.Subprocess');
+    assert.ok(spawn > 0);
+    const beforeSpawn = start.slice(0, spawn);
+    assert.match(beforeSpawn, /this\._indicator\.menu\.close\(closeAtOnce\(PACKAGE_VERSION\)\);/);
+});
 
 test('GNOME 46-51: metadata.json y el README', () => {
     const metadata = JSON.parse(readFileSync(new URL('./metadata.json', import.meta.url), 'utf8'));

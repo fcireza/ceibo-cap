@@ -184,7 +184,8 @@ jobs:
           retry timeout -k 10 300 sudo apt-get install -y --no-install-recommends --download-only libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf libglib2.0-dev-bin zip
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf libglib2.0-dev-bin zip
       - name: Toolchain
-        run: rustup toolchain install stable --profile minimal
+        working-directory: Source/Desktop   # rust-toolchain.toml
+        run: rustup toolchain install
       - name: Build (expects ./Builds/linux/build.sh to write the packages into ./Builds/out/dist)
         env:
           CEIBO_VERSION: ${{ needs.prepare.outputs.version }}
@@ -240,9 +241,10 @@ jobs:
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf libglib2.0-dev-bin zip
       - name: Toolchain
         # The arm64 images are not guaranteed to ship rustup: fail clearly instead of guessing an installer.
+        working-directory: Source/Desktop   # rust-toolchain.toml
         run: |
           command -v rustup >/dev/null || { echo "::error::rustup is not installed on $(uname -m) runner image"; exit 1; }
-          rustup toolchain install stable --profile minimal
+          rustup toolchain install
       - name: Build (Builds/linux/build.sh names the package after uname -m, here aarch64)
         env:
           CEIBO_VERSION: ${{ needs.prepare.outputs.version }}
@@ -269,7 +271,8 @@ jobs:
         with:
           persist-credentials: false
       - name: Toolchain
-        run: rustup toolchain install stable --profile minimal
+        working-directory: Source/Desktop   # rust-toolchain.toml
+        run: rustup toolchain install
       - name: Build (expects ./Builds/windows/build.ps1 to write the installer into ./Builds/out/dist)
         shell: pwsh
         env:
@@ -282,7 +285,8 @@ jobs:
           if-no-files-found: error
 
   # Sparkle's generate_appcast is a macOS binary, so the appcast is built on macOS and handed to publish
-  # as the dist-appcast artifact (the publish job attaches every dist-*). The private key only exists here.
+  # as the dist-appcast artifact (the publish job attaches every dist-*). The private key is only used here and to
+  # sign SHA256SUMS in publish.
   appcast:
     needs: [prepare, build-macos]
     if: ${{ needs.prepare.outputs.release == 'true' }}
@@ -345,6 +349,13 @@ jobs:
           path: dist
       - name: Checksums (one .sha256 per asset and SHA256SUMS)
         run: ./Builds/release/release-checksums.sh dist
+      - name: Sign SHA256SUMS (the Windows and Linux updater requires SHA256SUMS.sig)
+        env:
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          pubkey=$(python3 -I -c 'import plistlib,sys; print(plistlib.load(open(sys.argv[1],"rb"))["SUPublicEDKey"])' Source/macOS/Info.plist)
+          ./Builds/release/sign-checksums.sh dist "$pubkey"
       - name: Release gate (expected assets present, checksums verify)
         env:
           VERSION: ${{ needs.prepare.outputs.version }}

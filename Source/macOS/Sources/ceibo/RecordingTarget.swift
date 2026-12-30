@@ -50,3 +50,8 @@ func windowMenuTitle(_ raw: String, limit: Int = maxWindowTitleLength) -> String
     if t.isEmpty { return nil }
     return t.count > limit ? String(t.prefix(limit - 1)) + "…" : t
 }
+
+/// The display the pointer is on, or the first one when it is unknown or not capturable.
+func displayToRecord<Display>(_ displays: [Display], id: (Display) -> UInt32, pointed: UInt32?) -> Display? {
+    displays.first { id($0) == pointed } ?? displays.first
+}

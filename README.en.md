@@ -121,7 +121,7 @@ Each system has more than one way to install. With Homebrew: on macOS you instal
 | **Linux (X11)** | Yes, a formula (`brew install ceibo-cap`, x86_64; new, not tried on a real machine) | `ceibo-<version>-linux-x86_64.tar.gz` | `./Builds/linux/build.sh` or `cargo` |
 | **GNOME extension** | Comes with the Linux formula; you install it with `ceibo-gnome-extension` | `ceibo-<version>-gnome-extension.zip` | `./Extensions/GNOME/install.sh` |
 
-Each release also carries one `.sha256` per file, `SHA256SUMS` (every checksum), `appcast.xml` (macOS automatic updates) and a `CeiboCap-<version>.dSYM.zip` (macOS debug symbols); you do not need to download those. In the examples, replace `0.9.0` with the version you download.
+Each release also carries one `.sha256` per file, `SHA256SUMS` (every checksum) and its signature `SHA256SUMS.sig` (checked by the Windows and Linux updater), `appcast.xml` (macOS automatic updates) and a `CeiboCap-<version>.dSYM.zip` (macOS debug symbols); you do not need to download those. In the examples, replace `0.9.0` with the version you download.
 
 **Verify a download.** Download `SHA256SUMS` to the same folder and:
 

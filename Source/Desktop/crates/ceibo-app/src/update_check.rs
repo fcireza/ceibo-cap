@@ -9,9 +9,12 @@ use ceibo_core::settings::Settings;
 use ceibo_core::update::{available_update, current_version, Release};
 use ceibo_core::updater;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
+
+/// Una descarga a la vez: la automática y «Actualizar a X» usan la misma carpeta.
+static DOWNLOADS: Mutex<()> = Mutex::new(());
 
 const FIRST_CHECK_DELAY: Duration = Duration::from_secs(10);
 const CHECK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -67,21 +70,39 @@ pub fn install_now(app: &AppHandle) {
             "Ceibo Cap",
             &format!("Descargando la versión {}…", release.version),
         );
+        let turn = take_turn(&DOWNLOADS);
         let state = app.state::<AppState>();
-        let result = download_discarding_staged(&state.staged, || {
+        let result = package_to_install(&state.staged, &release.version, || {
             updater::download_and_verify(&release.version)
         })
         .and_then(|asset| {
+            // Mientras descargaba se pudo empezar a grabar: salir ahora cortaría la grabación.
+            let Some(asset) =
+                install_unless_recording(&state.staged, asset, || !crate::recorder::is_idle(&app))
+            else {
+                return Ok(false);
+            };
             let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-            updater::spawn_apply(&asset, std::process::id(), Some(&exe))
+            updater::spawn_apply(&asset, std::process::id(), Some(&exe)).map(|()| true)
         });
         match result {
-            Ok(()) => {
+            Ok(false) => notify::info(
+                &app,
+                "Ceibo Cap",
+                &format!(
+                    "Estás grabando: la versión {} se instalará al cerrar la app.",
+                    release.version
+                ),
+            ),
+            Ok(true) => {
                 // Lo ya descargado para el cierre automático queda reemplazado por esta instalación.
                 if let Ok(mut s) = app.state::<AppState>().staged.lock() {
                     *s = None;
                 }
                 notify::info(&app, "Ceibo Cap", "Instalando; la app se reinicia sola.");
+                // `exit` solo pide salir y vuelve. El turno no se devuelve nunca: otra descarga vaciaría
+                // la carpeta antes de que se instale el paquete.
+                std::mem::forget(turn);
                 app.exit(0);
             }
             Err(e) => {
@@ -185,7 +206,7 @@ fn stage_automatic(app: &AppHandle, r: &Release, settings: &Settings) {
     if !settings.auto_update {
         return;
     }
-    let staged = stage_once(&app.state::<AppState>().staged, || {
+    let staged = stage_once(&DOWNLOADS, &app.state::<AppState>().staged, || {
         updater::install_dir().and_then(|_| updater::download_and_verify(&r.version))
     });
     match staged {
@@ -202,9 +223,11 @@ fn stage_automatic(app: &AppHandle, r: &Release, settings: &Settings) {
 /// Descarga y deja listo el paquete, salvo que ya haya uno: volver a descargar vaciaría la carpeta
 /// donde está. Devuelve si dejó uno nuevo.
 fn stage_once(
+    downloads: &Mutex<()>,
     staged: &Mutex<Option<PathBuf>>,
     download: impl FnOnce() -> Result<PathBuf, String>,
 ) -> Result<bool, String> {
+    let _turn = take_turn(downloads);
     if staged.lock().map(|s| s.is_some()).unwrap_or(true) {
         return Ok(false);
     }
@@ -215,16 +238,45 @@ fn stage_once(
     Ok(true)
 }
 
-/// Descarga para instalar ya. Antes olvida el paquete que estuviera listo: la descarga vacía su
-/// carpeta y, si falla, al cerrar la app no queda nada que instalar.
-fn download_discarding_staged(
+/// Espera a que termine la descarga en curso, si la hay.
+fn take_turn(downloads: &Mutex<()>) -> MutexGuard<'_, ()> {
+    downloads.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Paquete para instalar ya: el que estaba listo, si es de `version`, o uno recién descargado. En los
+/// dos casos deja de estar listo para el cierre: la descarga vacía su carpeta y puede fallar.
+fn package_to_install(
     staged: &Mutex<Option<PathBuf>>,
+    version: &str,
     download: impl FnOnce() -> Result<PathBuf, String>,
 ) -> Result<PathBuf, String> {
-    if let Ok(mut s) = staged.lock() {
-        *s = None;
+    let ready = staged.lock().ok().and_then(|mut s| s.take());
+    let prefix = format!("ceibo-{version}-");
+    match ready {
+        Some(p)
+            if p.is_file()
+                && p.file_name()
+                    .is_some_and(|n| n.to_string_lossy().starts_with(&prefix)) =>
+        {
+            Ok(p)
+        }
+        _ => download(),
     }
-    download()
+}
+
+/// El paquete para instalar ya; `None` si se está grabando: entonces queda listo para el cierre.
+fn install_unless_recording(
+    staged: &Mutex<Option<PathBuf>>,
+    asset: PathBuf,
+    recording: impl FnOnce() -> bool,
+) -> Option<PathBuf> {
+    if !recording() {
+        return Some(asset);
+    }
+    if let Ok(mut s) = staged.lock() {
+        *s = Some(asset);
+    }
+    None
 }
 
 #[cfg(test)]
@@ -249,11 +301,11 @@ mod tests {
 
     #[test]
     fn a_staged_package_is_kept_and_only_a_failure_is_retried() {
-        let staged = Mutex::new(None);
-        assert!(stage_once(&staged, || Err("sin red".into())).is_err());
-        assert_eq!(stage_once(&staged, || Ok("a".into())), Ok(true));
+        let (downloads, staged) = (Mutex::new(()), Mutex::new(None));
+        assert!(stage_once(&downloads, &staged, || Err("sin red".into())).is_err());
+        assert_eq!(stage_once(&downloads, &staged, || Ok("a".into())), Ok(true));
         assert_eq!(
-            stage_once(&staged, || panic!("no se vuelve a descargar")),
+            stage_once(&downloads, &staged, || panic!("no se vuelve a descargar")),
             Ok(false)
         );
         assert_eq!(*staged.lock().expect("staged"), Some("a".into()));
@@ -262,11 +314,60 @@ mod tests {
     #[test]
     fn installing_now_forgets_the_staged_package_before_downloading() {
         let staged = Mutex::new(Some(PathBuf::from("a")));
-        let result = download_discarding_staged(&staged, || {
+        let result = package_to_install(&staged, "1.2.3", || {
             assert_eq!(*staged.lock().expect("staged"), None);
             Err("sin red".into())
         });
         assert_eq!(result, Err("sin red".into()));
         assert_eq!(*staged.lock().expect("staged"), None);
+    }
+
+    #[test]
+    fn installing_now_uses_the_staged_package_of_that_version() {
+        let d = tempfile::tempdir().expect("tmp");
+        let package = d.path().join("ceibo-1.2.3-linux-x86_64.tar.gz");
+        std::fs::write(&package, "x").expect("w");
+        let staged = Mutex::new(Some(package.clone()));
+        let result = package_to_install(&staged, "1.2.3", || panic!("ya está descargado"));
+        assert_eq!(result, Ok(package.clone()));
+        assert_eq!(*staged.lock().expect("staged"), None);
+        // De otra versión, o si ya no está en el disco, se descarga.
+        let fresh = || Ok(PathBuf::from("nuevo"));
+        let staged = Mutex::new(Some(package.clone()));
+        assert_eq!(package_to_install(&staged, "1.2.30", fresh), fresh());
+        std::fs::remove_file(&package).expect("rm");
+        let staged = Mutex::new(Some(package));
+        assert_eq!(package_to_install(&staged, "1.2.3", fresh), fresh());
+    }
+
+    #[test]
+    fn a_recording_started_during_the_download_leaves_the_package_for_the_exit() {
+        let staged = Mutex::new(None);
+        let package = PathBuf::from("a");
+        let now = install_unless_recording(&staged, package.clone(), || false);
+        assert_eq!(now, Some(package.clone()));
+        assert_eq!(*staged.lock().expect("staged"), None);
+        let now = install_unless_recording(&staged, package.clone(), || true);
+        assert_eq!(now, None);
+        assert_eq!(*staged.lock().expect("staged"), Some(package));
+    }
+
+    #[test]
+    fn the_automatic_download_waits_for_the_one_in_progress() {
+        let (downloads, staged) = (Mutex::new(()), Mutex::new(None));
+        let started = std::sync::atomic::AtomicBool::new(false);
+        std::thread::scope(|s| {
+            let turn = take_turn(&downloads);
+            let automatic = s.spawn(|| {
+                stage_once(&downloads, &staged, || {
+                    started.store(true, std::sync::atomic::Ordering::SeqCst);
+                    Ok("a".into())
+                })
+            });
+            std::thread::sleep(Duration::from_millis(100));
+            assert!(!started.load(std::sync::atomic::Ordering::SeqCst));
+            drop(turn);
+            assert_eq!(automatic.join().expect("hilo"), Ok(true));
+        });
     }
 }

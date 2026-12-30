@@ -41,4 +41,12 @@ import Testing
         #expect(t?.hasSuffix("…") == true)
         #expect(windowMenuTitle(String(repeating: "x", count: 60))?.count == 60)
     }
+
+    @Test func recordsTheDisplayUnderThePointer() {
+        let displays: [UInt32] = [1, 5, 9]
+        #expect(displayToRecord(displays, id: { $0 }, pointed: 5) == 5)
+        #expect(displayToRecord(displays, id: { $0 }, pointed: 7) == 1)
+        #expect(displayToRecord(displays, id: { $0 }, pointed: nil) == 1)
+        #expect(displayToRecord([], id: { $0 }, pointed: 5) == nil)
+    }
 }
