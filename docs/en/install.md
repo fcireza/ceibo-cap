@@ -2,6 +2,22 @@
 
 Releases are on [GitHub Releases](https://github.com/fcireza/ceibo-cap/releases); you can also build from source. To publish a version, see [Releasing](../RELEASING.md).
 
+In the examples, replace `0.9.26` with the version you download.
+
+## Verify a download
+
+Each release carries `SHA256SUMS` (every checksum), its signature `SHA256SUMS.sig` (checked by the Windows and Linux updater) and one `.sha256` per file. Download `SHA256SUMS` to the same folder and:
+
+```sh
+shasum -a 256 -c --ignore-missing SHA256SUMS      # macOS; on Linux: sha256sum -c --ignore-missing SHA256SUMS
+```
+
+```powershell
+# Windows: True when it matches (also download the .sha256)
+$f = 'ceibo-0.9.26-windows-x86_64.zip'
+(Get-FileHash $f -Algorithm SHA256).Hash -eq (Get-Content "$f.sha256").Split(' ')[0]
+```
+
 ## macOS
 
 Requirements: macOS 15 or later (Apple Silicon or Intel) and the Xcode command line tools (`xcode-select --install`).
@@ -55,7 +71,20 @@ From Terminal: `xattr -dr com.apple.quarantine "/Applications/Ceibo Cap.app"`. W
 
 ## Windows
 
-Requirements: Windows 11, [Rust](https://rustup.rs) and `ffmpeg` on the `PATH` (for example `winget install ffmpeg`). The Settings window uses WebView2, which ships with Windows 11.
+Requirements: Windows 11 and `ffmpeg` on the `PATH` (for example `winget install ffmpeg`). The Settings window uses WebView2, which ships with Windows 11.
+
+### With the file from Releases
+
+The `.zip` holds a folder with `ceibo-app.exe` and a `README.txt`; it needs no installer.
+
+```powershell
+Expand-Archive ceibo-0.9.26-windows-x86_64.zip -DestinationPath .
+.\ceibo-0.9.26-windows-x86_64\ceibo-app.exe      # tray + Settings
+```
+
+### From source
+
+Also needs [Rust](https://rustup.rs).
 
 ```powershell
 cd Source/Desktop
@@ -63,11 +92,13 @@ cargo build --release -p ceibo-app
 .\target\release\ceibo-app.exe        # tray + Settings
 ```
 
+### Audio
+
 System audio is captured with WASAPI loopback (if it cannot open, it records without it and the app warns you). The microphone uses the first `dshow` device that `ffmpeg` lists; to pick another, set the `CEIBO_MIC_DEVICE` variable.
 
 ## Linux
 
-Requirements: `ffmpeg`, Rust and, for the tray app, `libwebkit2gtk-4.1` and `libayatana-appindicator`, plus `x11-utils` (provides `xprop` and `xwininfo`, which the window list needs). You need an **X11** session: on Wayland the app says so and does not record, unless you turn on the experimental Wayland capture (off by default, not verified on real machines; it needs `gst-launch-1.0` with the `pipewiresrc` element instead of X11; see [Settings](settings.md#experimental-windows-and-linux)).
+Requirements: `ffmpeg` and, for the tray app, `libwebkit2gtk-4.1` and `libayatana-appindicator`, plus `x11-utils` (provides `xprop` and `xwininfo`, which the window list needs). You need an **X11** session: on Wayland the app says so and does not record, unless you turn on the experimental Wayland capture (off by default, not verified on real machines; it needs `gst-launch-1.0` with the `pipewiresrc` element instead of X11; see [Settings](settings.md#experimental-windows-and-linux)).
 
 ### With Homebrew
 
@@ -89,7 +120,19 @@ ceibo-gnome-extension
 
 On X11 reload GNOME with Alt+F2 → `r`; on Wayland you have to log out and back in (Wayland records only with the experimental option on).
 
+### With the file from Releases
+
+The `.tar.gz` holds a folder with `ceibo-app` and a `README.txt`.
+
+```sh
+tar -xzf ceibo-0.9.26-linux-x86_64.tar.gz
+./ceibo-0.9.26-linux-x86_64/ceibo-app      # tray + Settings
+```
+
 ### From source
+
+Also needs [Rust](https://rustup.rs).
+
 
 ```sh
 cd Source/Desktop
@@ -100,6 +143,16 @@ cargo build --release -p ceibo-app
 ## GNOME extension
 
 GNOME does not show tray icons without an extension. The Ceibo Cap extension adds a native indicator in the top bar where left click records and right click opens the menu.
+
+With the `.zip` from Releases (with the Homebrew formula, run `ceibo-gnome-extension` instead):
+
+```sh
+install -Dm755 ceibo-0.9.26-linux-x86_64/ceibo-app ~/.local/bin/ceibo-app   # if you do not have it on the PATH
+gnome-extensions install --force ceibo-0.9.26-gnome-extension.zip
+gnome-extensions enable ceibo@fcireza.github.io
+```
+
+From source:
 
 ```sh
 ./Extensions/GNOME/install.sh
