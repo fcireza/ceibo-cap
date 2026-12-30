@@ -147,6 +147,14 @@ both are current. Checksums come from `SHA256SUMS`. Checks do not run on bot PRs
 bypass. To preview offline: `./Builds/release/update-brew.sh apply <v> <SHA256SUMS file> <checkout>`
 (it edits the files under `<checkout>`).
 
+## Release notes
+
+The publish job writes the notes with `Builds/release/release-notes.sh <version>` (same format as Ceibo Shot):
+the commits since the previous tag under «Novedades» (`feat`), «Arreglos» (`fix`, `perf`, `revert`) and «Otros
+cambios», then the compare link and a short note per system. `docs`, `ci`, `test`, `style`, `chore` and `build`
+commits are left out unless there is nothing else. Squash merges make the PR title the line users read: write it
+for them. Tests: `Builds/release/test-release-notes.sh`.
+
 ## Signed checksums (Windows and Linux updates)
 
 The publish job signs `SHA256SUMS` with `Builds/release/sign-checksums.sh` and publishes `SHA256SUMS.sig`

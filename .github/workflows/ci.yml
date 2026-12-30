@@ -28,6 +28,7 @@ jobs:
           for f in Builds/macos/*.sh Builds/release/*.sh; do zsh -n "$f"; done
           plutil -lint Source/macOS/Info.plist
           ./Builds/release/test-release-scripts.sh
+          ./Builds/release/test-release-notes.sh
       - name: Build
         # One retry after 20 s: SwiftPM sometimes fails to download the Sparkle binary artifact (network flake).
         run: |
