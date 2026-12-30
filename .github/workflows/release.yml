@@ -349,7 +349,7 @@ jobs:
           pattern: dist-*
           merge-multiple: true
           path: dist
-      - name: Checksums (one .sha256 per asset and SHA256SUMS)
+      - name: Checksums (SHA256SUMS)
         run: ./Builds/release/release-checksums.sh dist
       - name: Sign SHA256SUMS (the Windows and Linux updater requires SHA256SUMS.sig)
         env:

@@ -17,7 +17,7 @@
   <img src="https://img.shields.io/badge/no%20accounts%20%C2%B7%20no%20cloud-1A1218?labelColor=1A1218&color=8E8E93&style=for-the-badge" alt="No accounts, no cloud">
 </p>
 
-<p align="center"><img src="docs/images/design-macos.png" alt="Ceibo Cap design on macOS: the menu bar menu with «Grabar una app» expanded and the Settings window" width="760"></p>
+<p align="center"><img src="docs/images/design-macos.png" alt="Ceibo Cap design on macOS: the menu bar menu with «Grabar una app» expanded and the Settings window" width="760"><br><sub>Image of the design, not a screenshot of the app.</sub></p>
 
 Sister of [Ceibo Shot](https://github.com/fcireza/ceibo-shot), one-shortcut screenshots. Native Swift on macOS; Rust + Tauri 2 on Windows and Linux.
 

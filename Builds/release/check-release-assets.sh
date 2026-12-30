@@ -33,14 +33,13 @@ if [ "$windows" = 1 ]; then platform_asset "ceibo-${version}-windows-*.zip"; fi
 
 for f in "${expected[@]}"; do
   [ -s "$f" ] || err "missing or empty asset: $f"
-  [ -s "$f.sha256" ] || err "missing checksum file: $f.sha256"
 done
 [ -s SHA256SUMS ] || err "missing SHA256SUMS"
 [ -s SHA256SUMS.sig ] || err "missing SHA256SUMS.sig"   # the Windows/Linux updater refuses a release without it
 
 # Nothing outside the expected list is published (for example a Linux package while BUILD_LINUX is off).
 for f in *; do
-  case "$f" in SHA256SUMS|SHA256SUMS.sig|*.sha256) continue ;; esac
+  case "$f" in SHA256SUMS|SHA256SUMS.sig) continue ;; esac
   [[ " ${expected[*]} " == *" $f "* ]] || err "unexpected asset: $f"
 done
 
@@ -48,10 +47,9 @@ done
 if [ -s SHA256SUMS ]; then
   shasum -a 256 -c SHA256SUMS >/dev/null 2>&1 || err "SHA256SUMS does not verify"
   for f in *; do
-    case "$f" in SHA256SUMS|SHA256SUMS.sig|*.sha256) continue ;; esac
+    case "$f" in SHA256SUMS|SHA256SUMS.sig) continue ;; esac
     # Exact match on the name column ("<64 hex>  <name>"); no regex, so dots in names cannot over-match.
     awk -v n="$f" 'substr($0, 67) == n { found = 1 } END { exit !found }' SHA256SUMS || err "$f is not listed in SHA256SUMS"
-    [ -s "$f.sha256" ] && { shasum -a 256 -c "$f.sha256" >/dev/null 2>&1 || err "$f.sha256 does not verify"; }
   done
 fi
 [ "$fail" = 0 ] && echo "release gate: ${#expected[@]} expected assets present and verified."

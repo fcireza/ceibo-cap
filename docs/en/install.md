@@ -6,16 +6,16 @@ In the examples, replace `0.9.26` with the version you download.
 
 ## Verify a download
 
-Each release carries `SHA256SUMS` (every checksum), its signature `SHA256SUMS.sig` (checked by the Windows and Linux updater) and one `.sha256` per file. Download `SHA256SUMS` to the same folder and:
+Each release carries `SHA256SUMS` (every checksum) and its signature `SHA256SUMS.sig` (checked by the Windows and Linux updater). `appcast.xml` and the `.dSYM.zip` are for macOS updates and debugging: you do not need them. Download `SHA256SUMS` to the same folder and:
 
 ```sh
 shasum -a 256 -c --ignore-missing SHA256SUMS      # macOS; on Linux: sha256sum -c --ignore-missing SHA256SUMS
 ```
 
 ```powershell
-# Windows: True when it matches (also download the .sha256)
+# Windows: True when it matches
 $f = 'ceibo-0.9.26-windows-x86_64.zip'
-(Get-FileHash $f -Algorithm SHA256).Hash -eq (Get-Content "$f.sha256").Split(' ')[0]
+(Get-FileHash $f -Algorithm SHA256).Hash -eq (Select-String -Path SHA256SUMS -SimpleMatch $f).Line.Split(' ')[0]
 ```
 
 ## macOS
@@ -87,7 +87,10 @@ Expand-Archive ceibo-0.9.26-windows-x86_64.zip -DestinationPath .
 Also needs [Rust](https://rustup.rs).
 
 ```powershell
-cd Source/Desktop
+git clone https://github.com/fcireza/ceibo-cap.git; cd ceibo-cap
+.\Builds\windows\build.ps1          # writes the .zip into Builds\out\dist
+# or just build and open:
+cd Source\Desktop
 cargo build --release -p ceibo-app
 .\target\release\ceibo-app.exe        # tray + Settings
 ```
@@ -135,6 +138,9 @@ Also needs [Rust](https://rustup.rs).
 
 
 ```sh
+git clone https://github.com/fcireza/ceibo-cap.git && cd ceibo-cap
+./Builds/linux/build.sh               # writes the .tar.gz and the extension .zip into Builds/out/dist
+# or just build and open:
 cd Source/Desktop
 cargo build --release -p ceibo-app
 ./target/release/ceibo-app            # tray + Settings
@@ -169,6 +175,6 @@ On Wayland you have to log out and back in. It needs `ceibo-app` on the `PATH` (
 
 ## Remove
 
-- **macOS:** move `~/Applications/CeiboCap.app` to the Trash. To delete the settings too: `defaults delete dev.fcireza.ceibo`. Your videos are not touched.
+- **macOS:** move the app to the Trash (`/Applications/Ceibo Cap.app`, or `~/Applications/CeiboCap.app` if you built it from source). To delete the settings too: `defaults delete dev.fcireza.ceibo`. Your videos are not touched.
 - **Windows and Linux:** delete the binaries. The settings live in `ceibo/settings.json` inside the system configuration folder (see [How it works](how-it-works.md)).
 - **GNOME:** `gnome-extensions disable ceibo@fcireza.github.io` and delete the `ceibo@fcireza.github.io` folder inside `~/.local/share/gnome-shell/extensions`.

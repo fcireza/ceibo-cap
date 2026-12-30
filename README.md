@@ -17,7 +17,7 @@ Español | [English](README.en.md)
   <img src="https://img.shields.io/badge/sin%20cuentas%20%C2%B7%20sin%20nube-1A1218?labelColor=1A1218&color=8E8E93&style=for-the-badge" alt="Sin cuentas, sin nube">
 </p>
 
-<p align="center"><img src="docs/images/design-macos.png" alt="Diseño de Ceibo Cap en macOS: el menú de la barra con «Grabar una app» desplegado y la ventana de Ajustes" width="760"></p>
+<p align="center"><img src="docs/images/design-macos.png" alt="Diseño de Ceibo Cap en macOS: el menú de la barra con «Grabar una app» desplegado y la ventana de Ajustes" width="760"><br><sub>Imagen del diseño, no una captura de la app.</sub></p>
 
 Hermana de [Ceibo Shot](https://github.com/fcireza/ceibo-shot), las capturas de pantalla de un atajo. Swift nativo en macOS; Rust + Tauri 2 en Windows y Linux.
 

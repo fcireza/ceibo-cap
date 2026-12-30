@@ -184,8 +184,26 @@ has "neither sha256sum nor shasum" "no sha tool"
 # No checksum file: one-line notice with how to verify, then installs.
 run "$tmp/sha" GNOME x11 "$helper" "$Z"
 [ "$rc" -eq 0 ] || fail "unverified exit $rc: $out"
-has "installing it unverified" "unverified"; has "sha256sum -c ext.zip.sha256" "unverified"
+has "installing it unverified" "unverified"; has "put the release's SHA256SUMS next to it" "unverified"
 [ "$(cat "$tmp/log")" = "$(calls_for "$tmp/ext.zip")" ] || fail "unverified calls: $(cat "$tmp/log")"
+
+# SHA256SUMS next to the zip (releases without per-file .sha256): same checks, on the line of this zip.
+mkdir -p "$tmp/sums"; echo zip > "$tmp/sums/ext.zip"; ZL="CEIBO_GNOME_EXTENSION_ZIP=$tmp/sums/ext.zip"
+printf '%064d  other.zip\n%s  ext.zip' 0 "$good" > "$tmp/sums/SHA256SUMS"   # no final newline on purpose
+run "$tmp/sha" GNOME x11 "$helper" "$ZL"
+[ "$rc" -eq 0 ] || fail "SHA256SUMS ok exit $rc: $out"
+has "checksum verified ($tmp/sums/SHA256SUMS)" "SHA256SUMS ok"
+[ "$(cat "$tmp/log")" = "$(calls_for "$tmp/sums/ext.zip")" ] || fail "SHA256SUMS ok calls: $(cat "$tmp/log")"
+printf '%s  other.zip\n%064d  ext.zip\n' "$good" 0 > "$tmp/sums/SHA256SUMS"
+run "$tmp/sha" GNOME x11 "$helper" "$ZL"
+[ "$rc" -eq 1 ] || fail "SHA256SUMS mismatch exit $rc: $out"
+has "checksum mismatch" "SHA256SUMS mismatch"
+[ ! -s "$tmp/log" ] || fail "SHA256SUMS mismatch installed: $(cat "$tmp/log")"
+# A SHA256SUMS that does not list the zip (another download in the same folder) is not about it.
+printf '%s  other.zip\n' "$good" > "$tmp/sums/SHA256SUMS"
+run "$tmp/sha" GNOME x11 "$helper" "$ZL"
+[ "$rc" -eq 0 ] || fail "SHA256SUMS unlisted exit $rc: $out"
+has "installing it unverified" "SHA256SUMS unlisted"
 
 # Override not a regular file / not .zip: clear error, nothing installed.
 mkdir -p "$tmp/dir.zip"

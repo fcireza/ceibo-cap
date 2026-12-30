@@ -44,7 +44,7 @@ Variables). The `build-linux-arm` job then runs `Builds/linux/build.sh` on an ar
 comes from `uname -m`, `aarch64`; the job fails first if the runner is not aarch64) and uploads
 `dist-linux-arm`; `publish` passes `--linux-arm` to the asset gate, so a missing
 `ceibo-<v>-linux-aarch64.tar.gz` fails the release like the other platforms. Off (the default), the job is
-skipped and `publish` does not wait for it. `.sha256` and the `SHA256SUMS` line come from
+skipped and `publish` does not wait for it. Its `SHA256SUMS` line comes from
 `release-checksums.sh` like every `dist-*` file.
 
 Optional variables: `LINUX_ARM_RUNNER` (runner label, default `ubuntu-22.04-arm`, GitHub's hosted arm64 runner
