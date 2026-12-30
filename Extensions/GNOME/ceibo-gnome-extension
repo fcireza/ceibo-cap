@@ -73,6 +73,7 @@ if [ "$verify" = 1 ]; then
       listed=1; read -r want _ < "$sumfile" || true
     else
       while read -r hash file || [ -n "$hash" ]; do
+        file="${file%$'\r'}"
         if [ "${file#\*}" = "$name" ]; then listed=1; want="$hash"; break; fi
       done < "$sumfile"
     fi
