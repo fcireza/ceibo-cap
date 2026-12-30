@@ -18,6 +18,7 @@ rev="${3:-HEAD}"
 slug="${REPO:-fcireza/ceibo-cap}"
 printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' || { echo "Invalid version: $version (expected X.Y.Z or X.Y.Z-pre)" >&2; exit 1; }
 g() { git -C "$repo" "$@"; }
+g rev-parse -q --verify "$rev^{commit}" >/dev/null || { echo "Unknown commit in $repo: $rev" >&2; exit 1; }
 
 prev=""
 while IFS= read -r t; do

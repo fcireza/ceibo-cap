@@ -115,4 +115,7 @@ echo "  ok: $name"
 name="bad version"
 if "$here/release-notes.sh" 1.2 "$repo" >/dev/null 2>&1; then fail "$name: accepted 1.2"; fi
 echo "  ok: $name"
+name="unknown commit"
+if "$here/release-notes.sh" 1.0.1 "$r2" nope >/dev/null 2>&1; then fail "$name: accepted"; fi
+echo "  ok: $name"
 echo "release-notes tests passed."

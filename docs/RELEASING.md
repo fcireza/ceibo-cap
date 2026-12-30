@@ -152,7 +152,8 @@ bypass. To preview offline: `./Builds/release/update-brew.sh apply <v> <SHA256SU
 The publish job writes the notes with `Builds/release/release-notes.sh <version>` (same format as Ceibo Shot):
 the commits since the previous tag under «Novedades» (`feat`), «Arreglos» (`fix`, `perf`, `revert`) and «Otros
 cambios», then the compare link and a short note per system. `docs`, `ci`, `test`, `style`, `chore` and `build`
-commits are left out unless there is nothing else. Squash merges make the PR title the line users read: write it
+commits, and the scopes `odd` and `design`, are left out unless there is nothing else. The note per system is in
+the «Release notes» step of `release.yml`: update it when a platform is tried on a real machine. Squash merges make the PR title the line users read: write it
 for them. Tests: `Builds/release/test-release-notes.sh`.
 
 ## Signed checksums (Windows and Linux updates)
