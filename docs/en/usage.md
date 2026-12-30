@@ -29,6 +29,12 @@ Right click the icon (on Linux, without the GNOME extension, a click). It is the
 
 While recording, the menu shows **Detener grabación mm:ss** (Stop recording; the saved shortcut is shown on the right, as on **Grabar pantalla completa**) instead of the record items, and hides **Audio del sistema** and **Micrófono** (pick them before starting). On Windows and Linux, after stopping, for a few seconds it says **Guardando…** (Saving…) until the file is fully closed; macOS has no such item.
 
+How it looks on Windows and Linux (images of the design, not screenshots of the running app; the missing requirements are simulated):
+
+<p align="center"><img src="../images/design-windows.png" alt="Ceibo Cap on Windows: tray, menu with «Grabar una app» expanded, and Settings with «Faltan requisitos»" width="760"></p>
+
+<p align="center"><img src="../images/design-linux.png" alt="Ceibo Cap on GNOME: top panel, menu with «Falta xprop (paquete x11-utils)», and Settings with «Faltan requisitos»" width="760"></p>
+
 ## Where videos go
 
 | System | Default folder |

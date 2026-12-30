@@ -27,6 +27,12 @@ Clic derecho sobre el ícono (en Linux, sin la extensión de GNOME, un clic). Es
 
 Mientras graba, el menú muestra **Detener grabación mm:ss** (con el atajo guardado a la derecha, como en **Grabar pantalla completa**) en lugar de las opciones de grabar, y esconde **Audio del sistema** y **Micrófono** (se eligen antes de empezar). En Windows y Linux, después de detener, durante unos segundos dice **Guardando…** hasta que el archivo se cierra del todo; macOS no muestra ese ítem.
 
+Cómo se ve en Windows y Linux (imágenes del diseño, no capturas de la app; los requisitos que faltan son simulados):
+
+<p align="center"><img src="../images/design-windows.png" alt="Ceibo Cap en Windows: bandeja, menú con «Grabar una app» desplegado, y Ajustes con «Faltan requisitos»" width="760"></p>
+
+<p align="center"><img src="../images/design-linux.png" alt="Ceibo Cap en GNOME: panel superior, menú con «Falta xprop (paquete x11-utils)», y Ajustes con «Faltan requisitos»" width="760"></p>
+
 ## Dónde quedan los videos
 
 | Sistema | Carpeta por defecto |

@@ -31,8 +31,9 @@ cp "$d/CeiboCap-1.2.3.dmg" "$tmp/dmg.orig"   # pristine copy to restore after ta
 echo x >> "$d/CeiboCap-1.2.3.dmg"
 expect_fail "does not verify" "$d" 1.2.3 --linux                                  # tampered asset
 cp "$tmp/dmg.orig" "$d/CeiboCap-1.2.3.dmg"
+echo x > "$d/CeiboCap-1.2.3.dmg.sha256"                 # SHA256SUMS is the only checksum file
+expect_fail "unexpected asset: CeiboCap-1.2.3.dmg.sha256" "$d" 1.2.3 --linux
 rm "$d/CeiboCap-1.2.3.dmg.sha256"
-expect_fail "missing checksum file: CeiboCap-1.2.3.dmg.sha256" "$d" 1.2.3 --linux
 checksums "$d"
 rm "$d/CeiboCap-1.2.3.dSYM.zip"
 checksums "$d"                                      # checksums are fresh: only the dSYM is missing
@@ -55,10 +56,9 @@ checksums "$d"
 cp "$tmp/dmg.orig" "$d/CeiboCap-1.2.3.dSYM.zip"      # any content works for the restored dSYM
 echo h > "$d/.hidden"
 checksums "$d"
-[ -s "$d/.hidden.sha256" ] || { echo "release-checksums.sh skipped a hidden file" >&2; exit 1; }
 grep -q "  .hidden\$" "$d/SHA256SUMS" || { echo "SHA256SUMS does not list the hidden file" >&2; exit 1; }
 expect_fail "unexpected asset: .hidden" "$d" 1.2.3 --linux
-rm "$d/.hidden" "$d/.hidden.sha256"; checksums "$d"
+rm "$d/.hidden"; checksums "$d"
 "$here/check-release-assets.sh" "$d" 1.2.3 --linux >/dev/null || { echo "gate failed on a complete release (dotglob regression)" >&2; exit 1; }
 
 # --- more behaviors -------------------------------------------------------------------------
@@ -87,7 +87,7 @@ a="$tmp/arm"; mkdir "$a"
 echo a > "$a/CeiboCap-3.0.0.dmg"; echo "<rss/>" > "$a/appcast.xml"; echo b > "$a/CeiboCap-3.0.0.dSYM.zip"
 echo r > "$a/ceibo-3.0.0-linux-aarch64.tar.gz"
 checksums "$a"
-[ -s "$a/ceibo-3.0.0-linux-aarch64.tar.gz.sha256" ] && grep -q '  ceibo-3.0.0-linux-aarch64.tar.gz$' "$a/SHA256SUMS" \
+grep -q '  ceibo-3.0.0-linux-aarch64.tar.gz$' "$a/SHA256SUMS" \
   || { echo "release-checksums.sh did not checksum the aarch64 tarball" >&2; exit 1; }
 "$here/check-release-assets.sh" "$a" 3.0.0 --linux-arm >/dev/null || { echo "gate failed on a complete arm-only release" >&2; exit 1; }
 expect_fail "unexpected asset: ceibo-3.0.0-linux-aarch64.tar.gz" "$a" 3.0.0              # arm file while BUILD_LINUX_ARM is off

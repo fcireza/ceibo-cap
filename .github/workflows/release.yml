@@ -163,7 +163,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Linux system libraries (Tauri) and zip
-        # apt: only the network phases (update, --download-only) are killed after 300 s (timeout -k 10: TERM via sudo, KILL 10 s later) and retried 3x;
+        # apt: only the network phases (update, --download-only) are killed after 300 s (timeout runs as root: without root it cannot kill apt-get, which stays alive holding its lock) and retried 3x;
         # the final install is local from the cache, never killed (killing dpkg mid-unpack breaks retries).
         run: |
           set -euo pipefail
@@ -180,8 +180,8 @@ jobs:
               attempt=$((attempt + 1))
             done
           }
-          retry timeout -k 10 300 sudo apt-get update
-          retry timeout -k 10 300 sudo apt-get install -y --no-install-recommends --download-only libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf libglib2.0-dev-bin zip
+          retry sudo timeout -k 10 300 apt-get update
+          retry sudo timeout -k 10 300 apt-get install -y --no-install-recommends --download-only libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf libglib2.0-dev-bin zip
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf libglib2.0-dev-bin zip
       - name: Toolchain
         working-directory: Source/Desktop   # rust-toolchain.toml
@@ -236,8 +236,8 @@ jobs:
               attempt=$((attempt + 1))
             done
           }
-          retry timeout -k 10 300 sudo apt-get update
-          retry timeout -k 10 300 sudo apt-get install -y --no-install-recommends --download-only libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf libglib2.0-dev-bin zip
+          retry sudo timeout -k 10 300 apt-get update
+          retry sudo timeout -k 10 300 apt-get install -y --no-install-recommends --download-only libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf libglib2.0-dev-bin zip
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf libglib2.0-dev-bin zip
       - name: Toolchain
         # The arm64 images are not guaranteed to ship rustup: fail clearly instead of guessing an installer.
@@ -334,8 +334,10 @@ jobs:
       contents: write
     steps:
       # Checkout first: it empties a workspace that has no .git, which would delete downloaded assets.
+      # Full history and tags: the release notes list the commits since the previous tag.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
           # Info.plist holds SUPublicEDKey, the public Sparkle key the appcast gate verifies against.
           sparse-checkout: |
@@ -347,7 +349,7 @@ jobs:
           pattern: dist-*
           merge-multiple: true
           path: dist
-      - name: Checksums (one .sha256 per asset and SHA256SUMS)
+      - name: Checksums (SHA256SUMS)
         run: ./Builds/release/release-checksums.sh dist
       - name: Sign SHA256SUMS (the Windows and Linux updater requires SHA256SUMS.sig)
         env:
@@ -396,6 +398,20 @@ jobs:
             fi
           fi
           ./Builds/release/check-appcast.sh dist/appcast.xml "dist/CeiboCap-${VERSION}.dmg" "$pubkey" "$prev"
+      - name: Release notes
+        env:
+          REPO: ${{ github.repository }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          notes="$RUNNER_TEMP/notes.md"
+          ./Builds/release/release-notes.sh "$VERSION" . "$SHA" > "$notes"
+          {
+            echo
+            echo "macOS: la app va firmada ad hoc, sin notarizar. Windows, Linux y GNOME todavía no se probaron en equipos reales; la captura en Wayland es experimental."
+            echo "Guía de instalación: https://github.com/${REPO}#readme"
+          } >> "$notes"
       - name: Create the release (published for merges to main, draft otherwise)
         env:
           EVENT: ${{ github.event_name }}
@@ -407,7 +423,7 @@ jobs:
           PRERELEASE: ${{ inputs.prerelease }}
         run: |
           set -euo pipefail
-          args=(--generate-notes --target "$TARGET" --title "$TAG")
+          args=(--notes-file "$RUNNER_TEMP/notes.md" --target "$TARGET" --title "$TAG")
           if [ "$EVENT" = "push" ] && [ "$REF" = "refs/heads/main" ]; then args+=(--latest); else args+=(--draft); fi
           [ "$PRERELEASE" = "true" ] && args+=(--prerelease)
           gh release create "$TAG" dist/* "${args[@]}"

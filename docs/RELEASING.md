@@ -44,7 +44,7 @@ Variables). The `build-linux-arm` job then runs `Builds/linux/build.sh` on an ar
 comes from `uname -m`, `aarch64`; the job fails first if the runner is not aarch64) and uploads
 `dist-linux-arm`; `publish` passes `--linux-arm` to the asset gate, so a missing
 `ceibo-<v>-linux-aarch64.tar.gz` fails the release like the other platforms. Off (the default), the job is
-skipped and `publish` does not wait for it. `.sha256` and the `SHA256SUMS` line come from
+skipped and `publish` does not wait for it. Its `SHA256SUMS` line comes from
 `release-checksums.sh` like every `dist-*` file.
 
 Optional variables: `LINUX_ARM_RUNNER` (runner label, default `ubuntu-22.04-arm`, GitHub's hosted arm64 runner
@@ -90,7 +90,7 @@ The CI step mirrors the `retry` helper in `build.sh` (pause `CEIBO_RETRY_PAUSE`,
 up to 20 s plus a second build) before the job fails.
 
 Apt steps (CI `rust` Linux, `gnome-extension`, `brew-formula`; Release `build-linux`, `build-linux-arm`) are bounded in the
-update and download (`--download-only`) phases: 5 min per attempt (`timeout -k 10 300`), 3 attempts with
+update and download (`--download-only`) phases: 5 min per attempt (`sudo timeout -k 10 300`), 3 attempts with
 10 s/20 s pauses. The install phase is local (from the cache) and unbounded by design: killing dpkg
 mid-unpack would leave the package database broken for every retry.
 
@@ -146,6 +146,15 @@ Each file is updated only when it is behind; neither is ever moved backwards, an
 both are current. Checksums come from `SHA256SUMS`. Checks do not run on bot PRs: merge with your admin
 bypass. To preview offline: `./Builds/release/update-brew.sh apply <v> <SHA256SUMS file> <checkout>`
 (it edits the files under `<checkout>`).
+
+## Release notes
+
+The publish job writes the notes with `Builds/release/release-notes.sh <version>` (same format as Ceibo Shot):
+the commits since the previous tag under «Novedades» (`feat`), «Arreglos» (`fix`, `perf`, `revert`) and «Otros
+cambios», then the compare link and a short note per system. `docs`, `ci`, `test`, `style`, `chore` and `build`
+commits, and the scopes `odd` and `design`, are left out unless there is nothing else. The note per system is in
+the «Release notes» step of `release.yml`: update it when a platform is tried on a real machine. Squash merges make the PR title the line users read: write it
+for them. Tests: `Builds/release/test-release-notes.sh`.
 
 ## Signed checksums (Windows and Linux updates)
 
