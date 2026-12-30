@@ -39,7 +39,7 @@ brew trust fcireza/ceibo-cap     # Homebrew 7+
 brew install --cask ceibo-cap
 ```
 
-Homebrew is macOS only. For Windows, Linux and the GNOME extension (download from [GitHub Releases](https://github.com/fcireza/ceibo-cap/releases/latest) or from source) see [Install](#install); details in [Installation](docs/en/install.md). If you download the macOS `.dmg` instead of using Homebrew, the first time you have to allow the app in System Settings → Privacy & Security → **Open Anyway** (explained in [Installation](docs/en/install.md)).
+On Linux (x86_64, X11) there is also a Homebrew formula, new and not yet tried on a real machine: see [Linux](#linux). Windows has no Homebrew. For Windows, Linux and the GNOME extension without Homebrew (download from [GitHub Releases](https://github.com/fcireza/ceibo-cap/releases/latest) or from source) see [Install](#install); details in [Installation](docs/en/install.md). If you download the macOS `.dmg` instead of using Homebrew, the first time you have to allow the app in System Settings → Privacy & Security → **Open Anyway** (explained in [Installation](docs/en/install.md)).
 
 ## Documentation
 
@@ -99,21 +99,27 @@ One window with the same sections on every system and an explicit **Save** (and 
 | --- | --- | --- | --- | --- |
 | **macOS 15+** (Apple Silicon and Intel) | native Swift, menu bar | ScreenCaptureKit | Yes | The most complete. Full screen, an app or one window, system audio and microphone. Asks for its permissions on first open and leaves a notice in Settings if one is missing. |
 | **Windows 11** | Tauri 2 (Rust), tray | `ffmpeg` + `gdigrab` | Yes (WASAPI loopback; if it cannot open, records without it and warns) | Full screen, an app or one window. Builds and passes tests in CI; not tried on a real PC. |
-| **Linux** | Tauri 2 (Rust), tray | `ffmpeg` + `x11grab` | Yes (PulseAudio / PipeWire) | **X11 only** (full screen or one window); **Wayland not yet** (the app says so and does not record). Not tried on a real machine. |
+| **Linux** | Tauri 2 (Rust), tray | `ffmpeg` + `x11grab` | Yes (PulseAudio / PipeWire) | **X11** (full screen or one window). **Wayland: experimental**, off by default (without it the app says so and does not record). Not tried on a real machine. |
 | **GNOME** | Shell extension | same as Linux | same as Linux | Native indicator with left and right click; not tried on a real GNOME. |
 
-Pending: Wayland capture (portal + PipeWire), a real-machine test of Windows system audio (WASAPI loopback, already implemented), trying the window list on real Windows and Linux machines, and signing/notarizing the builds.
+### Experimental features
+
+There are three **experimental features, off by default and not verified on real machines** (they can fail or leave empty recordings; they were built and tested only in CI and with simulations): **per-app audio** (Windows and Linux X11), **covered windows on Windows** (Windows Graphics Capture; `gdigrab` stays the default and the fallback) and **Wayland capture** (xdg-desktop-portal + PipeWire + GStreamer, Linux). macOS does not need them: ScreenCaptureKit already captures the app's audio and the whole covered window.
+
+To turn them on: **Ajustes → Experimental** (a switch in the collapsed section at the end) or `ceibo-app settings set experimental true` (`false` turns them off). If they fail, see [Troubleshooting](docs/en/troubleshooting.md#experimental-features-what-to-report-when-they-fail) and tell us what happened. Details per system in [docs/PLATFORMS.md](docs/PLATFORMS.md).
+
+Pending: trying all of the above on real machines (Windows 11, Linux X11, Wayland with GNOME/KDE, ARM Linux: the aarch64 build is off and never ran), trying the window list on real Windows and Linux machines, and signing/notarizing the builds.
 
 ## Install
 
-Each system has more than one way to install. Homebrew installs only the macOS app: this repository's cask is a macOS package, Homebrew on Linux does not install casks and there is no Homebrew on Windows.
+Each system has more than one way to install. With Homebrew: on macOS you install the cask (`--cask`); on Linux, which has no casks, a formula with the same name (`ceibo-cap`, x86_64 and X11 only) that brings the app and a helper for the GNOME extension. There is no Homebrew on Windows.
 
 | System | Homebrew | Download from [Releases](https://github.com/fcireza/ceibo-cap/releases/latest) | From source |
 | --- | --- | --- | --- |
 | **macOS 15+** | Yes (`brew install --cask ceibo-cap`) | `CeiboCap-<version>.dmg` (universal: Apple Silicon and Intel) | `./Builds/macos/install.sh` |
 | **Windows 11** | No | `ceibo-<version>-windows-x86_64.zip` | `.\Builds\windows\build.ps1` or `cargo` |
-| **Linux (X11)** | No | `ceibo-<version>-linux-x86_64.tar.gz` | `./Builds/linux/build.sh` or `cargo` |
-| **GNOME extension** | No | `ceibo-<version>-gnome-extension.zip` | `./Extensions/GNOME/install.sh` |
+| **Linux (X11)** | Yes, a formula (`brew install ceibo-cap`, x86_64; new, not tried on a real machine) | `ceibo-<version>-linux-x86_64.tar.gz` | `./Builds/linux/build.sh` or `cargo` |
+| **GNOME extension** | Comes with the Linux formula; you install it with `ceibo-gnome-extension` | `ceibo-<version>-gnome-extension.zip` | `./Extensions/GNOME/install.sh` |
 
 Each release also carries one `.sha256` per file, `SHA256SUMS` (every checksum), `appcast.xml` (macOS automatic updates) and a `CeiboCap-<version>.dSYM.zip` (macOS debug symbols); you do not need to download those. In the examples, replace `0.9.0` with the version you download.
 
@@ -174,7 +180,18 @@ The microphone is the first `ffmpeg` audio device, picked by itself; to choose a
 
 ### Linux
 
-Requirements: an **X11** session (on Wayland the app says so and does not record), `ffmpeg`, `libwebkit2gtk-4.1` and `libayatana-appindicator`. On GNOME the tray icon needs the AppIndicator extension, or use the GNOME extension below.
+Requirements: an **X11** session (on Wayland the app says so and does not record, unless you turn on the experimental Wayland capture: see [Experimental features](#experimental-features), which needs `gst-launch-1.0` with the `pipewiresrc` element and not X11), `ffmpeg`, `libwebkit2gtk-4.1` and `libayatana-appindicator`. On GNOME the tray icon needs the AppIndicator extension, or use the GNOME extension below.
+
+With Homebrew (a formula for x86_64; it is new and not yet tried on a real Linux machine):
+
+```sh
+brew tap fcireza/ceibo-cap https://github.com/fcireza/ceibo-cap
+brew trust fcireza/ceibo-cap   # Homebrew 7+
+brew install ceibo-cap         # no --cask: on Linux it is a formula
+ceibo-gnome-extension          # optional, on GNOME: installs or updates the extension in your profile
+```
+
+Homebrew does not install `ffmpeg`, `libwebkit2gtk-4.1`, `libayatana-appindicator` or `x11-utils`: install them with your distribution's package manager. Homebrew never writes into your home folder, so you install the extension yourself with `ceibo-gnome-extension`. Then, on X11 reload GNOME with Alt+F2 → `r`; on Wayland log out and back in (on Wayland it records only with the experimental option on).
 
 With the `.tar.gz` from Releases: it holds a `ceibo-<version>-linux-x86_64` folder with `ceibo-app` and a `README.txt`.
 
@@ -194,7 +211,7 @@ cd Source/Desktop && cargo build --release -p ceibo-app && ./target/release/ceib
 
 ### GNOME extension
 
-It needs `ffmpeg` and the Linux `ceibo-app` binary (the one above) on the `PATH` or in `~/.local/bin`, for example `install -Dm755 ceibo-0.9.0-linux-x86_64/ceibo-app ~/.local/bin/ceibo-app`. It records on X11 only.
+It needs `ffmpeg` and the Linux `ceibo-app` binary (the one above) on the `PATH` or in `~/.local/bin`, for example `install -Dm755 ceibo-0.9.0-linux-x86_64/ceibo-app ~/.local/bin/ceibo-app`. It records on X11; on Wayland (the only session of GNOME 50 and later) only with the [experimental capture](#experimental-features) on.
 
 With the `.zip` from Releases:
 

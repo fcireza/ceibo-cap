@@ -63,14 +63,55 @@ fn sh_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', r"'\''"))
 }
 
+/// PowerShell también cierra la cadena con los apóstrofos tipográficos (U+2018 a U+201B).
 fn ps_quote(s: &str) -> String {
-    format!("'{}'", s.replace('\'', "''"))
+    let mut quoted = String::from("'");
+    for c in s.chars() {
+        if matches!(c, '\'' | '\u{2018}'..='\u{201b}') {
+            quoted.push(c);
+        }
+        quoted.push(c);
+    }
+    quoted + "'"
+}
+
+/// Carpeta propia del usuario (nunca `/tmp`, que es compartida) para descargas y la marca de falla.
+fn cache_dir() -> Result<PathBuf, String> {
+    dirs::cache_dir()
+        .map(|d| d.join("ceibo"))
+        .ok_or_else(|| "no se encontró la carpeta de caché".to_string())
+}
+
+/// Una sola carpeta para todas las versiones: cada descarga la vacía y no se acumulan restos.
+fn download_dir() -> Result<PathBuf, String> {
+    Ok(cache_dir()?.join("update"))
+}
+
+/// Marca que deja el script auxiliar cuando no pudo instalar.
+fn failed_marker_path() -> Result<PathBuf, String> {
+    Ok(cache_dir()?.join("update-failed"))
+}
+
+/// Si la última instalación falló. Borra la marca: el aviso sale una sola vez.
+pub fn take_failed_update() -> bool {
+    failed_marker_path().is_ok_and(|p| take_marker(&p))
+}
+
+fn take_marker(path: &Path) -> bool {
+    std::fs::remove_file(path).is_ok()
 }
 
 /// Script auxiliar para Linux: espera al proceso, reemplaza los binarios y reabre si corresponde.
-pub fn linux_script(asset: &Path, install_dir: &Path, pid: u32, relaunch: Option<&Path>) -> String {
+pub fn linux_script(
+    asset: &Path,
+    install_dir: &Path,
+    marker: &Path,
+    pid: u32,
+    relaunch: Option<&Path>,
+) -> String {
     let asset = sh_quote(&asset.display().to_string());
     let dir = sh_quote(&install_dir.display().to_string());
+    let marker = sh_quote(&marker.display().to_string());
     let relaunch = relaunch
         .map(|p| {
             format!(
@@ -81,28 +122,34 @@ pub fn linux_script(asset: &Path, install_dir: &Path, pid: u32, relaunch: Option
         .unwrap_or_default();
     format!(
         "#!/bin/sh\nwhile kill -0 {pid} 2>/dev/null; do sleep 0.5; done\n\
-         T=$(mktemp -d) || exit 1\n\
-         tar -xzf {asset} -C \"$T\" || exit 1\n\
          DIR={dir}\n\
-         for f in ceibo-app; do\n\
-         \x20 SRC=$(find \"$T\" -type f -name \"$f\" | head -n 1)\n\
-         \x20 [ -n \"$SRC\" ] || continue\n\
-         \x20 cp \"$SRC\" \"$DIR/$f.new\" && chmod 755 \"$DIR/$f.new\" && mv -f \"$DIR/$f.new\" \"$DIR/$f\"\n\
-         done\n\
-         rm -rf \"$T\" {asset}\n\
+         OK=\n\
+         T=$(mktemp -d) && tar -xzf {asset} -C \"$T\" \\\n\
+         \x20 && SRC=$(find \"$T\" -type f -name ceibo-app | head -n 1) && [ -n \"$SRC\" ] \\\n\
+         \x20 && cp \"$SRC\" \"$DIR/ceibo-app.new\" && chmod 755 \"$DIR/ceibo-app.new\" \\\n\
+         \x20 && mv -f \"$DIR/ceibo-app.new\" \"$DIR/ceibo-app\" && OK=1\n\
+         [ -n \"$OK\" ] || {{ rm -f \"$DIR/ceibo-app.new\"; echo failed > {marker}; }}\n\
+         [ -z \"$T\" ] || rm -rf \"$T\"\n\
+         rm -f {asset}\n\
          {relaunch}"
     )
 }
 
-/// Script auxiliar para Windows (PowerShell).
+/// Script auxiliar para Windows (PowerShell). Un `.exe` en uso no se puede pisar ni borrar, pero sí
+/// renombrar: el viejo se aparta con un nombre único y se borra cuando se pueda. La marca guarda el
+/// error. Empieza con BOM: sin él PowerShell 5.1 lo lee como ANSI y rompe las rutas con acentos.
+/// Usa solo los módulos propios: abierta desde PowerShell 7, la app hereda los de esa versión y
+/// `Expand-Archive` fallaría.
 pub fn windows_script(
     asset: &Path,
     install_dir: &Path,
+    marker: &Path,
     pid: u32,
     relaunch: Option<&Path>,
 ) -> String {
     let asset = ps_quote(&asset.display().to_string());
     let dir = ps_quote(&install_dir.display().to_string());
+    let marker = ps_quote(&marker.display().to_string());
     let relaunch = relaunch
         .map(|p| {
             format!(
@@ -112,14 +159,26 @@ pub fn windows_script(
         })
         .unwrap_or_default();
     format!(
-        "$ErrorActionPreference = 'Stop'\r\n\
+        "\u{feff}$ErrorActionPreference = 'Stop'\r\n\
+         $env:PSModulePath = Join-Path $PSHOME 'Modules'\r\n\
          Wait-Process -Id {pid} -ErrorAction SilentlyContinue\r\n\
          $t = Join-Path $env:TEMP ('ceibo-update-' + [guid]::NewGuid())\r\n\
-         Expand-Archive -LiteralPath {asset} -DestinationPath $t\r\n\
-         foreach ($f in 'ceibo-app.exe') {{\r\n\
-         \x20 $src = Get-ChildItem -Path $t -Recurse -Filter $f | Select-Object -First 1\r\n\
-         \x20 if ($src) {{ Copy-Item -LiteralPath $src.FullName -Destination {dir} -Force }}\r\n\
+         $exe = Join-Path {dir} 'ceibo-app.exe'\r\n\
+         $new = \"$exe.new\"\r\n\
+         $old = \"$exe.$([guid]::NewGuid()).old\"\r\n\
+         try {{\r\n\
+         \x20 Expand-Archive -LiteralPath {asset} -DestinationPath $t\r\n\
+         \x20 $src = Get-ChildItem -Path $t -Recurse -Filter 'ceibo-app.exe' | Select-Object -First 1\r\n\
+         \x20 if (-not $src) {{ throw 'el paquete no trae ceibo-app.exe' }}\r\n\
+         \x20 Copy-Item -LiteralPath $src.FullName -Destination $new -Force\r\n\
+         \x20 if (Test-Path -LiteralPath $exe) {{ Move-Item -LiteralPath $exe -Destination $old }}\r\n\
+         \x20 Move-Item -LiteralPath $new -Destination $exe\r\n\
+         }} catch {{\r\n\
+         \x20 if (-not (Test-Path -LiteralPath $exe)) {{ Move-Item -LiteralPath $old -Destination $exe -ErrorAction SilentlyContinue }}\r\n\
+         \x20 Remove-Item -LiteralPath $new -Force -ErrorAction SilentlyContinue\r\n\
+         \x20 Set-Content -LiteralPath {marker} -Value \"$_\" -ErrorAction SilentlyContinue\r\n\
          }}\r\n\
+         if (Test-Path -LiteralPath $exe) {{ Get-ChildItem -LiteralPath {dir} -Filter 'ceibo-app.exe*.old' | Remove-Item -Force -ErrorAction SilentlyContinue }}\r\n\
          Remove-Item -Recurse -Force $t, {asset} -ErrorAction SilentlyContinue\r\n\
          {relaunch}"
     )
@@ -138,6 +197,21 @@ fn host_os() -> Option<Os> {
 /// Carpeta donde viven los binarios actuales; error si no se puede escribir en ella.
 pub fn install_dir() -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|e| format!("no se encontró el programa: {e}"))?;
+    install_dir_for(&exe)
+}
+
+/// Copia instalada con Homebrew (el programa está bajo una carpeta `Cellar`).
+pub fn is_homebrew_copy(exe: &Path) -> bool {
+    exe.components().any(|c| c.as_os_str() == "Cellar")
+}
+
+fn install_dir_for(exe: &Path) -> Result<PathBuf, String> {
+    if is_homebrew_copy(exe) {
+        return Err(
+            "Ceibo Cap está instalada con Homebrew: actualizala con `brew upgrade ceibo-cap`"
+                .to_string(),
+        );
+    }
     let dir = exe
         .parent()
         .ok_or("no se encontró la carpeta del programa")?
@@ -174,7 +248,7 @@ fn http_error(e: HttpError, failed: String) -> String {
 /// Descarga el paquete de `version` y verifica su SHA-256. Devuelve la ruta del paquete.
 pub fn download_and_verify(version: &str) -> Result<PathBuf, String> {
     let os = host_os().ok_or("este sistema se actualiza desde la app de macOS")?;
-    let dir = std::env::temp_dir().join(format!("ceibo-update-{version}"));
+    let dir = download_dir()?;
     download_and_verify_with(&SystemHttp::default(), version, os, package_arch(), &dir)
 }
 
@@ -191,9 +265,14 @@ pub fn download_and_verify_with(
         return Err(format!("versión inválida: {version}"));
     }
     let name = asset_name(version, os, arch);
-    let _ = std::fs::remove_dir_all(dir);
+    match std::fs::remove_dir_all(dir) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            return Err(format!("no se pudo vaciar la carpeta de descarga: {e}"));
+        }
+        _ => {}
+    }
     std::fs::create_dir_all(dir)
-        .map_err(|e| format!("no se pudo crear la carpeta temporal: {e}"))?;
+        .map_err(|e| format!("no se pudo crear la carpeta de descarga: {e}"))?;
     let result = fetch_and_check(http, version, &name, dir);
     if result.is_err() {
         let _ = std::fs::remove_dir_all(dir);
@@ -237,9 +316,16 @@ fn fetch_and_check(
 pub fn spawn_apply(asset: &Path, pid: u32, relaunch: Option<&Path>) -> Result<(), String> {
     let os = host_os().ok_or("este sistema se actualiza desde la app de macOS")?;
     let dir = install_dir()?;
+    let marker = failed_marker_path()?;
     let (file, body) = match os {
-        Os::Linux => ("apply.sh", linux_script(asset, &dir, pid, relaunch)),
-        Os::Windows => ("apply.ps1", windows_script(asset, &dir, pid, relaunch)),
+        Os::Linux => (
+            "apply.sh",
+            linux_script(asset, &dir, &marker, pid, relaunch),
+        ),
+        Os::Windows => (
+            "apply.ps1",
+            windows_script(asset, &dir, &marker, pid, relaunch),
+        ),
     };
     let script = asset
         .parent()
@@ -327,6 +413,7 @@ mod tests {
         let sh = linux_script(
             Path::new("/tmp/it's/a.tar.gz"),
             Path::new("/opt/ceibo app"),
+            Path::new("/home/it's/update-failed"),
             42,
             Some(Path::new("/opt/ceibo app/ceibo-app")),
         );
@@ -334,7 +421,16 @@ mod tests {
         assert!(sh.contains(r"'/tmp/it'\''s/a.tar.gz'"));
         assert!(sh.contains("DIR='/opt/ceibo app'"));
         assert!(sh.contains("nohup '/opt/ceibo app/ceibo-app'"));
-        let ps = windows_script(Path::new(r"C:\t\a.zip"), Path::new(r"C:\Ceibo's"), 7, None);
+        assert!(sh.contains(r"'/home/it'\''s/update-failed'"));
+        let ps = windows_script(
+            Path::new(r"C:\t\a.zip"),
+            Path::new(r"C:\Ceibo's"),
+            Path::new(r"C:\u's\update-failed"),
+            7,
+            None,
+        );
+        assert!(ps.contains(r"'C:\u''s\update-failed'"));
+        assert_eq!(ps_quote("d’Or"), "'d’’Or'");
         assert!(ps.contains("Wait-Process -Id 7"));
         assert!(ps.contains(r"'C:\Ceibo''s'"));
         assert!(!ps.contains("Start-Process"));
@@ -530,37 +626,287 @@ mod tests {
         );
     }
 
-    /// Corre el script de Linux de verdad con un paquete falso: reemplaza el binario y no deja basura.
+    /// Corre el script de Linux de verdad. `binary` es el nombre del archivo dentro del paquete;
+    /// `None` deja un paquete dañado. Devuelve el contenido instalado y si dejó la marca.
     #[cfg(unix)]
-    #[test]
-    fn linux_script_replaces_the_binaries() {
+    fn run_linux_script(binary: Option<&str>) -> (String, bool) {
         let d = tempfile::tempdir().expect("tmp");
-        let pkg = d.path().join("pkg/ceibo-9.9.9-linux-x86_64");
-        std::fs::create_dir_all(&pkg).expect("pkg");
-        std::fs::write(pkg.join("ceibo-app"), "new-app").expect("w");
         let asset = d.path().join("ceibo-9.9.9-linux-x86_64.tar.gz");
-        let ok = Command::new("tar")
-            .arg("-czf")
-            .arg(&asset)
-            .arg("-C")
-            .arg(d.path().join("pkg"))
-            .arg("ceibo-9.9.9-linux-x86_64")
-            .status()
-            .expect("tar");
-        assert!(ok.success());
+        match binary {
+            Some(name) => {
+                let pkg = d.path().join("pkg/ceibo-9.9.9-linux-x86_64");
+                std::fs::create_dir_all(&pkg).expect("pkg");
+                std::fs::write(pkg.join(name), "new-app").expect("w");
+                let ok = Command::new("tar")
+                    .arg("-czf")
+                    .arg(&asset)
+                    .arg("-C")
+                    .arg(d.path().join("pkg"))
+                    .arg("ceibo-9.9.9-linux-x86_64")
+                    .status()
+                    .expect("tar");
+                assert!(ok.success());
+            }
+            None => std::fs::write(&asset, "no es un tar").expect("w"),
+        }
         let install = d.path().join("bin");
         std::fs::create_dir_all(&install).expect("bin");
         std::fs::write(install.join("ceibo-app"), "old-app").expect("w");
-        let script = d.path().join("apply.sh");
-        // pid 1 + 1 millón: un proceso que no existe, así que no espera.
-        std::fs::write(&script, linux_script(&asset, &install, 4_000_000, None)).expect("script");
-        let st = Command::new("sh").arg(&script).status().expect("sh");
-        assert!(st.success());
-        assert_eq!(
-            std::fs::read_to_string(install.join("ceibo-app")).expect("r"),
-            "new-app"
+        let reopened = d.path().join("reopened");
+        let relaunch = crate::update::tests::script(
+            d.path(),
+            "relaunch",
+            &format!("#!/bin/sh\n: > '{}'\n", reopened.display()),
         );
+        let marker = d.path().join("update-failed");
+        let tmp = d.path().join("tmp");
+        std::fs::create_dir_all(&tmp).expect("tmp");
+        let script = d.path().join("apply.sh");
+        // Un pid que no existe, así que no espera.
+        let body = linux_script(
+            &asset,
+            &install,
+            &marker,
+            4_000_000,
+            Some(Path::new(&relaunch)),
+        );
+        std::fs::write(&script, body).expect("script");
+        let st = Command::new("sh")
+            .arg(&script)
+            .env("TMPDIR", &tmp)
+            .status()
+            .expect("sh");
+        assert!(st.success());
+        for _ in 0..100 {
+            if reopened.exists() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        assert!(reopened.exists(), "se reabre la app");
         assert!(!install.join("ceibo-app.new").exists());
         assert!(!asset.exists(), "el paquete descargado se borra");
+        assert_eq!(std::fs::read_dir(&tmp).expect("tmp").count(), 0);
+        let installed = std::fs::read_to_string(install.join("ceibo-app")).expect("r");
+        (installed, marker.exists())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn linux_script_replaces_the_binaries() {
+        assert_eq!(
+            run_linux_script(Some("ceibo-app")),
+            ("new-app".to_string(), false)
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn linux_script_keeps_the_old_binary_and_marks_a_corrupt_package() {
+        assert_eq!(run_linux_script(None), ("old-app".to_string(), true));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn linux_script_marks_a_package_without_the_binary() {
+        assert_eq!(
+            run_linux_script(Some("otro")),
+            ("old-app".to_string(), true)
+        );
+    }
+
+    #[test]
+    fn windows_script_replaces_atomically_and_marks_failures() {
+        let ps = windows_script(
+            Path::new("a.zip"),
+            Path::new("dir"),
+            Path::new("marca"),
+            7,
+            Some(Path::new("app.exe")),
+        );
+        let at = |s: &str| ps.find(s).unwrap_or_else(|| panic!("falta {s}: {ps}"));
+        assert!(at("try {") < at("Expand-Archive"));
+        assert!(at("throw") < at("Copy-Item"));
+        assert!(ps.contains("Join-Path 'dir' 'ceibo-app.exe'"));
+        assert!(
+            ps.starts_with('\u{feff}'),
+            "PowerShell 5.1 lee como ANSI lo que no trae BOM"
+        );
+        // El .exe viejo se aparta antes de poner el nuevo y vuelve si algo falla.
+        assert!(at("Copy-Item") < at("Move-Item -LiteralPath $exe -Destination $old"));
+        assert!(at("-Destination $old") < at("Move-Item -LiteralPath $new -Destination $exe"));
+        assert!(at("-Destination $exe\r\n}") < at("catch {"));
+        assert!(at("catch {") < at("Move-Item -LiteralPath $old -Destination $exe"));
+        assert!(at("catch {") < at("Set-Content -LiteralPath 'marca'"));
+        assert!(at("Set-Content") < at("Remove-Item -Recurse"));
+        assert!(at("Remove-Item -Recurse") < at("Start-Process"));
+    }
+
+    /// Corre el script de Windows de verdad con el PowerShell del sistema, en una carpeta con acentos
+    /// y apóstrofo. `before` se antepone para simular fallas. Devuelve lo instalado y si dejó la marca.
+    #[cfg(windows)]
+    fn run_windows_script(binary: Option<&str>, before: &str, running: bool) -> (String, bool) {
+        let powershell = |script: &Path| {
+            let ok = Command::new("powershell")
+                .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+                .arg(script)
+                .status()
+                .expect("powershell");
+            assert!(ok.success());
+        };
+        let d = tempfile::tempdir().expect("tmp");
+        let root = d.path().join("José's d’Or");
+        let install = root.join("bin");
+        std::fs::create_dir_all(&install).expect("bin");
+        let exe = install.join("ceibo-app.exe");
+        std::fs::write(&exe, "old-app").expect("w");
+        // Con `running`, el programa y un resto de otra actualización están en ejecución de verdad.
+        let mut children = Vec::new();
+        if running {
+            let cmd = std::env::var_os("ComSpec").expect("ComSpec");
+            for name in ["ceibo-app.exe", "ceibo-app.exe.old"] {
+                std::fs::copy(&cmd, install.join(name)).expect("copy");
+                children.push(
+                    Command::new(install.join(name))
+                        .stdin(Stdio::piped())
+                        .stdout(Stdio::null())
+                        .spawn()
+                        .expect("spawn"),
+                );
+            }
+        }
+        let asset = root.join("a.zip");
+        match binary {
+            Some(name) => {
+                let pkg = root.join("pkg").join("ceibo-9.9.9");
+                std::fs::create_dir_all(&pkg).expect("pkg");
+                std::fs::write(pkg.join(name), "new-app").expect("w");
+                let zip = root.join("zip.ps1");
+                let body = format!(
+                    "\u{feff}$ErrorActionPreference = 'Stop'\r\n$env:PSModulePath = Join-Path $PSHOME 'Modules'\r\nCompress-Archive -LiteralPath {} -DestinationPath {}\r\n",
+                    ps_quote(&pkg.display().to_string()),
+                    ps_quote(&asset.display().to_string())
+                );
+                std::fs::write(&zip, body).expect("w");
+                powershell(&zip);
+            }
+            None => std::fs::write(&asset, "no es un zip").expect("w"),
+        }
+        let reopened = root.join("reopened");
+        let relaunch = root.join("relaunch.cmd");
+        std::fs::write(&relaunch, "@echo x> \"%~dp0reopened\"\r\n").expect("w");
+        let marker = root.join("update-failed");
+        let body = windows_script(&asset, &install, &marker, 4_000_000, Some(&relaunch));
+        let script = root.join("apply.ps1");
+        let body = body.trim_start_matches('\u{feff}');
+        std::fs::write(&script, format!("\u{feff}{before}\r\n{body}")).expect("w");
+        powershell(&script);
+        for _ in 0..200 {
+            if reopened.exists() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        assert!(reopened.exists(), "se reabre la app");
+        assert!(!asset.exists(), "el paquete descargado se borra");
+        for child in &mut children {
+            assert!(child.try_wait().expect("wait").is_none(), "seguía en uso");
+            child.kill().expect("kill");
+            child.wait().expect("wait");
+        }
+        // Lo que estaba en uso queda como `.old` hasta la próxima actualización; nada más.
+        let left = std::fs::read_dir(&install).expect("bin").count();
+        assert_eq!(left, 1 + children.len());
+        assert!(!install.join("ceibo-app.exe.new").exists());
+        if let Ok(why) = std::fs::read(&marker) {
+            eprintln!("marca: {}", String::from_utf8_lossy(&why));
+        }
+        let installed = std::fs::read(&exe).expect("r");
+        let installed = String::from_utf8_lossy(&installed).into_owned();
+        (installed, marker.exists())
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_script_installs_or_keeps_the_old_binary() {
+        let new = ("new-app".to_string(), false);
+        let old = ("old-app".to_string(), true);
+        assert_eq!(run_windows_script(Some("ceibo-app.exe"), "", false), new);
+        assert_eq!(run_windows_script(None, "", false), old, "paquete dañado");
+        assert_eq!(
+            run_windows_script(Some("otro.exe"), "", false),
+            old,
+            "sin la app"
+        );
+        // Falla justo al poner el nuevo, con el viejo ya apartado.
+        let broken_move = "function Move-Item { [CmdletBinding()] param($LiteralPath, $Destination, [switch]$Force) \
+             if ($LiteralPath -like '*.new') { throw 'falla' } \
+             Microsoft.PowerShell.Management\\Move-Item -LiteralPath $LiteralPath -Destination $Destination }";
+        assert_eq!(
+            run_windows_script(Some("ceibo-app.exe"), broken_move, false),
+            old,
+            "el viejo vuelve a su lugar"
+        );
+        let result = run_windows_script(Some("ceibo-app.exe"), "", true);
+        assert_eq!(result.0.len(), 7, "no se reemplazó el programa en uso");
+        assert_eq!(result, new, "programa en uso");
+    }
+
+    #[test]
+    fn the_failure_marker_is_reported_once() {
+        let d = tempfile::tempdir().expect("tmp");
+        let marker = d.path().join("update-failed");
+        assert!(!take_marker(&marker));
+        std::fs::write(&marker, "x").expect("w");
+        assert!(take_marker(&marker));
+        assert!(!marker.exists());
+        assert!(!take_marker(&marker));
+    }
+
+    #[test]
+    fn the_package_is_downloaded_to_the_user_cache() {
+        let cache = dirs::cache_dir().expect("cache");
+        assert_eq!(download_dir(), Ok(cache.join("ceibo").join("update")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_old_folder_that_cannot_be_removed_stops_the_download() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().expect("tmp");
+        let parent = d.path().join("p");
+        let dir = parent.join("u");
+        std::fs::create_dir_all(&dir).expect("dir");
+        let mode = |m| std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(m));
+        mode(0o500).expect("ro");
+        let http = fake(Ok(format!("{ABC}  {NAME}\n")), Ok("abc"));
+        let result = download(&http, "1.2.3", &dir);
+        mode(0o700).expect("rw");
+        let err = result.expect_err("no se reutiliza");
+        assert!(
+            err.starts_with("no se pudo vaciar la carpeta de descarga: "),
+            "{err}"
+        );
+        assert!(http.asked.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_homebrew_copy_is_never_overwritten() {
+        let d = tempfile::tempdir().expect("tmp");
+        let dir = d.path().join("Cellar/ceibo-cap/1.0/bin");
+        std::fs::create_dir_all(&dir).expect("dir");
+        let exe = dir.join("ceibo-app");
+        assert!(is_homebrew_copy(&exe));
+        assert_eq!(
+            install_dir_for(&exe),
+            Err(
+                "Ceibo Cap está instalada con Homebrew: actualizala con `brew upgrade ceibo-cap`"
+                    .to_string()
+            )
+        );
+        let other = d.path().join("Cellarium");
+        std::fs::create_dir_all(&other).expect("dir");
+        assert!(!is_homebrew_copy(&other.join("ceibo-app")));
+        assert_eq!(install_dir_for(&other.join("ceibo-app")), Ok(other));
     }
 }

@@ -8,6 +8,8 @@ use crate::{notify, tray, AppState};
 use ceibo_core::settings::Settings;
 use ceibo_core::update::{available_update, current_version, Release};
 use ceibo_core::updater;
+use std::path::PathBuf;
+use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
 
@@ -52,12 +54,24 @@ pub fn install_now(app: &AppHandle) {
     }
     let app = app.clone();
     std::thread::spawn(move || {
+        if let Err(e) = updater::install_dir() {
+            notify::error(&app, &format!("No se pudo actualizar: {e}."));
+            // Con Homebrew no se manda a la página: la copia se actualiza con `brew`.
+            if !std::env::current_exe().is_ok_and(|p| updater::is_homebrew_copy(&p)) {
+                open_url(&app, &release.url);
+            }
+            return;
+        }
         notify::info(
             &app,
             "Ceibo Cap",
             &format!("Descargando la versión {}…", release.version),
         );
-        let result = updater::download_and_verify(&release.version).and_then(|asset| {
+        let state = app.state::<AppState>();
+        let result = download_discarding_staged(&state.staged, || {
+            updater::download_and_verify(&release.version)
+        })
+        .and_then(|asset| {
             let exe = std::env::current_exe().map_err(|e| e.to_string())?;
             updater::spawn_apply(&asset, std::process::id(), Some(&exe))
         });
@@ -97,6 +111,12 @@ pub fn apply_staged(app: &AppHandle) {
 pub fn spawn(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
+        if updater::take_failed_update() {
+            notify::error(
+                &app,
+                "No se pudo instalar la actualización: seguís usando la versión actual.",
+            );
+        }
         std::thread::sleep(FIRST_CHECK_DELAY);
         loop {
             refresh(&app);
@@ -115,20 +135,27 @@ fn refresh(app: &AppHandle) {
         return;
     };
     let path = app.state::<AppState>().settings_path.clone();
-    if Settings::load(&path).notified_version == r.version {
+    let settings = Settings::load(&path);
+    let notified = announce_and_stage(
+        &settings.notified_version,
+        &r.version,
+        || {
+            notify::info(
+                app,
+                "Ceibo Cap",
+                &format!(
+                    "Hay una versión nueva: {} (instalada: {}). Usa «Actualizar a {}» en el menú.",
+                    r.version,
+                    current_version(),
+                    r.version
+                ),
+            )
+        },
+        || stage_automatic(app, &r, &settings),
+    );
+    if !notified {
         return;
     }
-    notify::info(
-        app,
-        "Ceibo Cap",
-        &format!(
-            "Hay una versión nueva: {} (instalada: {}). Usa «Actualizar a {}» en el menú.",
-            r.version,
-            current_version(),
-            r.version
-        ),
-    );
-    stage_automatic(app, &r, &Settings::load(&path));
     // Se relee antes de guardar: no pisa lo que cambió Ajustes mientras se consultaba.
     let mut latest = Settings::load(&path);
     latest.notified_version = r.version;
@@ -137,31 +164,109 @@ fn refresh(app: &AppHandle) {
     }
 }
 
+/// El aviso sale una vez por versión; la descarga automática se intenta en cada chequeo.
+/// Devuelve si se mostró el aviso.
+fn announce_and_stage(
+    notified: &str,
+    version: &str,
+    notice: impl FnOnce(),
+    stage: impl FnOnce(),
+) -> bool {
+    let new = notified != version;
+    if new {
+        notice();
+    }
+    stage();
+    new
+}
+
 /// Con «Actualizaciones» activado: baja y verifica el paquete ya, y se instala al cerrar la app.
 fn stage_automatic(app: &AppHandle, r: &Release, settings: &Settings) {
     if !settings.auto_update {
         return;
     }
-    let already = app
-        .state::<AppState>()
-        .staged
-        .lock()
-        .map(|s| s.is_some())
-        .unwrap_or(true);
-    if already {
-        return;
-    }
-    match updater::install_dir().and_then(|_| updater::download_and_verify(&r.version)) {
-        Ok(asset) => {
-            if let Ok(mut s) = app.state::<AppState>().staged.lock() {
-                *s = Some(asset);
-            }
-            notify::info(
-                app,
-                "Ceibo Cap",
-                &format!("La versión {} se instalará al cerrar la app.", r.version),
-            );
-        }
+    let staged = stage_once(&app.state::<AppState>().staged, || {
+        updater::install_dir().and_then(|_| updater::download_and_verify(&r.version))
+    });
+    match staged {
+        Ok(true) => notify::info(
+            app,
+            "Ceibo Cap",
+            &format!("La versión {} se instalará al cerrar la app.", r.version),
+        ),
+        Ok(false) => {}
         Err(e) => eprintln!("ceibo: no se pudo preparar la actualización automática: {e}"),
+    }
+}
+
+/// Descarga y deja listo el paquete, salvo que ya haya uno: volver a descargar vaciaría la carpeta
+/// donde está. Devuelve si dejó uno nuevo.
+fn stage_once(
+    staged: &Mutex<Option<PathBuf>>,
+    download: impl FnOnce() -> Result<PathBuf, String>,
+) -> Result<bool, String> {
+    if staged.lock().map(|s| s.is_some()).unwrap_or(true) {
+        return Ok(false);
+    }
+    let asset = download()?;
+    if let Ok(mut s) = staged.lock() {
+        *s = Some(asset);
+    }
+    Ok(true)
+}
+
+/// Descarga para instalar ya. Antes olvida el paquete que estuviera listo: la descarga vacía su
+/// carpeta y, si falla, al cerrar la app no queda nada que instalar.
+fn download_discarding_staged(
+    staged: &Mutex<Option<PathBuf>>,
+    download: impl FnOnce() -> Result<PathBuf, String>,
+) -> Result<PathBuf, String> {
+    if let Ok(mut s) = staged.lock() {
+        *s = None;
+    }
+    download()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(notified: &str) -> (bool, bool, bool) {
+        let (mut noticed, mut staged) = (false, false);
+        let shown = announce_and_stage(notified, "1.2.3", || noticed = true, || staged = true);
+        (shown, noticed, staged)
+    }
+
+    #[test]
+    fn a_new_version_is_announced_and_staged() {
+        assert_eq!(run(""), (true, true, true));
+    }
+
+    #[test]
+    fn an_already_announced_version_is_staged_again_without_a_notice() {
+        assert_eq!(run("1.2.3"), (false, false, true));
+    }
+
+    #[test]
+    fn a_staged_package_is_kept_and_only_a_failure_is_retried() {
+        let staged = Mutex::new(None);
+        assert!(stage_once(&staged, || Err("sin red".into())).is_err());
+        assert_eq!(stage_once(&staged, || Ok("a".into())), Ok(true));
+        assert_eq!(
+            stage_once(&staged, || panic!("no se vuelve a descargar")),
+            Ok(false)
+        );
+        assert_eq!(*staged.lock().expect("staged"), Some("a".into()));
+    }
+
+    #[test]
+    fn installing_now_forgets_the_staged_package_before_downloading() {
+        let staged = Mutex::new(Some(PathBuf::from("a")));
+        let result = download_discarding_staged(&staged, || {
+            assert_eq!(*staged.lock().expect("staged"), None);
+            Err("sin red".into())
+        });
+        assert_eq!(result, Err("sin red".into()));
+        assert_eq!(*staged.lock().expect("staged"), None);
     }
 }

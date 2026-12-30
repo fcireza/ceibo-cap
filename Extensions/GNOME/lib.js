@@ -114,8 +114,13 @@ export function recordingSupport(isWayland, experimental = false) {
     if (isWayland && experimental === true)
         return {allowed: true, reason: null, portal: true};
     if (isWayland)
-        return {allowed: false, reason: 'La captura en Wayland todavía no está disponible; iniciá sesión con X11.'};
+        return {allowed: false, reason: 'En Wayland la captura es experimental: activala en Ajustes → Experimental, o iniciá sesión con X11 si tu sistema lo ofrece.'};
     return {allowed: true, reason: null};
+}
+
+// Mutter 50+ no tiene `Meta.is_wayland_compositor()` (GJS devuelve `undefined`): ahí toda sesión es Wayland.
+export function isWaylandSession(Meta) {
+    return Meta.is_wayland_compositor?.() ?? true;
 }
 
 // `experimental` de `ceibo-app settings` (solo `true` lo activa; falta o basura = apagado).

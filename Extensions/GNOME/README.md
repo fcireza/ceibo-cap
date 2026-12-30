@@ -1,9 +1,12 @@
 # Ceibo Cap for GNOME Shell
 
-> **Wayland is not supported yet.** On Wayland sessions (default on current Ubuntu and Fedora) the
-> extension cannot record: the recording menu items are disabled, a non-clickable item says why, and
-> the first attempt to record (menu or shortcut) shows «La captura en Wayland todavía no está
-> disponible; iniciá sesión con X11.». Use an X11 session.
+> **Wayland recording is experimental** (off by default, never verified on real machines). Enable it in
+> **Ajustes → Experimental** or with `ceibo-app settings set experimental true`: the extension then delegates to
+> `ceibo-app record`, which records through xdg-desktop-portal + PipeWire + GStreamer, and the system picker chooses
+> what to record. Without it, on Wayland sessions the recording menu items are disabled, a non-clickable item says
+> why, and every attempt to record (menu or shortcut) shows «En Wayland la captura es experimental:
+> activala en Ajustes → Experimental, o iniciá sesión con X11 si tu sistema lo ofrece.». GNOME 50 and later only have
+> Wayland sessions, so there the extension records only with the experimental option.
 
 Native top-bar indicator for the Ceibo Cap screen recorder. GNOME hides classic tray icons, and an
 extension can tell the buttons apart: **left click** starts/stops recording, **right click** opens
@@ -26,8 +29,9 @@ stays disabled with the usual explanation). «Todas las ventanas» records the s
 
 ## Requirements
 
-- GNOME Shell 46–50
+- GNOME Shell 46–51
 - `ffmpeg`
+- On Wayland (experimental option only): `gst-launch-1.0` with the `pipewiresrc` element, and xdg-desktop-portal
 - `ceibo-app` on `PATH` (or in `~/.local/bin`, or set the `ceibo-path` key). It is the Tauri binary even for the headless calls the extension makes, so it also needs its runtime libraries, `libwebkit2gtk-4.1` and `libayatana-appindicator`, even on a GNOME-only install; without them the calls fail at load time (see Troubleshooting).
 
 ## Install
@@ -36,6 +40,9 @@ stays disabled with the usual explanation). «Todas las ventanas» records the s
 ./install.sh
 gnome-extensions enable ceibo@fcireza.github.io
 ```
+
+With the Linux Homebrew formula (`brew install ceibo-cap`, see the root `README.md`), run `ceibo-gnome-extension`
+instead to install or update the extension in your profile.
 
 On Wayland, log out and back in first. `./pack.sh` writes
 `Builds/out/gnome/ceibo@fcireza.github.io.shell-extension.zip`.
@@ -86,12 +93,12 @@ Rules of extensions.gnome.org ([review guidelines](https://gjs.guide/extensions/
 | `unlock-dialog` session mode explained | comment above `disable()` in `extension.js` |
 | Schema id under `org.gnome.shell.extensions`, file named `<id>.gschema.xml`, shipped in the zip | `schemas/org.gnome.shell.extensions.ceibo.gschema.xml`; `pack.sh` includes `schemas` |
 | `uuid` is `extension-id@namespace`, namespace not `gnome.org` | `metadata.json`: `ceibo@fcireza.github.io` |
-| `shell-version` lists only stable releases (46–50), no unneeded keys | `metadata.json` |
+| `shell-version` lists only stable releases (46–51), no unneeded keys | `metadata.json` |
 | No binaries or libraries in the zip | `pack.sh` lists only `metadata.json`, JS, CSS, `LICENSE`, SVG icons and the schema; `Builds/linux/build.sh` checks the zip layout |
 | External dependencies documented | `ceibo-app` (the Ceibo Cap binary, shipped separately) and `ffmpeg`: see "Requirements"; processes are spawned with an argv array (no shell), have time limits and are stopped on `disable()` |
 | Compatible license | GPL-2.0-or-later: `LICENSE`, SPDX header in every JS file, included in the zip |
 | Linter | `eslint.config.mjs` (GNOME's rules), run in the `gnome-extension` CI job; see "Lint". The upstream jsdoc preset is not enabled |
-| Functional | On Wayland recording is disabled with an explanation (see the note at the top); X11 recording is untested on a real session |
+| Functional | On Wayland recording is experimental and off by default, disabled with an explanation unless enabled (see the note at the top); neither Wayland nor X11 recording is tested on a real session |
 
 **Authorship.** The store rejects submissions that look AI-generated or carry unnecessary code, and
 asks developers to be able to explain what they submit. Parts of this code were written with AI
@@ -122,8 +129,8 @@ Copyright © 2026 Federico Cireza. The extension in this folder is GPL-2.0-or-la
 
 ## Known limits
 
-- Capture uses the CLI (X11 `x11grab`). On Wayland sessions (default on current Ubuntu and Fedora)
-  it cannot capture yet: the extension (via `Meta.is_wayland_compositor()`, decision in `recordingSupport` in `lib.js`) disables the items and does not record. Next step (not
-  implemented): `org.gnome.Shell.Screencast` D-Bus API or the xdg-desktop-portal ScreenCast route.
-- "Grabar una app" needs X11 and `xprop`/`xwininfo` (a missing `x11-utils` is named in the submenu; a missing `ffmpeg` is the «Falta ffmpeg» notice when you try to record); the list is read when the menu opens, so a window opened afterwards appears the next time. A window that is covered by another one or minimised is captured as the screen shows it (x11grab).
+- Capture uses the CLI: X11 `x11grab`, or on Wayland the experimental portal path (see the note at the top), never
+  verified on real machines. The extension detects the session with `isWaylandSession` (no
+  `Meta.is_wayland_compositor()` on GNOME 50+ means Wayland) and decides with `recordingSupport`, both in `lib.js`.
+- "Grabar una app" needs X11 (it stays disabled on Wayland, also with the experimental option) and `xprop`/`xwininfo` (a missing `x11-utils` is named in the submenu; a missing `ffmpeg` is the «Falta ffmpeg» notice when you try to record); the list is read when the menu opens, so a window opened afterwards appears the next time. A window that is covered by another one or minimised is captured as the screen shows it (x11grab).
 - Not yet tested on a real GNOME session.

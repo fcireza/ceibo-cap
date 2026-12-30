@@ -433,7 +433,7 @@ pub fn is_wayland(session_type: Option<&str>, wayland_display: Option<&str>) -> 
 /// Aviso al negarse a grabar en Wayland (mismo texto que `recordingSupport` de la extensión de GNOME,
 /// `Extensions/GNOME/lib.js`).
 pub const WAYLAND_RECORDING_REFUSAL: &str =
-    "La captura en Wayland todavía no está disponible; iniciá sesión con X11.";
+    "En Wayland la captura es experimental: activala en Ajustes → Experimental, o iniciá sesión con X11 si tu sistema lo ofrece.";
 
 /// El motivo para no grabar si la sesión es Wayland (la captura usa `x11grab`); `None` si se puede.
 pub fn wayland_refusal(
@@ -719,7 +719,7 @@ mod tests {
 
     #[test]
     fn wayland_refusal_uses_the_gnome_wording() {
-        let msg = "La captura en Wayland todavía no está disponible; iniciá sesión con X11.";
+        let msg = "En Wayland la captura es experimental: activala en Ajustes → Experimental, o iniciá sesión con X11 si tu sistema lo ofrece.";
         assert_eq!(wayland_refusal(Some("wayland"), None), Some(msg));
         assert_eq!(wayland_refusal(None, Some("wayland-0")), Some(msg));
         assert_eq!(wayland_refusal(Some("x11"), Some("")), None);

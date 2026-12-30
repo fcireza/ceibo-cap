@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
-import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, experimentalEnabled, nextExperimental, WAYLAND_PICKER_LABEL, shortcutToAccelerator, shortcutLabel, acceleratorNeedsUpdate, parseWindowList, recordArgv, lastTargetForApp, lastTargetToArgs, resolveLastTarget, TARGET_GONE_MESSAGE, appIsLastTarget, alertsToRaise, LOW_DISK_THRESHOLD_BYTES, NO_WINDOWS_LABEL, ALL_WINDOWS_LABEL, parseRequirements, emptyWindowsLabel, MISSING_XPROP_LABEL, resolveSaveDir, saveDirCandidate, saveDirNoticeToShow, SAVE_DIR_UNAVAILABLE_TITLE} from './lib.js';
+import {formatElapsed, formatSize, parseOutputPath, parseCeiboSettings, notifyFlags, parseUpdateInfo, menuVisibility, recordingSupport, experimentalEnabled, nextExperimental, WAYLAND_PICKER_LABEL, shortcutToAccelerator, shortcutLabel, acceleratorNeedsUpdate, parseWindowList, recordArgv, lastTargetForApp, lastTargetToArgs, resolveLastTarget, TARGET_GONE_MESSAGE, appIsLastTarget, alertsToRaise, LOW_DISK_THRESHOLD_BYTES, NO_WINDOWS_LABEL, ALL_WINDOWS_LABEL, parseRequirements, emptyWindowsLabel, MISSING_XPROP_LABEL, resolveSaveDir, saveDirCandidate, saveDirNoticeToShow, SAVE_DIR_UNAVAILABLE_TITLE, isWaylandSession} from './lib.js';
 
 test('formatElapsed', () => {
     assert.equal(formatElapsed(0), '00:00');
@@ -64,7 +64,7 @@ test('menuVisibility: recording hides targets, audio switches and the update ite
 test('recordingSupport: Wayland no puede grabar y explica por qué', () => {
     assert.deepEqual(recordingSupport(true), {
         allowed: false,
-        reason: 'La captura en Wayland todavía no está disponible; iniciá sesión con X11.',
+        reason: 'En Wayland la captura es experimental: activala en Ajustes → Experimental, o iniciá sesión con X11 si tu sistema lo ofrece.',
     });
 });
 
@@ -73,7 +73,7 @@ test('recordingSupport: X11 puede grabar y no hay motivo', () => {
 });
 
 test('recordingSupport: Wayland sin el ajuste experimental sigue rechazando con el mismo texto', () => {
-    const refusal = {allowed: false, reason: 'La captura en Wayland todavía no está disponible; iniciá sesión con X11.'};
+    const refusal = {allowed: false, reason: 'En Wayland la captura es experimental: activala en Ajustes → Experimental, o iniciá sesión con X11 si tu sistema lo ofrece.'};
     for (const flag of [undefined, false, null, 'true', 1, 'si'])
         assert.deepEqual(recordingSupport(true, flag), refusal, String(flag));
     assert.deepEqual(recordingSupport(true), refusal);
@@ -185,7 +185,8 @@ test('acceleratorNeedsUpdate: solo cuando difiere del valor guardado', () => {
 test('extension.js wires the Wayland guard (source-level contract)', () => {
     const src = readFileSync(new URL('./extension.js', import.meta.url), 'utf8');
     assert.match(src, /^import Meta from 'gi:\/\/Meta';$/m);
-    assert.match(src, /recordingSupport\(Meta\.is_wayland_compositor\(\), /);
+    assert.match(src, /recordingSupport\(isWaylandSession\(Meta\), /);
+    assert.doesNotMatch(src, /Meta\.is_wayland_compositor/, 'missing in mutter 50+: only the helper may call it');
     const start = src.slice(src.indexOf('async _start('));
     const guard = start.slice(0, start.indexOf('const ceibo = this._findProgram'));
     assert.match(guard, /this\._support\(\)/);
@@ -198,17 +199,87 @@ test('extension.js wires the Wayland guard (source-level contract)', () => {
 // start), keeps the menus honest (no window list on the portal path) and never passes a window to `record`.
 test('extension.js wires the experimental Wayland path (source-level contract)', () => {
     const src = readFileSync(new URL('./extension.js', import.meta.url), 'utf8');
-    assert.match(src, /recordingSupport\(Meta\.is_wayland_compositor\(\), this\._experimental === true\)/);
+    assert.match(src, /recordingSupport\(isWaylandSession\(Meta\), this\._experimental === true\)/);
     assert.match(src, /experimentalEnabled\(settings\)/);
     assert.match(src, /it\.windows\.visible = vis\.targets && !support\.portal/);
     const start = src.slice(src.indexOf('async _start('));
     const beforeGuard = start.slice(0, start.indexOf('this._notify(\'Ceibo Cap\', support.reason)'));
-    assert.match(beforeGuard, /if \(Meta\.is_wayland_compositor\(\)\) \{/);
+    assert.match(beforeGuard, /if \(isWaylandSession\(Meta\)\) \{/);
     assert.doesNotMatch(beforeGuard, /this\._experimental !== true/, 'always re-read the flag before a Wayland start');
     assert.match(beforeGuard, /await this\._refreshExperimental\(\)/);
     const beforeSpawn = start.slice(0, start.indexOf('const ceibo = this._findProgram'));
     assert.match(beforeSpawn, /if \(support\.portal\) \{\s+windowId = null;\s+appName = null;/);
     assert.doesNotMatch(src, /Screencast|org\.freedesktop\.portal/, 'no D-Bus code in the extension');
+});
+
+test('isWaylandSession: decide la función de Meta; si no existe (mutter 50+) es Wayland', () => {
+    assert.equal(isWaylandSession({is_wayland_compositor: () => true}), true);
+    assert.equal(isWaylandSession({is_wayland_compositor: () => false}), false);
+    assert.equal(isWaylandSession({}), true);
+});
+
+// Runs the real CeiboButton class against fakes of PanelMenu.Button: 46-49 toggles the menu in vfunc_event,
+// 50/51 toggles it from a click gesture and has no vfunc_event.
+function makeButton(hasGesture) {
+    const src = readFileSync(new URL('./extension.js', import.meta.url), 'utf8');
+    const from = src.indexOf('class CeiboButton ');
+    const classSrc = src.slice(from, src.indexOf('\n});', from) + 2);
+    const Clutter = {
+        EVENT_PROPAGATE: false, EVENT_STOP: true, BUTTON_PRIMARY: 1, BUTTON_SECONDARY: 3,
+        EventType: {BUTTON_PRESS: 'press', BUTTON_RELEASE: 'release', TOUCH_BEGIN: 'touch'},
+    };
+    const calls = {record: 0, toggles: 0};
+    class Base {
+        _init() {
+            this.menu = {toggle: () => calls.toggles++};
+            if (hasGesture) {
+                this._clickGesture = {
+                    enabled: true,
+                    set_enabled(v) {
+                        this.enabled = v;
+                    },
+                };
+            }
+        }
+
+        add_style_class_name() {}
+    }
+    if (!hasGesture) {
+        Base.prototype.vfunc_event = function (event) {
+            if (event.type() === 'press' || event.type() === 'touch')
+                this.menu.toggle();
+            return Clutter.EVENT_PROPAGATE;
+        };
+    }
+    const CeiboButton = new Function('PanelMenu', 'Clutter', `return (${classSrc});`)({Button: Base}, Clutter);
+    const button = new CeiboButton();
+    button._init(() => calls.record++);
+    return (type, number) => {
+        calls.record = calls.toggles = 0;
+        if (button._clickGesture?.enabled && (type === 'press' || type === 'touch'))
+            button.menu.toggle();
+        const result = button.vfunc_event({type: () => type, get_button: () => number});
+        return [calls.record, calls.toggles, result];
+    };
+}
+
+for (const [shell, hasGesture] of [['46-49', false], ['50/51', true]]) {
+    test(`CeiboButton: un clic hace una sola cosa (GNOME ${shell})`, () => {
+        const click = makeButton(hasGesture);
+        // [onLeftClick calls, menu toggles, return value]
+        assert.deepEqual(click('press', 1), [1, 0, true]);
+        assert.deepEqual(click('press', 3), [0, 1, true]);
+        assert.deepEqual(click('press', 2), [0, 0, true]);
+        assert.deepEqual(click('release', 1), [0, 0, true]);
+        assert.deepEqual(click('touch'), [1, 0, true]);
+        assert.deepEqual(click('enter'), [0, 0, false]);
+    });
+}
+
+test('GNOME 46-51: metadata.json y el README', () => {
+    const metadata = JSON.parse(readFileSync(new URL('./metadata.json', import.meta.url), 'utf8'));
+    assert.deepEqual(metadata['shell-version'], ['46', '47', '48', '49', '50', '51']);
+    assert.doesNotMatch(readFileSync(new URL('./README.md', import.meta.url), 'utf8'), /46–50/);
 });
 
 test('shortcutLabel: el atajo guardado, o Ctrl+Alt+R si falta o no es válido', () => {

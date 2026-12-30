@@ -3,8 +3,9 @@
 use crate::quality::{AudioQuality, QualityPreset, VideoCodec, VideoResolution, FPS_VALUES};
 use serde::de::{DeserializeOwned, Deserializer};
 use serde::{Deserialize, Serialize};
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 
 /// Apariencia de la ventana y del menú; `Auto` sigue al sistema.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -181,14 +182,50 @@ impl Settings {
             .unwrap_or_default()
     }
 
-    /// Guarda en JSON con sangría, creando la carpeta si falta.
+    /// Guarda en JSON con sangría, creando la carpeta si falta. Escribe un temporal al lado y lo
+    /// renombra, así nunca queda un archivo a medias.
     pub fn save(&self, path: &Path) -> io::Result<()> {
-        if let Some(dir) = path.parent() {
+        // El renombrado va sobre el destino de un enlace simbólico (exista o no) para no pisarlo.
+        let target = std::fs::canonicalize(path)
+            .or_else(|_| {
+                std::fs::read_link(path)
+                    .map(|to| path.parent().unwrap_or_else(|| Path::new("")).join(to))
+            })
+            .unwrap_or_else(|_| path.to_path_buf());
+        // Renombrar pisaría un archivo que el usuario no puede escribir: abrirlo da ese error.
+        if target.is_file() {
+            std::fs::File::options().write(true).open(&target)?;
+        }
+        if let Some(dir) = target.parent() {
             std::fs::create_dir_all(dir)?;
         }
         let json = serde_json::to_string_pretty(self).map_err(io::Error::other)?;
-        std::fs::write(path, json)
+        // El contador separa los guardados simultáneos de hilos de este mismo proceso.
+        static SAVES: AtomicU32 = AtomicU32::new(0);
+        let mut tmp = target.clone().into_os_string();
+        tmp.push(format!(
+            ".{}-{}.tmp",
+            std::process::id(),
+            SAVES.fetch_add(1, Ordering::Relaxed)
+        ));
+        let tmp = PathBuf::from(tmp);
+        let saved = write_synced(&tmp, json.as_bytes(), &target)
+            .and_then(|()| std::fs::rename(&tmp, &target));
+        if saved.is_err() {
+            let _ = std::fs::remove_file(&tmp);
+        }
+        saved
     }
+}
+
+/// Escribe y sincroniza `tmp`, con los permisos que ya tenga `target`.
+fn write_synced(tmp: &Path, data: &[u8], target: &Path) -> io::Result<()> {
+    let mut file = std::fs::File::create(tmp)?;
+    if let Ok(meta) = std::fs::metadata(target) {
+        file.set_permissions(meta.permissions())?;
+    }
+    file.write_all(data)?;
+    file.sync_all()
 }
 
 /// `<config_dir>/ceibo/settings.json`
@@ -261,6 +298,89 @@ mod tests {
         s.save(&path).expect("save");
         assert!(std::fs::read_to_string(&path).expect("read").contains('\n'));
         assert_eq!(Settings::load(&path), s);
+    }
+
+    fn names(dir: &Path) -> Vec<std::ffi::OsString> {
+        let mut names: Vec<_> = std::fs::read_dir(dir)
+            .expect("dir")
+            .map(|e| e.expect("entry").file_name())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn save_replaces_the_file_instead_of_rewriting_it() {
+        let dir = tmp();
+        let path = dir.path().join("s.json");
+        std::fs::write(&path, "anterior").expect("write");
+        // El enlace duro sigue apuntando al archivo anterior si se guarda con renombrado.
+        let old = dir.path().join("old");
+        std::fs::hard_link(&path, &old).expect("link");
+        Settings::default().save(&path).expect("save");
+        assert_eq!(std::fs::read_to_string(&old).expect("old"), "anterior");
+        assert_eq!(Settings::load(&path), Settings::default());
+        assert_eq!(names(dir.path()), ["old", "s.json"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_save_keeps_the_previous_content() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tmp();
+        let path = dir.path().join("s.json");
+        std::fs::write(&path, "anterior").expect("write");
+        let mode = |m| std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(m));
+        mode(0o500).expect("ro");
+        let result = Settings::default().save(&path);
+        mode(0o700).expect("rw");
+        assert!(result.is_err());
+        assert_eq!(std::fs::read_to_string(&path).expect("read"), "anterior");
+        assert_eq!(names(dir.path()), ["s.json"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_read_only_settings_file_is_not_overwritten() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tmp();
+        let path = dir.path().join("s.json");
+        std::fs::write(&path, "anterior").expect("write");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o400)).expect("mode");
+        let err = Settings::default().save(&path).expect_err("solo lectura");
+        assert_eq!(err.raw_os_error(), Some(13), "el error del sistema");
+        assert_eq!(std::fs::read_to_string(&path).expect("read"), "anterior");
+        assert_eq!(names(dir.path()), ["s.json"]);
+    }
+
+    #[test]
+    fn a_failed_rename_leaves_no_temporary_file() {
+        let dir = tmp();
+        let path = dir.path().join("s.json");
+        std::fs::create_dir(&path).expect("dir");
+        assert!(Settings::default().save(&path).is_err());
+        assert_eq!(names(dir.path()), ["s.json"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn save_keeps_symlinks_and_permissions() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let dir = tmp();
+        let real = dir.path().join("real.json");
+        let link = dir.path().join("s.json");
+        symlink("real.json", &link).expect("symlink");
+        let is_link = || std::fs::symlink_metadata(&link).expect("meta").is_symlink();
+        // Primero con el destino sin crear y después ya existente.
+        Settings::default().save(&link).expect("save");
+        assert!(is_link());
+        std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o600)).expect("mode");
+        Settings::default().save(&link).expect("save");
+        assert!(is_link());
+        assert_eq!(Settings::load(&real), Settings::default());
+        let mode = std::fs::metadata(&real).expect("meta").permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
     }
 
     #[test]
