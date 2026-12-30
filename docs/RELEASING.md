@@ -90,7 +90,7 @@ The CI step mirrors the `retry` helper in `build.sh` (pause `CEIBO_RETRY_PAUSE`,
 up to 20 s plus a second build) before the job fails.
 
 Apt steps (CI `rust` Linux, `gnome-extension`, `brew-formula`; Release `build-linux`, `build-linux-arm`) are bounded in the
-update and download (`--download-only`) phases: 5 min per attempt (`timeout -k 10 300`), 3 attempts with
+update and download (`--download-only`) phases: 5 min per attempt (`sudo timeout -k 10 300`), 3 attempts with
 10 s/20 s pauses. The install phase is local (from the cache) and unbounded by design: killing dpkg
 mid-unpack would leave the package database broken for every retry.
 

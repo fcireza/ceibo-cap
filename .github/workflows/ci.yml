@@ -68,7 +68,7 @@ jobs:
           persist-credentials: false
       - name: Linux system libraries (Tauri)
         if: runner.os == 'Linux'
-        # apt: only the network phases (update, --download-only) are killed after 300 s (timeout -k 10: TERM via sudo, KILL 10 s later) and retried 3x;
+        # apt: only the network phases (update, --download-only) are killed after 300 s (timeout runs as root: without root it cannot kill apt-get, which stays alive holding its lock) and retried 3x;
         # the final install is local from the cache, never killed (killing dpkg mid-unpack breaks retries).
         run: |
           set -euo pipefail
@@ -85,8 +85,8 @@ jobs:
               attempt=$((attempt + 1))
             done
           }
-          retry timeout -k 10 300 sudo apt-get update
-          retry timeout -k 10 300 sudo apt-get install -y --no-install-recommends --download-only libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
+          retry sudo timeout -k 10 300 apt-get update
+          retry sudo timeout -k 10 300 apt-get install -y --no-install-recommends --download-only libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
       - name: Toolchain
         working-directory: Source/Desktop   # rust-toolchain.toml
@@ -131,7 +131,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Tools
-        # apt: only the network phases (update, --download-only) are killed after 300 s (timeout -k 10: TERM via sudo, KILL 10 s later) and retried 3x;
+        # apt: only the network phases (update, --download-only) are killed after 300 s (timeout runs as root: without root it cannot kill apt-get, which stays alive holding its lock) and retried 3x;
         # the final install is local from the cache, never killed (killing dpkg mid-unpack breaks retries).
         run: |
           set -euo pipefail
@@ -148,8 +148,8 @@ jobs:
               attempt=$((attempt + 1))
             done
           }
-          retry timeout -k 10 300 sudo apt-get update
-          retry timeout -k 10 300 sudo apt-get install -y --no-install-recommends --download-only libglib2.0-dev-bin zip
+          retry sudo timeout -k 10 300 apt-get update
+          retry sudo timeout -k 10 300 apt-get install -y --no-install-recommends --download-only libglib2.0-dev-bin zip
           sudo apt-get install -y --no-install-recommends libglib2.0-dev-bin zip
       - name: Validate (syntax, schema, scripts)
         run: |
@@ -264,8 +264,8 @@ jobs:
               attempt=$((attempt + 1))
             done
           }
-          retry timeout -k 10 300 sudo apt-get update
-          retry timeout -k 10 300 sudo apt-get install -y --no-install-recommends --download-only libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3
+          retry sudo timeout -k 10 300 apt-get update
+          retry sudo timeout -k 10 300 apt-get install -y --no-install-recommends --download-only libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3
       - name: brew test
         run: brew test ceibo/local/ceibo-cap
